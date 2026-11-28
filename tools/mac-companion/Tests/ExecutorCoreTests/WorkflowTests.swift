@@ -5,11 +5,11 @@ private struct Failure: Error, CustomStringConvertible {
   let description: String
 }
 
-private func expect(_ ok: Bool, _ location: UInt = #line) throws {
+func expect(_ ok: Bool, _ location: UInt = #line) throws {
   guard ok else { throw Failure(description: "Assertion failed at line \(location)") }
 }
 
-private func expect(throws expected: Stop, _ action: () throws -> Void, _ location: UInt = #line)
+func expect(throws expected: Stop, _ action: () throws -> Void, _ location: UInt = #line)
   throws
 {
   do {
@@ -36,6 +36,9 @@ private enum Verification {
     try await atomicClaimAllowsOneOutcomeAcrossExecutors()
     try interruptedClaimRequiresReconciliationAfterRestart()
     try recognizesOnlyIndependentFixtureEvidence()
+    try acceptsOnlyFreshAuthorizedProductionIntents()
+    try quarantinesConflictingProductionIdentity()
+    try comparesOnlyIndependentManualReviewFields()
     print("Mac Executor workflow and native fixture recognition checks passed")
   }
 }

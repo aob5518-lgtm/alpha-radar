@@ -1,5 +1,7 @@
 # Alpha Radar Mac Executor V2
 
+See [Mac Executor V3](MAC_EXECUTOR_V3.md) for the production signal and human review workflow.
+
 V2 extends the packaged Mac Companion with native iPhone Mirroring diagnostics and a single
 local test action. The production device credential remains scoped to the existing read-only
 observation endpoint. A cloud intent cannot invoke the GUI driver. ASSISTED and AUTO are locked.

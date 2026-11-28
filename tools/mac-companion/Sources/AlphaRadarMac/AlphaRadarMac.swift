@@ -33,8 +33,11 @@ private struct Panel: View {
   @AppStorage("emergencyStop") private var emergencyStop = false
   @State private var mode: Mode = .observe
   @State private var pairingDigest = ""
-  @State private var observation: Cloud.Observation?
-  @State private var lastAlert: UUID?
+  @State private var inbox = ProductionInbox()
+  @State private var ledgerURL: URL?
+  @State private var productionActivation: Task<Void, Never>?
+  @State private var activationStatus = ""
+  @State private var mirrorActivatedAt: ContinuousClock.Instant?
   @State private var connection = "未连接"
   @State private var diagnostic = Mirroring.check()
   @State private var lastResult = "尚无结果"
@@ -76,21 +79,28 @@ private struct Panel: View {
           ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }
         .pickerStyle(.segmented)
-        .onChange(of: mode) { reset() }
+        .onChange(of: mode) { previous, selected in
+          if previous.receivesProduction, selected.receivesProduction {
+            cancelFixtureDiagnostics()
+          } else {
+            reset()
+          }
+        }
         if emergencyStop { Text("本地已急停").foregroundStyle(.red).bold() }
         HStack {
-          LabeledContent("云端", value: mode == .observe ? connection : "离线")
+          LabeledContent("云端", value: mode.receivesProduction ? connection : "离线")
           Divider().frame(height: 15)
           LabeledContent("镜像窗口", value: diagnostic.visible > 0 ? "已检测到" : "未检测到")
         }
-        if mode != .dryRun { physicalPanel }
-        if mode == .observe {
+        if mode.receivesProduction {
           observePanel
+          physicalPanel
         } else if mode == .dryRun {
           mockPanel
         } else {
-          Text("\(mode.rawValue) 已锁定。需要平台授权和订单字段的真机独立读回。")
+          Text("AUTO 已锁定。需要平台授权、独立字段读回及执行认领和对账。")
             .foregroundStyle(.secondary)
+          physicalPanel
         }
         LabeledContent("最近结果", value: lastResult)
         if !latency.isEmpty { Text(latency).font(.caption.monospacedDigit()) }
@@ -99,7 +109,8 @@ private struct Panel: View {
     }
     .frame(minWidth: 570, minHeight: 490)
     .onChange(of: cloudOrigin) {
-      if mode == .observe { reset() }
+      ledgerURL = nil
+      if mode.receivesProduction { reset() }
     }
     .onReceive(
       NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)
@@ -107,28 +118,45 @@ private struct Panel: View {
       reset()
     }
     .onDisappear { reset() }
+    .task(id: inbox.active?.expiresAt) {
+      guard let review = inbox.active else { return }
+      do {
+        try await ContinuousClock().sleep(until: review.expiresAt)
+      } catch {
+        return
+      }
+      guard inbox.active?.expiresAt == review.expiresAt, !Task.isCancelled else { return }
+      clearProduction("意图已过期")
+    }
     .task(id: generation) {
       let active = generation
+      let clock = ContinuousClock()
       while !Task.isCancelled {
         diagnostic = Mirroring.check()
-        if mode == .observe, !emergencyStop, !cloudOrigin.isEmpty {
+        if mode.receivesProduction, !emergencyStop, !cloudOrigin.isEmpty {
           do {
-            let value = try await Cloud(origin: cloudOrigin).observe()
+            let cloud = try Cloud(origin: cloudOrigin)
+            let sent = clock.now
+            let value = try await cloud.observe()
+            let received = clock.now
             guard active == generation, !Task.isCancelled else { return }
+            let first = try inbox.accept(
+              value, receivedAt: .now, instant: received, roundTrip: sent.duration(to: received))
             connection = value.status == .stopped ? "服务器已停止" : "已连接"
-            observation = value
-            if let intent = value.intent, lastAlert != intent.id {
-              lastAlert = intent.id
-              let elapsed = Date.now.timeIntervalSince(intent.generatedAt)
-              latency = "信号到 Mac  \(Int(elapsed * 1000)) ms"
-              Self.log.info("intent_received signal_to_device_ms=\(Int(elapsed * 1000))")
-              NSSound.beep()
+            if let first {
+              ledgerURL = cloud.ledgerURL(for: first.intent.id)
+              receiveProduction(first, generation: active)
+            } else if inbox.active == nil {
+              clearProduction(value.status == .stopped ? "服务器已停止" : nil)
             }
+          } catch Stop.expired {
+            guard active == generation, !Task.isCancelled else { return }
+            connection = "已连接"
+            clearProduction("意图已过期")
           } catch {
             guard active == generation, !Task.isCancelled else { return }
-            observation = nil
-            latency = ""
             connection = "不可用 · 检查配对及连接"
+            clearProduction("当前无法确认服务器授权")
           }
         }
         try? await Task.sleep(for: .seconds(3))
@@ -148,7 +176,7 @@ private struct Panel: View {
             Button("读取测试页") { runPhysical(.inspect) }
             Button("验证测试页输入") { runPhysical(.testInput) }
           }
-          .disabled(emergencyStop || mirrorTask != nil)
+          .disabled(emergencyStop || mirrorTask != nil || inbox.active != nil)
           Text("请先用 iPhone Safari 打开配套测试页。实测只点击该页的测试按钮。")
             .font(.caption).foregroundStyle(.secondary)
         }
@@ -160,7 +188,7 @@ private struct Panel: View {
   private enum PhysicalAction { case activate, inspect, testInput }
 
   private func runPhysical(_ action: PhysicalAction) {
-    guard !emergencyStop, mode == .observe, mirrorTask == nil else { return }
+    guard !emergencyStop, mode == .observe, mirrorTask == nil, inbox.active == nil else { return }
     let operation = UUID()
     mirrorGeneration = operation
     physicalResult = "验证中"
@@ -201,38 +229,66 @@ private struct Panel: View {
   }
 
   private var observePanel: some View {
-    GroupBox("连接 Alpha Radar") {
+    GroupBox("生产信号") {
       VStack(alignment: .leading, spacing: 10) {
-        TextField("https://", text: $cloudOrigin)
-        HStack {
-          Button("生成设备配对指纹") {
-            do {
-              let digest = try Cloud(origin: cloudOrigin).fingerprint()
-              reset()
-              pairingDigest = digest
-              lastResult = "设备凭据已保存到本机钥匙串"
-            } catch { lastResult = "配对失败 · 检查网址和钥匙串" }
-          }
-          Button("移除本机凭据") {
-            do {
-              try Cloud(origin: cloudOrigin).forget()
-              reset()
-              lastResult = "本机凭据已移除"
-            } catch { lastResult = "钥匙串操作失败" }
-          }
-        }
-        if !pairingDigest.isEmpty {
-          Text(pairingDigest).font(.caption.monospaced()).textSelection(.enabled)
-        }
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-          if let intent = observation?.intent, intent.executionDeadline > context.date {
-            intentLabel(intent, now: context.date)
+        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+          if let review = inbox.active, !emergencyStop,
+            case let remaining = review.secondsRemaining(at: .now, now: max(context.date, .now)),
+            remaining > 0
+          {
+            VStack(alignment: .leading, spacing: 8) {
+              intentSummary(review.intent, remaining: Int(remaining.rounded(.up)))
+              Text("意图 \(review.intent.id.uuidString.lowercased())")
+                .font(.caption.monospaced()).textSelection(.enabled)
+              if mode == .assisted {
+                ManualOrderReview(intent: review.intent) {
+                  recordReviewReady(for: review.intent.id)
+                }
+                .id(review.intent.id)
+              } else {
+                Text("选择 ASSISTED 可填报和核对真机观察。").font(.caption)
+              }
+            }
           } else {
-            Text("当前没有可审阅意图").foregroundStyle(.secondary)
+            Text("等待可审阅的生产信号").foregroundStyle(.secondary)
           }
         }
+        if !activationStatus.isEmpty { Text(activationStatus).font(.caption) }
+        if let ledgerURL {
+          Link("打开原意图和人工台账", destination: ledgerURL)
+          Text("记录实际订单前核对市场。市场不符时须单独对账。")
+            .font(.caption).foregroundStyle(.secondary)
+        }
+        DisclosureGroup("设备配对") { pairingControls }
       }
       .padding(8)
+    }
+  }
+
+  private var pairingControls: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      TextField("https://", text: $cloudOrigin)
+      HStack {
+        Button("生成设备配对指纹") {
+          do {
+            let digest = try Cloud(origin: cloudOrigin).fingerprint()
+            reset()
+            pairingDigest = digest
+            lastResult = "设备凭据已保存到本机钥匙串"
+          } catch { lastResult = "配对失败 · 检查网址和钥匙串" }
+        }
+        Button("移除本机凭据") {
+          do {
+            try Cloud(origin: cloudOrigin).forget()
+            ledgerURL = nil
+            reset()
+            lastResult = "钥匙串凭据已移除"
+          } catch { lastResult = "钥匙串操作失败" }
+        }
+      }
+      if !pairingDigest.isEmpty {
+        Text(pairingDigest).font(.caption.monospaced()).textSelection(.enabled)
+      }
     }
   }
 
@@ -282,8 +338,11 @@ private struct Panel: View {
   }
 
   private func intentLabel(_ intent: Intent, now: Date) -> some View {
-    let remaining = max(0, Int(intent.executionDeadline.timeIntervalSince(now)))
-    return VStack(alignment: .leading, spacing: 4) {
+    intentSummary(intent, remaining: max(0, Int(intent.executionDeadline.timeIntervalSince(now))))
+  }
+
+  private func intentSummary(_ intent: Intent, remaining: Int) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
       Text(
         "\(intent.symbol.rawValue) · \(intent.horizonMinutes.rawValue)m · \(intent.direction.rawValue.uppercased())"
       )
@@ -309,16 +368,78 @@ private struct Panel: View {
 
   private func reset() {
     generation = UUID()
-    mirrorGeneration = UUID()
-    mirrorTask?.cancel()
-    mirrorTask = nil
+    clearProduction()
+    cancelFixtureDiagnostics()
     physicalResult = emergencyStop ? "本地已急停" : "尚未测试"
-    observation = nil
     pairingDigest = ""
     connection = "未连接"
     reviewed = false
     fixture = nil
     latency = ""
+  }
+
+  private func clearProduction(_ result: String? = nil) {
+    inbox.clear()
+    productionActivation?.cancel()
+    productionActivation = nil
+    mirrorActivatedAt = nil
+    activationStatus = ""
+    if let result, lastResult != result { lastResult = result }
+  }
+
+  private func receiveProduction(_ review: ActiveProductionReview, generation active: UUID) {
+    productionActivation?.cancel()
+    cancelFixtureDiagnostics()
+    mirrorActivatedAt = nil
+    let id = review.intent.id
+    let signalToIntent = Int(
+      review.intent.createdAt.timeIntervalSince(review.intent.generatedAt) * 1_000)
+    let wallReceipt = review.receivedAt.timeIntervalSince(review.intent.createdAt)
+    let receipt = wallReceipt >= 0 ? "\(Int(wallReceipt * 1_000)) ms" : "时钟未同步"
+    latency = "信号→意图 \(signalToIntent) ms · 意图→Mac \(receipt)"
+    lastResult = "已收到生产意图"
+    activationStatus = "正在唤起已有镜像窗口"
+    NSSound.beep()
+    productionActivation = Task { @MainActor in
+      guard !Task.isCancelled, reviewIsCurrent(id, generation: active) else { return }
+      do {
+        _ = try await NativeMirroring.activate()
+        guard !Task.isCancelled, reviewIsCurrent(id, generation: active) else { return }
+        let activated = ContinuousClock.now
+        mirrorActivatedAt = activated
+        activationStatus = "镜像已唤起 · 设备界面待人工核对"
+        latency += " · Mac→镜像 \(durationMs(review.receivedInstant.duration(to: activated))) ms"
+      } catch {
+        guard !Task.isCancelled, reviewIsCurrent(id, generation: active) else { return }
+        activationStatus = "未能唤起镜像 · 可查看意图并手动打开镜像"
+      }
+    }
+  }
+
+  private func cancelFixtureDiagnostics() {
+    mirrorGeneration = UUID()
+    mirrorTask?.cancel()
+    mirrorTask = nil
+    if physicalResult == "验证中" { physicalResult = "测试已取消" }
+  }
+
+  private func reviewIsCurrent(_ id: UUID, generation active: UUID) -> Bool {
+    guard !emergencyStop, active == generation, let review = inbox.active, review.intent.id == id
+    else { return false }
+    return review.secondsRemaining(at: .now, now: .now) > 0
+  }
+
+  private func recordReviewReady(for id: UUID) {
+    guard reviewIsCurrent(id, generation: generation) else { return }
+    lastResult = "人工填报字段匹配"
+    guard let activated = mirrorActivatedAt else { return }
+    mirrorActivatedAt = nil
+    latency += " · 镜像→人工核对 \(durationMs(activated.duration(to: .now))) ms"
+  }
+
+  private func durationMs(_ value: Duration) -> Int64 {
+    let (seconds, attoseconds) = value.components
+    return seconds * 1_000 + attoseconds / 1_000_000_000_000_000
   }
 
   private func loadMock() {
@@ -377,4 +498,8 @@ private struct Panel: View {
       Self.log.notice("simulation_stopped reason=\(code, privacy: .public)")
     }
   }
+}
+
+extension Mode {
+  fileprivate var receivesProduction: Bool { self == .observe || self == .assisted }
 }

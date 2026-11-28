@@ -9,21 +9,6 @@ enum CloudError: Error {
 }
 
 struct Cloud: Sendable {
-  enum Status: String, Decodable, Sendable {
-    case stopped, waiting, review
-  }
-
-  struct Observation: Decodable, Sendable {
-    let status: Status
-    let serverTime: Date
-    let intent: Intent?
-
-    private enum CodingKeys: String, CodingKey {
-      case status, intent
-      case serverTime = "server_time"
-    }
-  }
-
   private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(
       _ session: URLSession, task: URLSessionTask,
@@ -103,7 +88,14 @@ struct Cloud: Sendable {
     bytes.map { String(format: "%02x", $0) }.joined()
   }
 
-  func observe() async throws -> Observation {
+  func ledgerURL(for intentID: UUID) -> URL? {
+    var route = URLComponents(
+      url: origin.appending(path: "/event-contracts"), resolvingAgainstBaseURL: false)
+    route?.queryItems = [.init(name: "intent", value: intentID.uuidString.lowercased())]
+    return route?.url
+  }
+
+  func observe() async throws -> ProductionObservation {
     guard let bytes = try token(), let token = String(data: bytes, encoding: .utf8) else {
       throw CloudError.unpaired
     }
@@ -123,12 +115,6 @@ struct Cloud: Sendable {
       guard data.count < 16_384 else { throw CloudError.invalidResponse }
       data.append(byte)
     }
-    let poll = try Intent.decoder().decode(Observation.self, from: data)
-    let now = Date.now
-    guard abs(now.timeIntervalSince(poll.serverTime)) <= 10,
-      (poll.status == .review) == (poll.intent != nil)
-    else { throw CloudError.invalidResponse }
-    if let intent = poll.intent { try intent.validate(at: max(now, poll.serverTime)) }
-    return poll
+    return try Intent.decoder().decode(ProductionObservation.self, from: data)
   }
 }
