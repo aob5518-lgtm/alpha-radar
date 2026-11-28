@@ -54,6 +54,8 @@ permission nor confirmation of a real order.
 The client displays signal generation to intent creation, intent creation to Mac receipt,
 receipt to mirror activation, and mirror activation to the first matching human review.
 The second interval includes client/server clock skew. The last includes operator time.
+The macOS workflow log records receipt and sound request timing and mirror activation outcomes
+with a private hashed intent ID. A sound request still requires audible verification on the Mac.
 A production sample requires a naturally issued actionable intent. Actual order timing is
 available from the Real Bet Ledger when a real operator-reported handoff exists. The separate
 295 ms V2 Safari test measured one test-page click and visual readback.

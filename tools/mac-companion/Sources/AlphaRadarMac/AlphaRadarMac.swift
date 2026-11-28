@@ -449,6 +449,17 @@ private struct Panel: View {
     }
     lastResult = "已收到 \(fresh.count) 条生产意图"
     NSSound.beep()
+    let soundRequestedAt = ContinuousClock.now
+    for review in fresh {
+      let id = review.intent.id.uuidString
+      let created = review.intent.createdAt
+      let receipt = review.receivedAt.timeIntervalSince(created)
+      let receiptMs = receipt >= 0 ? String(Int(receipt * 1_000)) : "clock_skew"
+      let soundMs = durationMs(review.receivedInstant.duration(to: soundRequestedAt))
+      Self.log.notice(
+        "production_intent_received intent_id=\(id, privacy: .private(mask: .hash)) intent_to_receipt_ms=\(receiptMs, privacy: .public) receipt_to_sound_request_ms=\(soundMs)"
+      )
+    }
     // One activation is enough for all newly arrived UUIDs in the same poll.
     let pending = inbox.reviews.filter { productionTiming[$0.intent.id]?.pending == true }
     productionActivation?.cancel()
@@ -470,12 +481,18 @@ private struct Panel: View {
         let id = review.intent.id
         productionTiming[id]?.pending = false
         if let activated {
+          let elapsed = durationMs(review.receivedInstant.duration(to: activated))
           productionTiming[id]?.mirrorActivatedAt = activated
           productionTiming[id]?.status = "镜像已唤起 · 设备界面待人工核对"
-          productionTiming[id]?.summary +=
-            " · Mac→镜像 \(durationMs(review.receivedInstant.duration(to: activated))) ms"
+          productionTiming[id]?.summary += " · Mac→镜像 \(elapsed) ms"
+          Self.log.notice(
+            "production_mirror_activated intent_id=\(id.uuidString, privacy: .private(mask: .hash)) receipt_to_activation_ms=\(elapsed)"
+          )
         } else {
           productionTiming[id]?.status = "未能唤起镜像 · 可手动打开"
+          Self.log.notice(
+            "production_mirror_unconfirmed intent_id=\(id.uuidString, privacy: .private(mask: .hash))"
+          )
         }
       }
     }
