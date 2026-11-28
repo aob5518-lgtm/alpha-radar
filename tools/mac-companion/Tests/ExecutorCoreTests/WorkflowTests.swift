@@ -37,6 +37,7 @@ private enum Verification {
     try interruptedClaimRequiresReconciliationAfterRestart()
     try recognizesOnlyIndependentFixtureEvidence()
     try acceptsOnlyFreshAuthorizedProductionIntents()
+    try managesMultipleProductionReviews()
     try quarantinesConflictingProductionIdentity()
     try comparesOnlyIndependentManualReviewFields()
     print("Mac Executor workflow and native fixture recognition checks passed")

@@ -3,13 +3,13 @@ import Foundation
 
 private let start = Date(timeIntervalSince1970: 1_796_000_000)
 
-private func response(
-  status: String = "review", serverOffset: TimeInterval = 0, withIntent: Bool = true,
-  id: UUID, signal: UUID, instrument: UUID, symbol: String = "ETHUSDT"
-) throws -> ProductionObservation {
-  let formatter = ISO8601DateFormatter()
-  let stamp: (Date) -> String = formatter.string(from:)
-  let intent: [String: Any] = [
+private func stamp(_ date: Date) -> String { ISO8601DateFormatter().string(from: date) }
+
+private func frozen(
+  id: UUID, signal: UUID = UUID(), instrument: UUID = UUID(), symbol: String = "ETHUSDT",
+  deadline: TimeInterval = 20
+) -> [String: Any] {
+  [
     "id": id.uuidString, "event_signal_id": signal.uuidString,
     "signal_version": "event-signal-v1", "strategy_version": "event-semi-auto-v1",
     "market_instrument_id": instrument.uuidString, "symbol": symbol,
@@ -23,28 +23,35 @@ private func response(
     ],
     "generated_at": stamp(start.addingTimeInterval(-1)),
     "created_at": stamp(start),
-    "execution_deadline": stamp(start.addingTimeInterval(20)),
+    "execution_deadline": stamp(start.addingTimeInterval(deadline)),
   ]
-  let poll: [String: Any] = [
+}
+
+private func response(
+  _ intents: [[String: Any]], status: String = "review", serverOffset: TimeInterval = 0,
+  legacy: Bool = false
+) throws -> ProductionObservation {
+  var poll: [String: Any] = [
     "status": status, "server_time": stamp(start.addingTimeInterval(serverOffset)),
-    "intent": withIntent ? intent as Any : NSNull(),
+    "intent": intents.first.map { $0 as Any } ?? NSNull(),
   ]
+  if !legacy { poll["intents"] = intents }
   return try Intent.decoder().decode(
     ProductionObservation.self, from: JSONSerialization.data(withJSONObject: poll))
 }
 
 func acceptsOnlyFreshAuthorizedProductionIntents() throws {
   let id = UUID()
-  let signal = UUID()
   let instrument = UUID()
   let instant = ContinuousClock.now
-  let first = try response(id: id, signal: signal, instrument: instrument)
+  let item = frozen(id: id, instrument: instrument)
+  let first = try response([item], legacy: true)
   var inbox = ProductionInbox()
   let received = try inbox.accept(
     first, receivedAt: start, instant: instant, roundTrip: .seconds(1))
-  try expect(received?.intent.id == id)
-  try expect(received?.intent.marketInstrumentId == instrument)
-  try expect(received?.secondsRemaining(at: instant, now: start) == 19)
+  try expect(received.map(\.intent.id) == [id])
+  try expect(received.first?.intent.marketInstrumentId == instrument)
+  try expect(received.first?.secondsRemaining(at: instant, now: start) == 19)
 
   // An ordinary duplicate may reappear after a disconnect or switch in local mode;
   // rolling the wall clock back must not extend the original deadline or sound again.
@@ -53,52 +60,86 @@ func acceptsOnlyFreshAuthorizedProductionIntents() throws {
   let duplicate = try inbox.accept(
     first, receivedAt: start.addingTimeInterval(-1), instant: instant.advanced(by: .seconds(3)),
     roundTrip: .zero)
-  try expect(duplicate == nil)
-  try expect(inbox.active?.expiresAt == received?.expiresAt)
-  try expect(inbox.active?.receivedInstant == received?.receivedInstant)
+  try expect(duplicate.isEmpty)
+  try expect(inbox.active?.expiresAt == received.first?.expiresAt)
+  try expect(inbox.active?.receivedInstant == received.first?.receivedInstant)
   try expect(
     inbox.active?.secondsRemaining(at: instant.advanced(by: .seconds(19)), now: start) == 0)
   try expect(inbox.active?.secondsRemaining(at: instant, now: start.addingTimeInterval(20)) == 0)
 
-  let stopped = try response(
-    status: "stopped", withIntent: false, id: id, signal: signal, instrument: instrument)
+  let stopped = try response([], status: "stopped", legacy: true)
   let stopResult = try inbox.accept(stopped, receivedAt: start, instant: instant, roundTrip: .zero)
-  try expect(stopResult == nil && inbox.active == nil)
-  let improper = try response(status: "waiting", id: id, signal: signal, instrument: instrument)
+  try expect(stopResult.isEmpty && inbox.active == nil)
+  let improper = try response([item], status: "waiting")
   try expect(throws: .invalidIntent) {
     _ = try inbox.accept(improper, receivedAt: start, instant: instant, roundTrip: .zero)
   }
-  try expect(throws: .expired) {
-    _ = try inbox.accept(
-      first, receivedAt: start, instant: instant.advanced(by: .seconds(20)), roundTrip: .zero)
-  }
-  let expired = try response(serverOffset: 19, id: id, signal: signal, instrument: instrument)
-  try expect(throws: .expired) {
-    _ = try inbox.accept(
-      expired, receivedAt: start.addingTimeInterval(19), instant: instant,
-      roundTrip: .seconds(1))
-  }
+  let locallyExpired = try inbox.accept(
+    first, receivedAt: start, instant: instant.advanced(by: .seconds(20)), roundTrip: .zero)
+  try expect(locallyExpired.isEmpty)
+  let expired = try response([item], serverOffset: 19)
+  let transitExpired = try inbox.accept(
+    expired, receivedAt: start.addingTimeInterval(19), instant: instant.advanced(by: .seconds(20)),
+    roundTrip: .seconds(1))
+  try expect(transitExpired.isEmpty)
   try expect(inbox.active == nil)
+}
+
+func managesMultipleProductionReviews() throws {
+  let btc = UUID()
+  let eth = UUID()
+  let first = frozen(id: btc, symbol: "BTCUSDT", deadline: 10)
+  let second = frozen(id: eth, deadline: 30)
+  let instant = ContinuousClock.now
+  var inbox = ProductionInbox()
+  func poll(_ intents: [[String: Any]], status: String = "review", offset: Int = 0) throws -> [UUID]
+  {
+    let time = start.addingTimeInterval(TimeInterval(offset))
+    return try inbox.accept(
+      response(intents, status: status, serverOffset: TimeInterval(offset)), receivedAt: time,
+      instant: instant.advanced(by: .seconds(offset)), roundTrip: .zero
+    ).map(\.intent.id)
+  }
+  let delivery = try poll([first, second, first])
+  try expect(delivery == [btc, eth] && inbox.active?.intent.id == btc)
+  inbox.select(eth)
+  let repeated = try poll([first, second], offset: 2)
+  try expect(repeated.isEmpty && inbox.active?.intent.id == eth)
+  inbox.select(btc)
+  inbox.prune(at: instant.advanced(by: .seconds(10)), now: start.addingTimeInterval(10))
+  try expect(inbox.reviews.map(\.intent.id) == [eth] && inbox.active?.intent.id == eth)
+  let expiredWithPeer = try poll([first, second], offset: 11)
+  try expect(expiredWithPeer.isEmpty && inbox.reviews.map(\.intent.id) == [eth])
+  let stopped = try poll([], status: "stopped", offset: 12)
+  try expect(stopped.isEmpty && inbox.selectedID == nil && inbox.reviews.isEmpty)
+  let authorized = try poll([second], offset: 13)
+  try expect(authorized.isEmpty && inbox.active?.intent.id == eth)
+  let waiting = try poll([], status: "waiting", offset: 14)
+  try expect(waiting.isEmpty && inbox.reviews.isEmpty)
 }
 
 func quarantinesConflictingProductionIdentity() throws {
   let id = UUID()
-  let signal = UUID()
-  let instrument = UUID()
+  let peerID = UUID()
+  let original = frozen(id: id)
+  let conflict = frozen(id: id)
+  let peer = frozen(id: peerID, symbol: "BTCUSDT")
   let instant = ContinuousClock.now
   var inbox = ProductionInbox()
-  let original = try response(id: id, signal: signal, instrument: instrument)
-  _ = try inbox.accept(original, receivedAt: start, instant: instant, roundTrip: .zero)
-  let conflict = try response(id: id, signal: signal, instrument: UUID())
-  for value in [conflict, original] {
-    try expect(throws: .invalidIntent) {
-      _ = try inbox.accept(value, receivedAt: start, instant: instant, roundTrip: .zero)
-    }
-    try expect(inbox.active == nil)
-  }
-  let different = try response(id: UUID(), signal: UUID(), instrument: instrument)
-  let accepted = try inbox.accept(different, receivedAt: start, instant: instant, roundTrip: .zero)
-  try expect(accepted?.intent.id == different.intent?.id)
+  let delivered = try inbox.accept(
+    response([original, conflict, peer]), receivedAt: start, instant: instant, roundTrip: .zero)
+  try expect(delivered.map(\.intent.id) == [peerID])
+  try expect(inbox.reviews.map(\.intent.id) == [peerID])
+  let replay = try inbox.accept(
+    response([original, peer]), receivedAt: start, instant: instant, roundTrip: .zero)
+  try expect(replay.isEmpty && inbox.active?.intent.id == peerID)
+
+  var nextPoll = ProductionInbox()
+  _ = try nextPoll.accept(
+    response([original, peer]), receivedAt: start, instant: instant, roundTrip: .zero)
+  let replaced = try nextPoll.accept(
+    response([conflict, peer]), receivedAt: start, instant: instant, roundTrip: .zero)
+  try expect(replaced.isEmpty && nextPoll.reviews.map(\.intent.id) == [peerID])
 }
 
 func comparesOnlyIndependentManualReviewFields() throws {
@@ -132,6 +173,15 @@ func comparesOnlyIndependentManualReviewFields() throws {
   let rate = report(percent: "80", multiple: "")
   try expect(rate.displayedPayoutPercent == 80 && rate.payoutMultiple == nil)
   try expect(rate.compare(to: intent, now: start).payout == .unknown)
+  // Evidence from the supplied main screen. No order terms are inferred from the buttons.
+  let mainScreen = OrderObservation.operatorReport(
+    intentID: intent.id, screen: .eventContracts, market: .btc, horizon: .ten,
+    direction: nil, premium: "", displayedPayoutPercent: "80", payoutMultiple: "",
+    observedAt: start, chartIntervalMinutes: 1)
+  try expect(mainScreen.chartIntervalMinutes == 1 && mainScreen.horizon == .ten)
+  try expect(mainScreen.displayedPayoutPercent == 80 && mainScreen.payoutMultiple == nil)
+  try expect(mainScreen.premium == nil && mainScreen.direction == nil)
+  try expect(mainScreen.compare(to: intent, now: start).market == .unknown)
   for screen in OrderScreen.allCases where screen != .review {
     try expect(report(screen: screen).compare(to: intent, now: start).market == .unknown)
   }

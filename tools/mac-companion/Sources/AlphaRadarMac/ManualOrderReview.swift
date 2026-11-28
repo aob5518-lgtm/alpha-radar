@@ -21,7 +21,8 @@ struct ManualOrderReview: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       Divider()
-      Text("真机参数核对 · 人工填报").font(.headline)
+      Text("手动记录在手机上看到的字段。缺少明确值时留空。")
+        .font(.caption).foregroundStyle(.secondary)
       Picker("界面状态", selection: $fields.screen) {
         ForEach(OrderScreen.allCases, id: \.self) { Text($0.label).tag($0) }
       }
@@ -45,9 +46,9 @@ struct ManualOrderReview: View {
         HStack {
           TextField("保费 (USDT)", text: $fields.premium)
           TextField("支付率 (%)", text: $fields.payoutPercent)
-          TextField("确认的赔付倍数", text: $fields.payoutMultiple)
+          TextField("已确认总赔付倍数", text: $fields.payoutMultiple)
         }
-        Text("合约期限取「时间单位」。若界面只显示支付率，赔付倍数留空。")
+        Text("合约期限取下方「时间单位」。若界面只显示支付率，总赔付倍数留空。")
           .font(.caption).foregroundStyle(.secondary)
         Button("核对填报字段", action: compare)
         if let observation {

@@ -5,11 +5,24 @@ public struct ProductionObservation: Decodable, Sendable {
 
   public let status: Status
   public let serverTime: Date
-  public let intent: Intent?
+  public let intents: [Intent]
 
   private enum CodingKeys: String, CodingKey {
-    case status, intent
+    case status, intent, intents
     case serverTime = "server_time"
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    status = try values.decode(Status.self, forKey: .status)
+    serverTime = try values.decode(Date.self, forKey: .serverTime)
+    if values.contains(.intents) {
+      intents = try values.decode([Intent].self, forKey: .intents)
+    } else if let intent = try values.decodeIfPresent(Intent.self, forKey: .intent) {
+      intents = [intent]
+    } else {
+      intents = []
+    }
   }
 }
 
@@ -38,51 +51,100 @@ public struct ProductionInbox: Sendable {
     var conflict = false
   }
 
-  public private(set) var active: ActiveProductionReview?
+  public private(set) var reviews: [ActiveProductionReview] = []
+  public private(set) var selectedID: UUID?
+  public var active: ActiveProductionReview? { reviews.first { $0.intent.id == selectedID } }
+  public var nextExpiry: ContinuousClock.Instant? { reviews.map(\.expiresAt).min() }
   private var deliveries: [UUID: Delivery] = [:]
 
   public init() {}
 
-  public mutating func clear() { active = nil }
+  public mutating func clear() { replaceReviews([]) }
 
-  /// Returns a review only for a previously unseen UUID. Duplicates can refresh display,
-  /// never extend its original local expiry or trigger another sound/window activation.
+  public mutating func select(_ id: UUID) {
+    if reviews.contains(where: { $0.intent.id == id }) { selectedID = id }
+  }
+
+  public mutating func prune(at instant: ContinuousClock.Instant, now: Date) {
+    replaceReviews(reviews.filter { $0.secondsRemaining(at: instant, now: now) > 0 })
+  }
+
+  private mutating func replaceReviews(_ current: [ActiveProductionReview]) {
+    reviews = current
+    if !current.contains(where: { $0.intent.id == selectedID }) {
+      selectedID = current.first?.intent.id
+    }
+  }
+
+  /// Returns newly delivered UUIDs in server order. A repeated UUID can shorten, but
+  /// cannot extend, its original local deadline or trigger another alert.
   public mutating func accept(
     _ observation: ProductionObservation, receivedAt: Date, instant: ContinuousClock.Instant,
     roundTrip: Duration
-  ) throws -> ActiveProductionReview? {
-    active = nil
+  ) throws -> [ActiveProductionReview] {
     guard abs(receivedAt.timeIntervalSince(observation.serverTime)) <= 10,
-      (observation.status == .review) == (observation.intent != nil),
+      (observation.status == .review) == !observation.intents.isEmpty,
       roundTrip >= .zero
-    else { throw Stop.invalidIntent }
+    else {
+      clear()
+      throw Stop.invalidIntent
+    }
     deliveries = deliveries.filter {
       $0.value.review.expiresAt.advanced(by: .seconds(600)) > instant
     }
-    guard let intent = observation.intent else { return nil }
+
+    let effectiveNow = max(
+      receivedAt, observation.serverTime.addingTimeInterval(seconds(roundTrip)))
+    var current: [ActiveProductionReview] = []
+    var newlyDelivered: Set<UUID> = []
+    var seen: [UUID: Intent] = [:]
+    for intent in observation.intents {
+      if let first = seen[intent.id] {
+        if first != intent, var delivery = deliveries[intent.id] {
+          delivery.conflict = true
+          deliveries[intent.id] = delivery
+        }
+        continue
+      }
+      seen[intent.id] = intent
+      let isNew = deliveries[intent.id] == nil
+      if let review = accept(
+        intent, at: effectiveNow, observationTime: observation.serverTime,
+        receivedAt: receivedAt, instant: instant)
+      {
+        current.append(review)
+        if isNew { newlyDelivered.insert(intent.id) }
+      }
+    }
+    current = current.filter { deliveries[$0.intent.id]?.conflict == false }
+    replaceReviews(current)
+    return current.filter { newlyDelivered.contains($0.intent.id) }
+  }
+
+  private mutating func accept(
+    _ intent: Intent, at effectiveNow: Date, observationTime: Date, receivedAt: Date,
+    instant: ContinuousClock.Instant
+  ) -> ActiveProductionReview? {
     let previous = deliveries[intent.id]
     if var previous, previous.conflict || previous.review.intent != intent {
       previous.conflict = true
       deliveries[intent.id] = previous
-      throw Stop.invalidIntent
+      return nil
     }
 
     // Server time precedes response delivery. Charging the full measured round trip is
     // conservative when the Mac clock trails the server.
-    let effectiveNow = max(
-      receivedAt, observation.serverTime.addingTimeInterval(seconds(roundTrip)))
-    guard intent.createdAt <= observation.serverTime else { throw Stop.invalidIntent }
-    try intent.validate(at: effectiveNow)
+    guard intent.createdAt <= observationTime, (try? intent.validate(at: effectiveNow)) != nil
+    else { return nil }
     let projected = instant.advanced(
       by: .seconds(intent.executionDeadline.timeIntervalSince(effectiveNow)))
     let expires = min(projected, previous?.review.expiresAt ?? projected)
-    guard expires > instant else { throw Stop.expired }
+    guard expires > instant else { return nil }
     let review = ActiveProductionReview(
       intent: intent, receivedAt: previous?.review.receivedAt ?? receivedAt,
       receivedInstant: previous?.review.receivedInstant ?? instant, expiresAt: expires)
     deliveries[intent.id] = Delivery(review: review)
-    active = review
-    return previous == nil ? review : nil
+    return review
   }
 }
 
@@ -96,6 +158,7 @@ public struct OrderObservation: Sendable {
   public let screen: OrderScreen
   public let observedAt: Date
   public let market: Market?
+  public let chartIntervalMinutes: Int?
   public let horizon: Horizon?
   public let direction: Direction?
   public let premium: Decimal?
@@ -104,11 +167,13 @@ public struct OrderObservation: Sendable {
 
   public static func operatorReport(
     intentID: UUID, screen: OrderScreen, market: Market?, horizon: Horizon?, direction: Direction?,
-    premium: String, displayedPayoutPercent: String, payoutMultiple: String, observedAt: Date
+    premium: String, displayedPayoutPercent: String, payoutMultiple: String, observedAt: Date,
+    chartIntervalMinutes: Int? = nil
   ) -> Self {
     .init(
       intentID: intentID, screen: screen, observedAt: observedAt,
-      market: market, horizon: horizon, direction: direction,
+      market: market, chartIntervalMinutes: chartIntervalMinutes.flatMap { $0 > 0 ? $0 : nil },
+      horizon: horizon, direction: direction,
       premium: positive(premium), displayedPayoutPercent: positive(displayedPayoutPercent),
       payoutMultiple: positive(payoutMultiple))
   }

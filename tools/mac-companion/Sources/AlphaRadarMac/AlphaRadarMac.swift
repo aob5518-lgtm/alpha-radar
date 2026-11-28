@@ -21,6 +21,17 @@ private enum Mode: String, CaseIterable {
   case auto = "AUTO"
 }
 
+extension Direction {
+  fileprivate var localized: String { self == .higher ? "上涨" : "下跌" }
+}
+
+private struct ProductionTiming {
+  var status: String
+  var summary: String
+  var pending = true
+  var mirrorActivatedAt: ContinuousClock.Instant?
+}
+
 private struct Panel: View {
   private static let log = Logger(subsystem: "com.alpha-radar.mac-executor", category: "workflow")
   private static let journal = SimulationJournal(
@@ -34,10 +45,9 @@ private struct Panel: View {
   @State private var mode: Mode = .observe
   @State private var pairingDigest = ""
   @State private var inbox = ProductionInbox()
-  @State private var ledgerURL: URL?
+  @State private var reconciliationID: UUID?
   @State private var productionActivation: Task<Void, Never>?
-  @State private var activationStatus = ""
-  @State private var mirrorActivatedAt: ContinuousClock.Instant?
+  @State private var productionTiming: [UUID: ProductionTiming] = [:]
   @State private var connection = "未连接"
   @State private var diagnostic = Mirroring.check()
   @State private var lastResult = "尚无结果"
@@ -108,25 +118,24 @@ private struct Panel: View {
       .padding(24)
     }
     .frame(minWidth: 570, minHeight: 490)
-    .onChange(of: cloudOrigin) {
-      ledgerURL = nil
-      if mode.receivesProduction { reset() }
-    }
+    .onChange(of: cloudOrigin) { if mode.receivesProduction { reset() } }
     .onReceive(
       NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)
     ) { _ in
       reset()
     }
     .onDisappear { reset() }
-    .task(id: inbox.active?.expiresAt) {
-      guard let review = inbox.active else { return }
+    .task(id: inbox.nextExpiry) {
+      guard let expiry = inbox.nextExpiry else { return }
       do {
-        try await ContinuousClock().sleep(until: review.expiresAt)
+        try await ContinuousClock().sleep(until: expiry)
       } catch {
         return
       }
-      guard inbox.active?.expiresAt == review.expiresAt, !Task.isCancelled else { return }
-      clearProduction("意图已过期")
+      guard inbox.nextExpiry == expiry, !Task.isCancelled else { return }
+      inbox.prune(at: .now, now: .now)
+      discardInactiveProduction()
+      if inbox.reviews.isEmpty { lastResult = "意图已过期" }
     }
     .task(id: generation) {
       let active = generation
@@ -140,19 +149,18 @@ private struct Panel: View {
             let value = try await cloud.observe()
             let received = clock.now
             guard active == generation, !Task.isCancelled else { return }
-            let first = try inbox.accept(
+            let fresh = try inbox.accept(
               value, receivedAt: .now, instant: received, roundTrip: sent.duration(to: received))
             connection = value.status == .stopped ? "服务器已停止" : "已连接"
-            if let first {
-              ledgerURL = cloud.ledgerURL(for: first.intent.id)
-              receiveProduction(first, generation: active)
-            } else if inbox.active == nil {
-              clearProduction(value.status == .stopped ? "服务器已停止" : nil)
+            discardInactiveProduction()
+            if let selection = inbox.selectedID { reconciliationID = selection }
+            if value.status == .stopped {
+              clearProduction("服务器已停止")
+            } else if !fresh.isEmpty {
+              receiveProduction(fresh, generation: active)
+            } else if value.status == .review, inbox.reviews.isEmpty {
+              lastResult = "已无可审阅的意图"
             }
-          } catch Stop.expired {
-            guard active == generation, !Task.isCancelled else { return }
-            connection = "已连接"
-            clearProduction("意图已过期")
           } catch {
             guard active == generation, !Task.isCancelled else { return }
             connection = "不可用 · 检查配对及连接"
@@ -232,36 +240,72 @@ private struct Panel: View {
     GroupBox("生产信号") {
       VStack(alignment: .leading, spacing: 10) {
         TimelineView(.periodic(from: .now, by: 0.25)) { context in
-          if let review = inbox.active, !emergencyStop,
-            case let remaining = review.secondsRemaining(at: .now, now: max(context.date, .now)),
-            remaining > 0
+          let now = max(context.date, .now)
+          let instant = ContinuousClock.now
+          let valid = inbox.reviews.filter { $0.secondsRemaining(at: instant, now: now) > 0 }
+          if !emergencyStop,
+            let review = valid.first(where: { $0.intent.id == inbox.selectedID }) ?? valid.first
           {
-            VStack(alignment: .leading, spacing: 8) {
-              intentSummary(review.intent, remaining: Int(remaining.rounded(.up)))
-              Text("意图 \(review.intent.id.uuidString.lowercased())")
-                .font(.caption.monospaced()).textSelection(.enabled)
-              if mode == .assisted {
-                ManualOrderReview(intent: review.intent) {
-                  recordReviewReady(for: review.intent.id)
-                }
-                .id(review.intent.id)
-              } else {
-                Text("选择 ASSISTED 可填报和核对真机观察。").font(.caption)
-              }
-            }
+            productionReview(
+              review, choices: valid,
+              remaining: Int(review.secondsRemaining(at: instant, now: now).rounded(.up)))
           } else {
             Text("等待可审阅的生产信号").foregroundStyle(.secondary)
+            if let id = reconciliationID, !emergencyStop,
+              let cloud = try? Cloud(origin: cloudOrigin), let url = cloud.ledgerURL(for: id)
+            {
+              Link("在台账对账 · 上一条意图 \(id.uuidString.prefix(8))", destination: url)
+            }
           }
-        }
-        if !activationStatus.isEmpty { Text(activationStatus).font(.caption) }
-        if let ledgerURL {
-          Link("打开原意图和人工台账", destination: ledgerURL)
-          Text("记录实际订单前核对市场。市场不符时须单独对账。")
-            .font(.caption).foregroundStyle(.secondary)
         }
         DisclosureGroup("设备配对") { pairingControls }
       }
       .padding(8)
+    }
+  }
+
+  private func productionReview(
+    _ review: ActiveProductionReview, choices: [ActiveProductionReview], remaining: Int
+  ) -> some View {
+    let intent = review.intent
+    return VStack(alignment: .leading, spacing: 8) {
+      if choices.count > 1 {
+        Picker(
+          "可审阅意图（\(choices.count)）",
+          selection: Binding(
+            get: { intent.id },
+            set: {
+              inbox.select($0)
+              reconciliationID = inbox.selectedID
+            }
+          )
+        ) {
+          ForEach(choices, id: \.intent.id) { choice in
+            let option = choice.intent
+            Text(
+              "\(option.symbol.rawValue) · \(option.horizonMinutes.rawValue)m · \(option.direction.localized) · \(option.id.uuidString.prefix(8))"
+            ).tag(option.id)
+          }
+        }
+      }
+      intentSummary(intent, remaining: remaining)
+      Text("信号参考价 \(intent.signalReferencePrice) · 意图 \(intent.id.uuidString.lowercased())")
+        .font(.caption.monospaced()).textSelection(.enabled)
+      if let cloud = try? Cloud(origin: cloudOrigin), let url = cloud.ledgerURL(for: intent.id) {
+        Link("打开此意图与人工台账", destination: url)
+        Text("实际订单只需在台账登记一次。市场不符须单独对账。")
+          .font(.caption).foregroundStyle(.secondary)
+      }
+      if let timing = productionTiming[intent.id] {
+        Text(timing.status).font(.caption)
+        Text(timing.summary).font(.caption.monospacedDigit())
+      }
+      if mode == .assisted {
+        DisclosureGroup("可选 · 本地人工核对") {
+          ManualOrderReview(intent: intent) { recordReviewReady(for: intent.id) }
+        }
+        .id(intent.id)
+      }
     }
   }
 
@@ -280,7 +324,6 @@ private struct Panel: View {
         Button("移除本机凭据") {
           do {
             try Cloud(origin: cloudOrigin).forget()
-            ledgerURL = nil
             reset()
             lastResult = "钥匙串凭据已移除"
           } catch { lastResult = "钥匙串操作失败" }
@@ -344,7 +387,7 @@ private struct Panel: View {
   private func intentSummary(_ intent: Intent, remaining: Int) -> some View {
     VStack(alignment: .leading, spacing: 4) {
       Text(
-        "\(intent.symbol.rawValue) · \(intent.horizonMinutes.rawValue)m · \(intent.direction.rawValue.uppercased())"
+        "\(intent.symbol.rawValue) · 合约 \(intent.horizonMinutes.rawValue) 分钟 · \(intent.direction.localized)"
       )
       .font(.headline)
       Text(
@@ -380,38 +423,60 @@ private struct Panel: View {
 
   private func clearProduction(_ result: String? = nil) {
     inbox.clear()
-    productionActivation?.cancel()
-    productionActivation = nil
-    mirrorActivatedAt = nil
-    activationStatus = ""
+    reconciliationID = nil
+    discardInactiveProduction()
     if let result, lastResult != result { lastResult = result }
   }
 
-  private func receiveProduction(_ review: ActiveProductionReview, generation active: UUID) {
-    productionActivation?.cancel()
+  private func discardInactiveProduction() {
+    let ids = Set(inbox.reviews.map(\.intent.id))
+    productionTiming = productionTiming.filter { ids.contains($0.key) }
+    if ids.isEmpty {
+      productionActivation?.cancel()
+      productionActivation = nil
+    }
+  }
+
+  private func receiveProduction(_ fresh: [ActiveProductionReview], generation active: UUID) {
     cancelFixtureDiagnostics()
-    mirrorActivatedAt = nil
-    let id = review.intent.id
-    let signalToIntent = Int(
-      review.intent.createdAt.timeIntervalSince(review.intent.generatedAt) * 1_000)
-    let wallReceipt = review.receivedAt.timeIntervalSince(review.intent.createdAt)
-    let receipt = wallReceipt >= 0 ? "\(Int(wallReceipt * 1_000)) ms" : "时钟未同步"
-    latency = "信号→意图 \(signalToIntent) ms · 意图→Mac \(receipt)"
-    lastResult = "已收到生产意图"
-    activationStatus = "正在唤起已有镜像窗口"
+    for review in fresh {
+      let signalToIntent = Int(
+        review.intent.createdAt.timeIntervalSince(review.intent.generatedAt) * 1_000)
+      let wallReceipt = review.receivedAt.timeIntervalSince(review.intent.createdAt)
+      let receipt = wallReceipt >= 0 ? "\(Int(wallReceipt * 1_000)) ms" : "时钟未同步"
+      productionTiming[review.intent.id] = ProductionTiming(
+        status: "正在唤起已有镜像窗口", summary: "信号→意图 \(signalToIntent) ms · 意图→Mac \(receipt)")
+    }
+    lastResult = "已收到 \(fresh.count) 条生产意图"
     NSSound.beep()
+    // One activation is enough for all newly arrived UUIDs in the same poll.
+    let pending = inbox.reviews.filter { productionTiming[$0.intent.id]?.pending == true }
+    productionActivation?.cancel()
     productionActivation = Task { @MainActor in
-      guard !Task.isCancelled, reviewIsCurrent(id, generation: active) else { return }
+      guard !Task.isCancelled,
+        pending.contains(where: {
+          reviewIsCurrent($0.intent.id, generation: active)
+        })
+      else { return }
+      let activated: ContinuousClock.Instant?
       do {
         _ = try await NativeMirroring.activate()
-        guard !Task.isCancelled, reviewIsCurrent(id, generation: active) else { return }
-        let activated = ContinuousClock.now
-        mirrorActivatedAt = activated
-        activationStatus = "镜像已唤起 · 设备界面待人工核对"
-        latency += " · Mac→镜像 \(durationMs(review.receivedInstant.duration(to: activated))) ms"
+        activated = .now
       } catch {
-        guard !Task.isCancelled, reviewIsCurrent(id, generation: active) else { return }
-        activationStatus = "未能唤起镜像 · 可查看意图并手动打开镜像"
+        activated = nil
+      }
+      guard !Task.isCancelled, active == generation else { return }
+      for review in pending where reviewIsCurrent(review.intent.id, generation: active) {
+        let id = review.intent.id
+        productionTiming[id]?.pending = false
+        if let activated {
+          productionTiming[id]?.mirrorActivatedAt = activated
+          productionTiming[id]?.status = "镜像已唤起 · 设备界面待人工核对"
+          productionTiming[id]?.summary +=
+            " · Mac→镜像 \(durationMs(review.receivedInstant.duration(to: activated))) ms"
+        } else {
+          productionTiming[id]?.status = "未能唤起镜像 · 可手动打开"
+        }
       }
     }
   }
@@ -424,7 +489,8 @@ private struct Panel: View {
   }
 
   private func reviewIsCurrent(_ id: UUID, generation active: UUID) -> Bool {
-    guard !emergencyStop, active == generation, let review = inbox.active, review.intent.id == id
+    guard !emergencyStop, active == generation,
+      let review = inbox.reviews.first(where: { $0.intent.id == id })
     else { return false }
     return review.secondsRemaining(at: .now, now: .now) > 0
   }
@@ -432,9 +498,9 @@ private struct Panel: View {
   private func recordReviewReady(for id: UUID) {
     guard reviewIsCurrent(id, generation: generation) else { return }
     lastResult = "人工填报字段匹配"
-    guard let activated = mirrorActivatedAt else { return }
-    mirrorActivatedAt = nil
-    latency += " · 镜像→人工核对 \(durationMs(activated.duration(to: .now))) ms"
+    guard let activated = productionTiming[id]?.mirrorActivatedAt else { return }
+    productionTiming[id]?.mirrorActivatedAt = nil
+    productionTiming[id]?.summary += " · 镜像→人工核对 \(durationMs(activated.duration(to: .now))) ms"
   }
 
   private func durationMs(_ value: Duration) -> Int64 {

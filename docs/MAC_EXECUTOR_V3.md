@@ -3,29 +3,35 @@
 Keep the Mac companion open with a paired production origin. OBSERVE shows authorized intents
 from the existing read-only endpoint. ASSISTED adds local, operator-reported field comparison.
 Both alert and bring forward the existing iPhone Mirroring window on first receipt of a valid UUID.
+The device endpoint lists all reviewable intents in descending creation time with ascending UUID as
+the tie-breaker. The Mac keeps the selected UUID while it remains reviewable and shows the count
+and a selector when multiple intents are available. One sound and window activation cover all new
+intents in the same poll. Older servers and clients still interoperate through the legacy single
+intent field.
 The browser is needed only for the existing operator-approved handoff and Real Bet Ledger.
 
 The first delivery freezes the locally allowed review time at or before the server deadline.
 Repeated polls can shorten that time. A UUID is alerted once during a companion session.
-Conflicting terms for a received UUID block it for the rest of its validity. A stopped server,
-failed poll, expired deadline, sleep or local stop clears the active review. The ledger link
-can still open the most recent exact intent for reconciliation after its validity ends.
+Conflicting terms for a received UUID block it for the rest of its validity. An expired or removed
+intent leaves the active selection independently of its peers. A stopped server, failed poll, sleep
+or local stop clears the whole snapshot. The last selection can still open its individually labeled
+reconciliation link after expiry while the client remains authorized.
 The device credential remains scoped to the existing read-only route.
 
 ## Operator screen evidence
 
-Two screen layouts were observed. The **事件合约** page shows the market above the chart,
-the contract horizon under **时间单位**, the amount under **数量 (USDT)** and directional
-buttons below the payout labels. The chart's interval row controls candles. The futures
-menu contains the Event Contracts entry. The main page's directional buttons are choices,
-and its percentage under **支付率** is represented separately from a confirmed payout
-multiple. Order confirmation and result screens remain unverified. No images or account
-details are included here.
+The supplied screenshot showed **BTCUSDT**, a **1-minute candle interval** above the chart,
+a **10-minute contract duration** under **时间单位**, and **80% displayed payout** in each
+direction. The amount field under **数量 (USDT)** was blank. Direction buttons offer choices.
+Actual direction, premium, total payout multiple, confirmed order terms and result remain unknown.
+The confirmation and result screens require additional operator evidence.
 
-The Mac panel starts with an unknown screen and blank actual terms for each intent. Set the
-screen to order confirmation and record fields observed on that screen. Missing or ambiguous
-terms stay unknown. Payout uses the existing minimum multiple, while the other recorded terms
-must match the frozen intent. Changing a field invalidates the previous comparison.
+The Mac panel shows the frozen terms on selection. Recording an actual order only requires the
+authenticated ledger. The optional local comparison starts with an unknown screen and blank
+actual terms for each intent. Set the screen to order confirmation and record fields observed on
+that screen. Missing or ambiguous terms stay unknown. Payout uses the existing minimum multiple,
+while the other recorded terms must match the frozen intent. Changing a field invalidates the
+previous comparison.
 The panel never captures the exchange UI during production observation. The V2 Safari
 fixture driver still requires a local test action.
 

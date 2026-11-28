@@ -216,10 +216,14 @@ async def verify() -> None:
         assert eth.expires_at == AT + timedelta(seconds=120)
         assert btc.signal_atr is not None and btc.signal_atr > 0
         observation = await observe(repo, AT)
-        assert observation.status == "review" and observation.intent is not None
-        assert observation.intent.id in (btc.id, eth.id)
-        assert observation.intent.execution_deadline > AT
-        assert (await observe(repo, AT + timedelta(seconds=120))).status == "waiting"
+        expected_ids = sorted([btc.id, eth.id])
+        assert observation.status == "review"
+        assert [intent.id for intent in observation.intents] == expected_ids
+        assert observation.intent == observation.intents[0]
+        assert [intent.id for intent in (await observe(repo, AT)).intents] == expected_ids
+        assert all(intent.execution_deadline > AT for intent in observation.intents)
+        waiting = await observe(repo, AT + timedelta(seconds=120))
+        assert waiting.status == "waiting" and waiting.intents == []
         if settings.event_alerts_enabled:
             assert await db.scalar(select(func.count()).select_from(IntentAlert)) == 2
             alerts = await alert_feed(repo, AT, False)
@@ -280,7 +284,8 @@ async def verify() -> None:
         config = await repo.configuration()
         assert config is not None
         await control(repo, Control(revision=config.revision, action="kill"), AT)
-        assert (await observe(repo, AT)).status == "stopped"
+        stopped = await observe(repo, AT)
+        assert stopped.status == "stopped" and stopped.intents == [] and stopped.intent is None
         assert await tick(repo, AT) == {"opened": 0, "blocked": 0}
         if settings.event_alerts_enabled:
             assert await alert_feed(repo, AT, False) == []

@@ -26,6 +26,7 @@ with urlopen(Request(path, headers=auth), timeout=10) as response:
     assert response.status == 200
     assert "no-store" in response.headers["Cache-Control"]
     observation = json.load(response)
-assert set(observation) == {"status", "server_time", "intent"}
+assert set(observation) == {"status", "server_time", "intent", "intents"}
 assert observation["status"] == "stopped" and observation["intent"] is None
+assert observation["intents"] == []
 print("Mac observation authentication, private cache policy and GET-only proxy verified.")

@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, computed_field
 from sqlalchemy import select
 
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
@@ -40,13 +40,19 @@ class ObservedIntent(BaseModel):
 class Observation(BaseModel):
     status: Literal["stopped", "waiting", "review"]
     server_time: AwareDatetime
-    intent: ObservedIntent | None = None
+    intents: list[ObservedIntent]
+
+    @computed_field
+    @property
+    def intent(self) -> ObservedIntent | None:
+        # Older packaged clients read the primary intent from the same endpoint.
+        return self.intents[0] if self.intents else None
 
 
 async def observe(repo: Repository, now: datetime) -> Observation:
     state = await repo.configuration()
     if not state or not state.enabled or state.killed:
-        return Observation(status="stopped", server_time=now)
+        return Observation(status="stopped", server_time=now, intents=[])
     rows = await repo.db.execute(
         select(LiveIntent, EventShadowSignal)
         .join(EventShadowSignal, LiveIntent.event_signal_id == EventShadowSignal.id)
@@ -57,8 +63,8 @@ async def observe(repo: Repository, now: datetime) -> Observation:
             LiveIntent.settings_revision == state.revision,
         )
         .order_by(LiveIntent.created_at.desc(), LiveIntent.id)
-        .limit(8)
     )
+    eligible: list[ObservedIntent] = []
     for intent, signal in rows.tuples():
         deadline = intent.execution_deadline
         if not deadline or not reviewable(intent, state, now):
@@ -79,9 +85,7 @@ async def observe(repo: Repository, now: datetime) -> Observation:
             continue
         if await repo.unresolved(intent.id) or await current_block(repo, intent, state, now):
             continue
-        return Observation(
-            status="review",
-            server_time=now,
-            intent=ObservedIntent.model_validate(intent, from_attributes=True),
-        )
-    return Observation(status="waiting", server_time=now)
+        eligible.append(ObservedIntent.model_validate(intent, from_attributes=True))
+    return Observation(
+        status="review" if eligible else "waiting", server_time=now, intents=eligible
+    )

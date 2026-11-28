@@ -112,7 +112,7 @@ struct Cloud: Sendable {
     }
     var data = Data()
     for try await byte in body {
-      guard data.count < 16_384 else { throw CloudError.invalidResponse }
+      guard data.count < 256 * 1024 else { throw CloudError.invalidResponse }
       data.append(byte)
     }
     return try Intent.decoder().decode(ProductionObservation.self, from: data)
