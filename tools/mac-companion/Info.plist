@@ -3,21 +3,21 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDisplayName</key>
-    <string>Alpha Radar Mac Executor</string>
+    <string>Alpha Radar Mac Executor V3</string>
     <key>CFBundleExecutable</key>
     <string>AlphaRadarMac</string>
     <key>CFBundleIdentifier</key>
-    <string>com.alpha-radar.mac-executor</string>
+    <string>com.alpha-radar.mac-executor.v3</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>Alpha Radar Mac Executor</string>
+    <string>Alpha Radar Mac Executor V3</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.0</string>
+    <string>3.0</string>
     <key>CFBundleVersion</key>
-    <string>2</string>
+    <string>3</string>
     <key>LSMinimumSystemVersion</key>
     <string>15.0</string>
 </dict>

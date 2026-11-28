@@ -18,6 +18,12 @@ or local stop clears the whole snapshot. The last selection can still open its i
 reconciliation link after expiry while the client remains authorized.
 The device credential remains scoped to the existing read-only route.
 
+Install V3 in a separate folder to keep the V2 application available for rollback. V3 uses
+`com.alpha-radar.mac-executor.v3` so macOS can authorize it separately. Set the same approved HTTPS
+origin in V3 to use the existing installation's Keychain pairing. Approve any macOS Keychain prompt
+locally. Grant the V3 app Accessibility and Screen & System Audio Recording permissions in Privacy
+& Security, then reopen V3 and check both indicators in the app.
+
 ## Operator screen evidence
 
 The supplied screenshot showed **BTCUSDT**, a **1-minute candle interval** above the chart,
