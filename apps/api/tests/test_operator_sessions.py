@@ -8,7 +8,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from alpha_radar.errors import AppError
-from alpha_radar.event_semi_auto import operator_sessions as sessions
+from alpha_radar.event_alerts import sessions
 
 
 @pytest.mark.asyncio

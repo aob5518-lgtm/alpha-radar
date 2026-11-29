@@ -2,15 +2,16 @@
 
 import type {
   AlertConfiguration,
-  IntentAlert,
+  AlertHistory,
   PushDevice,
 } from "@alpha-radar/types/event-alerts";
 import { useEffect, useState } from "react";
-import { useEventAlerts, vibrate } from "@/components/event-alert-provider";
+import { useEventAlerts } from "@/components/event-alert-provider";
 import {
   alertRequest,
-  intentHref,
-  validIntent,
+  signalHref,
+  validAlertId,
+  soundDurations,
   type Preferences,
 } from "@/lib/event-alerts";
 import type { Locale } from "@/lib/i18n/config";
@@ -63,12 +64,12 @@ export function EventAlertSettings({
   const [devices, setDevices] = useState<PushDevice[]>([]);
   const [deviceId, setDeviceId] = useState("");
   const [subscribed, setSubscribed] = useState(false);
-  const [history, setHistory] = useState<IntentAlert[]>([]);
+  const [history, setHistory] = useState<AlertHistory[]>([]);
   const t = (zh: string, en: string) => (locale === "zh-CN" ? zh : en);
   const device = devices.find((candidate) => candidate.id === deviceId);
 
   useEffect(() => {
-    if (!enabled || !authenticated) return;
+    if (!enabled) return;
     function capability() {
       setPermission(
         typeof Notification === "undefined"
@@ -90,7 +91,7 @@ export function EventAlertSettings({
     capability();
     try {
       const saved = localStorage.getItem(deviceKey);
-      if (validIntent(saved)) setDeviceId(saved);
+      if (validAlertId(saved)) setDeviceId(saved);
     } catch {
       // Browser storage is optional.
     }
@@ -98,14 +99,14 @@ export function EventAlertSettings({
     document.addEventListener("visibilitychange", capability);
     const abort = new AbortController();
     async function fetchStatus() {
-      if (document.visibilityState !== "visible") return;
+      if (!authenticated || document.visibilityState !== "visible") return;
       try {
         const options = { signal: abort.signal };
         const [config, current, recent] = await Promise.all([
           alertRequest<AlertConfiguration>("/config", options),
           alertRequest<PushDevice[]>("/devices", options),
           open
-            ? alertRequest<IntentAlert[]>("?history=true", options)
+            ? alertRequest<AlertHistory[]>("/history", options)
             : Promise.resolve([]),
         ]);
         if (!abort.signal.aborted) {
@@ -217,7 +218,7 @@ export function EventAlertSettings({
   }
 
   async function test() {
-    alerts.test();
+    await alerts.test();
     if (!device?.enabled || !subscribed || !key) return;
     setBusy(true);
     try {
@@ -238,13 +239,17 @@ export function EventAlertSettings({
 
   if (!enabled) return null;
   const pushReady = Boolean(
-    pushAvailable &&
+    authenticated &&
+      pushAvailable &&
       key &&
       subscribed &&
       device?.enabled &&
       permission === "granted",
   );
-  const controls: [keyof Preferences, string][] = [
+  const controls: [
+    keyof Pick<Preferences, "popup" | "sound" | "vibration">,
+    string,
+  ][] = [
     ["popup", t("弹窗提醒", "Foreground popups")],
     ["sound", t("声音提醒", "Sound")],
     ["vibration", t("震动提醒", "Vibration")],
@@ -267,14 +272,6 @@ export function EventAlertSettings({
       "声音尚未解锁，请检查浏览器设置。",
       "Sound is locked. Check browser settings.",
     ),
-    "vibration-requested": t(
-      "已请求震动，请在设备上确认。",
-      "Vibration requested. Check your device.",
-    ),
-    "vibration-failed": t(
-      "浏览器未接受震动请求。",
-      "The browser did not accept the vibration request.",
-    ),
   };
   const labels = {
     none: t("仅前台", "Foreground only"),
@@ -295,8 +292,6 @@ export function EventAlertSettings({
           ? t("监控中", "Monitoring")
           : t("监控暂停", "Monitoring paused")}
         {" · "}
-        {t("弹窗", "Popup")} {preferences.popup ? "✓" : "—"}
-        {" · "}
         {t("声音", "Sound")} {preferences.sound && audioReady ? "✓" : "—"}
         {" · "}
         {t("推送", "Push")} {pushReady ? "✓" : "—"}
@@ -308,9 +303,14 @@ export function EventAlertSettings({
               type="checkbox"
               checked={preferences[name]}
               disabled={name === "vibration" && !vibration}
-              onChange={(event) =>
-                alerts.update({ ...preferences, [name]: event.target.checked })
-              }
+              onChange={(event) => {
+                const checked = event.target.checked;
+                alerts.update({ ...preferences, [name]: checked });
+                if (name === "sound" && checked)
+                  void alerts
+                    .unlockAudio()
+                    .then((ready) => setStatus(ready ? "" : "audio-failed"));
+              }}
             />
             {label}
           </label>
@@ -325,6 +325,58 @@ export function EventAlertSettings({
           {t("锁屏显示详细内容", "Show details on lock screen")}
         </label>
       </div>
+      <div className="flex flex-wrap items-center gap-4 text-sm">
+        <label className="flex items-center gap-2">
+          {t("音量", "Volume")}
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={preferences.volume}
+            onChange={(event) =>
+              alerts.update({
+                ...preferences,
+                volume: event.target.valueAsNumber,
+              })
+            }
+          />
+          {preferences.volume}%
+        </label>
+        <label className="flex items-center gap-2">
+          {t("声音持续时间", "Sound duration")}
+          <select
+            value={preferences.duration}
+            onChange={(event) => {
+              const duration = soundDurations.find(
+                (item) => String(item) === event.target.value,
+              );
+              if (duration) alerts.update({ ...preferences, duration });
+            }}
+            className="rounded border bg-[var(--panel)] p-1"
+          >
+            {soundDurations.map((seconds) => (
+              <option key={seconds} value={seconds}>
+                {seconds} {t("秒", "s")}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {!authenticated && (
+        <p className="text-xs text-[var(--muted)]">
+          {alerts.checkingSession
+            ? t("正在检查提醒授权。", "Checking alert authorization.")
+            : alerts.sessionError
+              ? t(
+                  "提醒授权不可用，请使用新的授权链接。",
+                  "Alert authorization is unavailable. Use a fresh setup link.",
+                )
+              : t(
+                  "接收离页弹窗或管理手机推送，请打开一次性提醒授权链接。",
+                  "Open your one-time alert setup link for site-wide popups and mobile push.",
+                )}
+        </p>
+      )}
       <p className="text-xs text-[var(--muted)]">
         {audioReady
           ? t("声音已解锁", "Sound unlocked")
@@ -363,26 +415,8 @@ export function EventAlertSettings({
         >
           {t("开启提醒", "Enable alerts")}
         </button>
-        <button
-          type="button"
-          className={button}
-          onClick={() =>
-            void alerts
-              .sound()
-              .then((ready) => setStatus(ready ? "" : "audio-failed"))
-          }
-        >
-          {t("测试声音", "Test sound")}
-        </button>
-        <button
-          type="button"
-          className={button}
-          disabled={!vibration}
-          onClick={() =>
-            setStatus(vibrate() ? "vibration-requested" : "vibration-failed")
-          }
-        >
-          {t("测试震动", "Test vibration")}
+        <button type="button" className={button} onClick={alerts.stop}>
+          {t("停止声音和震动", "Stop sound and vibration")}
         </button>
         <button
           type="button"
@@ -392,6 +426,17 @@ export function EventAlertSettings({
         >
           {t("测试提醒", "Test alert")}
         </button>
+        {authenticated && (
+          <button
+            type="button"
+            className={button}
+            onClick={() =>
+              void alerts.logout().catch(() => setStatus("unavailable"))
+            }
+          >
+            {t("撤销此浏览器授权", "Revoke this browser's authorization")}
+          </button>
+        )}
         {pushReady && device ? (
           <button
             type="button"
@@ -452,29 +497,22 @@ export function EventAlertSettings({
       {history.length ? (
         <ul className="space-y-2 text-xs">
           {history.map((item) => (
-            <li key={item.intent_id}>
+            <li key={item.signal_id}>
               <Link
                 prefetch={false}
-                href={intentHref(item.intent_id)}
+                href={signalHref(item.signal_id)}
                 className="underline"
               >
-                {new Date(item.created_at).toLocaleString(locale)} ·{" "}
+                {new Date(item.generated_at).toLocaleString(locale)} ·{" "}
                 {item.symbol} · {item.horizon_minutes}m ·{" "}
                 {item.direction.toUpperCase()}
               </Link>
               {" · "}
               {labels[item.push_status]}
               {" · "}
-              {item.opened_at ? t("已打开", "Opened") : t("未打开", "Unopened")}
-              {Date.parse(item.expires_at) <= Date.now() &&
+              {item.expired &&
                 item.push_status !== "expired" &&
-                " · " + t("已过期", "Expired")}
-              {item.dispatch_ms !== null &&
-                " · " +
-                  t("发送用时", "Dispatch") +
-                  " " +
-                  item.dispatch_ms +
-                  " ms"}
+                t("已过期", "Expired")}
             </li>
           ))}
         </ul>

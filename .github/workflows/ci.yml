@@ -8,15 +8,6 @@ permissions:
   contents: read
 
 jobs:
-  mac-companion:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - run: swift format lint --recursive --strict Package.swift Sources Tests
-        working-directory: tools/mac-companion
-      - run: swift run --package-path tools/mac-companion ExecutorCoreChecks
-      - run: swift build --package-path tools/mac-companion -c release
-
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -82,28 +73,15 @@ jobs:
           docker compose up --no-build --detach --wait --no-deps api web
           docker compose exec -T api python -m alpha_radar.event_simulator.integration_verify
           python scripts/verify-event-simulator.py
-      - name: Verify Semi-Auto privacy, defaults, and PostgreSQL lifecycle
+      - name: Verify research alert privacy, lifecycle and retired execution routes
         env:
           EVENT_SIGNAL_SHADOW_ENABLED: "true"
           EVENT_SIMULATOR_ENABLED: "true"
-          EVENT_SIMULATOR_ADMIN_TOKEN: "disposable-compose-test-operator-token"
-          EVENT_SEMI_AUTO_AVAILABLE: "true"
           EVENT_ALERTS_ENABLED: "true"
-          EVENT_SEMI_AUTO_OPERATOR_TOKEN: ""
         run: |
           docker compose up --no-build --detach --wait --no-deps api web
-          docker compose exec -T api python -m alpha_radar.event_semi_auto.pair_browser https://127.0.0.1:3000 | python scripts/verify-event-semi-auto.py
-          docker compose exec -T -e LIVE_EXECUTION_ENABLED=true api python -m alpha_radar.event_semi_auto.integration_verify
-      - name: Verify Mac observation through the web proxy
-        env:
-          EVENT_SIGNAL_SHADOW_ENABLED: "true"
-          EVENT_SEMI_AUTO_AVAILABLE: "true"
-          MAC_EXECUTOR_OBSERVE_ENABLED: "true"
-        run: |
-          export MAC_EXECUTOR_CI_TOKEN="$(python -c 'from secrets import token_hex; print(token_hex(32))')"
-          export MAC_EXECUTOR_DEVICE_TOKEN_SHA256="$(printf %s "$MAC_EXECUTOR_CI_TOKEN" | sha256sum | cut -d ' ' -f 1)"
-          docker compose up --no-build --detach --wait --no-deps api web
-          python scripts/verify-mac-executor.py
+          docker compose exec -T api python -m alpha_radar.event_alerts.pair_browser https://localhost:3000 | python scripts/verify-event-alerts.py
+          docker compose exec -T api python -m alpha_radar.event_alerts.integration_verify
       - name: Show Compose logs on failure
         if: failure()
         run: docker compose logs

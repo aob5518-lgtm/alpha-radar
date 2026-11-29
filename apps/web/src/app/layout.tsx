@@ -23,10 +23,9 @@ export default async function RootLayout({
     <html lang={locale}>
       <body>
         <EventAlertProvider
-          sessionAvailable={process.env.EVENT_SEMI_AUTO_AVAILABLE === "true"}
           enabled={
             process.env.EVENT_ALERTS_ENABLED === "true" &&
-            process.env.EVENT_SEMI_AUTO_AVAILABLE === "true"
+            process.env.EVENT_SIGNAL_SHADOW_ENABLED === "true"
           }
           locale={locale}
         >

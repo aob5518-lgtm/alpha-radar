@@ -1,8 +1,91 @@
-// The production proxy sends /api/v1 directly to FastAPI.
 export const dynamic = "force-dynamic";
-export {
-  DELETE,
-  GET,
-  PATCH,
-  POST,
-} from "../../v1/event-semi-auto/[[...segments]]/route";
+
+type Context = { params: Promise<{ segments?: string[] }> };
+const uuid = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+const cookieName = "__Secure-alpha_radar_operator";
+const sessionHeader = "x-alpha-radar-operator-session";
+const alertRoutes: Record<string, RegExp> = {
+  GET: /^alerts(?:\/(?:config|devices|history))?$/,
+  POST: new RegExp(`^alerts/devices(?:/${uuid}/test)?$`, "i"),
+  DELETE: new RegExp(`^alerts/devices/${uuid}$`, "i"),
+};
+
+async function proxy(request: Request, context: Context): Promise<Response> {
+  const headers = {
+    "cache-control": "private, no-store",
+    "content-type": "application/json",
+  };
+  const error = (status: number, code: string) =>
+    Response.json({ error: { code } }, { status, headers });
+  const path = ((await context.params).segments ?? []).join("/");
+  const { method } = request;
+  const sessionRoute = path === "session";
+  const alerts = alertRoutes[method]?.test(path);
+  if (
+    process.env.EVENT_ALERTS_ENABLED !== "true" ||
+    process.env.EVENT_SIGNAL_SHADOW_ENABLED !== "true" ||
+    !(alerts || (sessionRoute && ["GET", "POST", "DELETE"].includes(method)))
+  )
+    return error(404, "alerts_unavailable");
+  const origin = request.headers.get("origin");
+  const host = request.headers.get("host");
+  if (
+    request.headers.get("sec-fetch-site") === "cross-site" ||
+    (origin && origin !== `https://${host}` && origin !== `http://${host}`)
+  )
+    return error(403, "operator_required");
+  const session = request.headers
+    .get("cookie")
+    ?.match(
+      new RegExp(`(?:^|;\\s*)${cookieName}=([a-zA-Z0-9_-]{43})(?=;|$)`),
+    )?.[1];
+  const logout = sessionRoute && method === "DELETE";
+  const pair = sessionRoute && method === "POST";
+  if (!pair && !logout && !session) return error(401, "operator_required");
+  if (
+    method !== "GET" &&
+    (!origin || request.headers.get("sec-fetch-site") === "same-site")
+  )
+    return error(403, "operator_required");
+  const mutating = method === "POST";
+  if (
+    mutating &&
+    !request.headers.get("content-type")?.startsWith("application/json")
+  )
+    return error(415, "invalid_request");
+  try {
+    const target = new URL(
+      "/api/v1/event-alerts" +
+        (sessionRoute ? "/session" : path.slice("alerts".length)),
+      process.env.API_URL ?? "http://localhost:8000",
+    );
+    const body = mutating ? await request.text() : undefined;
+    if (body && body.length > 8192) return error(413, "invalid_request");
+    const upstream = new Headers({ "content-type": "application/json" });
+    if (session) upstream.set(sessionHeader, session);
+    const response = await fetch(target, {
+      method,
+      body,
+      cache: "no-store",
+      redirect: "error",
+      headers: upstream,
+      signal: AbortSignal.timeout(6000),
+    });
+    const outgoing = new Headers(headers);
+    if (response.status === 204 && (pair || logout)) {
+      const cookie = response.headers.get("set-cookie");
+      if (cookie?.startsWith(cookieName + "="))
+        outgoing.set("set-cookie", cookie);
+    }
+    return new Response(
+      response.status === 204 ? null : await response.text(),
+      { status: response.status, headers: outgoing },
+    );
+  } catch {
+    return error(503, "alerts_unavailable");
+  }
+}
+
+export const GET = proxy;
+export const POST = proxy;
+export const DELETE = proxy;

@@ -1,5 +1,6 @@
-export const semiAutoWebApi = "/api/event-semi-auto";
-const sessionPath = semiAutoWebApi + "/session";
+// Keep the old cookie path so already authorized browsers retain access.
+export const alertWebApi = "/api/event-semi-auto";
+const sessionPath = alertWebApi + "/session";
 
 export async function operatorSession(
   method: "GET" | "POST" | "DELETE",
@@ -19,5 +20,5 @@ export async function operatorSession(
   });
   if (response.status === 204) return true;
   if (response.status === 401) return false;
-  throw new Error("semi_auto_unavailable");
+  throw new Error("alerts_unavailable");
 }

@@ -131,12 +131,10 @@ Celery worker settles a separate PostgreSQL ledger and applies session-scoped ri
 settings. Simulation reads are public and controls are operator-authorized. See
 [Event Contract Simulator V1](EVENT_CONTRACT_SIMULATOR_V1.md).
 
-The private Semi-Auto mode is a third consumer. It shares the existing monolith
-and Celery worker while owning its settings, intents, operator-confirmed bet
-records and audit trail. Exchange order placement remains manual. See
-[Event Contract Semi-Auto V1](EVENT_CONTRACT_SEMI_AUTO_V1.md).
-The [execution adapter contract](EVENT_CONTRACT_EXECUTION_ADAPTER.md) defines the
-private lifecycle, execution gates and evidence-based reconciliation.
+The notification worker reads committed Event Signal V1 rows, queues notifications
+by signal UUID and retains the existing push subscriptions. Prior execution tables
+are retained for archive and release rollback. See
+[Signal-only Event Contracts](EVENT_CONTRACT_SIGNAL_ONLY.md).
 
 ## Sources domain
 
