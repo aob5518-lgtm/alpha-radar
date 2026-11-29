@@ -136,6 +136,21 @@ function reasonLabel(reason: string, t: T): string {
       );
     case "operator_required":
       return t("请检查操作者令牌。", "Check your operator token.");
+    case "session_expired":
+      return t(
+        "登录已失效，请重新输入操作者令牌。",
+        "Your session ended. Enter the operator token again.",
+      );
+    case "session_logout_failed":
+      return t(
+        "未能撤销会话，面板仍处于解锁状态。请重试。",
+        "Could not revoke your session. The panel is still unlocked. Try again.",
+      );
+    case "session_restore_failed":
+      return t(
+        "暂时无法验证已保存的登录，请刷新重试。",
+        "Could not check the saved login. Refresh to try again.",
+      );
     case "stale_settings":
       return t(
         "设置已更新，请重试。",
@@ -1001,7 +1016,8 @@ export function EventSemiAuto({
   requestedIntent: string | null;
 }) {
   const [draft, setDraft] = useState("");
-  const { token, setToken } = useEventAlerts();
+  const { authenticated, checkingSession, sessionError, login, logout, lock } =
+    useEventAlerts();
   const [direct, setDirect] = useState<SemiIntent | null>(null);
   const [directError, setDirectError] = useState(false);
   const [state, setState] = useState<SemiState | null>(null);
@@ -1025,7 +1041,11 @@ export function EventSemiAuto({
   }, []);
 
   useEffect(() => {
-    if (!token || busy) return;
+    if (!authenticated) clearPanel();
+  }, [authenticated]);
+
+  useEffect(() => {
+    if (!authenticated || busy) return;
     const abort = new AbortController();
     let polling = false;
     async function getState() {
@@ -1033,7 +1053,7 @@ export function EventSemiAuto({
         return;
       polling = true;
       try {
-        let current = (await request(token, "", {
+        let current = (await request("", {
           signal: abort.signal,
         })) as SemiState;
         if (abort.signal.aborted || writing.current) return;
@@ -1042,14 +1062,14 @@ export function EventSemiAuto({
           if (pending.length) {
             await Promise.all(
               pending.map((intent) =>
-                request(token, "/intents/" + intent.id + "/decision", {
+                request("/intents/" + intent.id + "/decision", {
                   method: "POST",
                   body: JSON.stringify({ action: "return" }),
                   signal: abort.signal,
                 }),
               ),
             );
-            current = (await request(token, "", {
+            current = (await request("", {
               signal: abort.signal,
             })) as SemiState;
           }
@@ -1060,8 +1080,12 @@ export function EventSemiAuto({
         if (abort.signal.aborted) return;
         const code =
           failure instanceof Error ? failure.message : "semi_auto_unavailable";
-        if (code === "operator_required") setState(null);
-        setError(code);
+        if (code === "operator_required") {
+          lock();
+          setError("session_expired");
+        } else {
+          setError(code);
+        }
       } finally {
         polling = false;
       }
@@ -1083,11 +1107,11 @@ export function EventSemiAuto({
       window.removeEventListener("pageshow", foreground);
       window.removeEventListener("focus", foreground);
     };
-  }, [token, busy, requestedIntent]);
+  }, [authenticated, busy, requestedIntent, lock]);
 
-  const unlocked = Boolean(state);
+  const unlocked = authenticated && Boolean(state);
   useEffect(() => {
-    if (!requestedIntent || !token || !unlocked || busy) return;
+    if (!requestedIntent || !unlocked || busy) return;
     const path = "/intents/" + requestedIntent;
     const controller = new AbortController();
     let polling = false;
@@ -1096,7 +1120,7 @@ export function EventSemiAuto({
       if (polling || document.visibilityState !== "visible") return;
       polling = true;
       try {
-        const item = await alertRequest<SemiIntent>(token, path, {
+        const item = await alertRequest<SemiIntent>(path, {
           signal: controller.signal,
         });
         if (item.id !== requestedIntent) throw new Error("Wrong intent");
@@ -1104,7 +1128,7 @@ export function EventSemiAuto({
         setDirect(item);
         setDirectError(false);
         if (!opened) {
-          await alertRequest(token, path + "/opened", {
+          await alertRequest(path + "/opened", {
             method: "POST",
             body: "{}",
             signal: controller.signal,
@@ -1128,7 +1152,7 @@ export function EventSemiAuto({
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [requestedIntent, token, unlocked, busy]);
+  }, [requestedIntent, unlocked, busy]);
 
   const send: Send = async (path, data, method = "POST") => {
     if (writing.current) return false;
@@ -1136,7 +1160,7 @@ export function EventSemiAuto({
     setBusy(true);
     setError("");
     try {
-      await request(token, path, { method, body: JSON.stringify(data) });
+      await request(path, { method, body: JSON.stringify(data) });
       setIntentPage(null);
       setBetPage(null);
       return true;
@@ -1163,7 +1187,7 @@ export function EventSemiAuto({
     writing.current = true;
     setBusy(true);
     setError("");
-    const saved = request(token, "/intents/" + intent.id + "/decision", {
+    const saved = request("/intents/" + intent.id + "/decision", {
       method: "POST",
       body: JSON.stringify({
         action: manual ? "execute" : "handoff",
@@ -1228,7 +1252,6 @@ export function EventSemiAuto({
     setError("");
     try {
       const page = (await request(
-        token,
         `?${kind}_before=${encodeURIComponent(before)}`,
       )) as SemiState;
       if (kind === "intent") {
@@ -1246,18 +1269,47 @@ export function EventSemiAuto({
       setBusy(false);
     }
   }
-  function lockPanel() {
+  function clearPanel() {
     resume.current = true;
-    setToken("");
-    setDraft("");
     setState(null);
     setDirect(null);
     setDirectError(false);
-    setError("");
     setReviewId(null);
     setIntentPage(null);
     setBetPage(null);
+    setIntentCursor(null);
+    setBetCursor(null);
     setActivation(false);
+  }
+  async function unlockPanel() {
+    const credential = draft.trim();
+    if (writing.current || !credential) return;
+    writing.current = true;
+    setBusy(true);
+    setDraft("");
+    setError("");
+    try {
+      if (!(await login(credential))) setError("operator_required");
+    } catch {
+      setError("semi_auto_unavailable");
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  }
+  async function lockPanel() {
+    if (writing.current) return;
+    writing.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      if (!(await logout())) throw new Error("operator_required");
+    } catch {
+      setError("session_logout_failed");
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
   }
   const eligible =
     state?.signals.flatMap(({ intent }) =>
@@ -1312,7 +1364,7 @@ export function EventSemiAuto({
             "Submit and confirm any actual order yourself in the Binance App. Alpha Radar records your manual activity.",
           )}
         </p>
-        {state && (
+        {unlocked && state && (
           <p
             data-semi-enabled={
               state.enabled && state.live_execution_enabled && !state.killed
@@ -1333,22 +1385,26 @@ export function EventSemiAuto({
           </p>
         )}
       </header>
-      {error && (
+      {(error || sessionError) && (
         <p
           className="rounded border border-red-500 p-2 text-sm text-red-300"
           role="alert"
         >
-          {reasonLabel(error, t)}
+          {reasonLabel(error || "session_restore_failed", t)}
         </p>
       )}
-      {!state ? (
+      {checkingSession || (authenticated && !state) ? (
+        !error && (
+          <p className={panel} role="status">
+            {t("正在打开私有实盘面板…", "Opening the private live panel…")}
+          </p>
+        )
+      ) : !authenticated || !state ? (
         <form
           className={panel + " flex flex-wrap items-end gap-2"}
           onSubmit={(event) => {
             event.preventDefault();
-            setError("");
-            setToken(draft.trim());
-            setDraft("");
+            void unlockPanel();
           }}
         >
           <div className="grow">
@@ -1363,9 +1419,15 @@ export function EventSemiAuto({
               />
             </Field>
           </div>
-          <button className={primary}>
+          <button className={primary} disabled={busy}>
             {t("打开私有实盘面板", "Unlock private live panel")}
           </button>
+          <p className="w-full text-xs text-[var(--muted)]">
+            {t(
+              "此浏览器会保留登录 7 天。共用设备上用完请锁定面板。",
+              "This browser remembers your login for 7 days. Lock the panel when using a shared device.",
+            )}
+          </p>
         </form>
       ) : (
         <>
@@ -1727,7 +1789,6 @@ export function EventSemiAuto({
 }
 
 async function request(
-  token: string,
   path: string,
   options: RequestInit = {},
 ): Promise<unknown> {
@@ -1735,7 +1796,6 @@ async function request(
     ...options,
     cache: "no-store",
     headers: {
-      authorization: `Bearer ${token}`,
       "content-type": "application/json",
     },
   });

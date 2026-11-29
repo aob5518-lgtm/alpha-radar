@@ -12,8 +12,12 @@ current dispatch gates, lifecycle, and reconciliation semantics.
 `EVENT_SEMI_AUTO_AVAILABLE=true` exposes the mode and enables the existing Celery
 worker's polling task. Provide a server-side `EVENT_SEMI_AUTO_OPERATOR_TOKEN` of
 at least 32 characters. The entire ledger, including reads and settings, is
-private to one installation operator. The dedicated token is entered in the UI,
-held in memory and sent in an authorization header over HTTPS. The production
+private to one installation operator. The browser exchanges the operator token
+over HTTPS for a seven-day session. The browser saves an HTTPS-only, HttpOnly,
+same-site session cookie and Redis enforces the same expiration. The original
+token is used for verification only. Locking the panel revokes the current
+session. Rotating the operator token invalidates existing sessions. Existing
+Bearer clients continue to use their tokens. The production
 configuration starts with live intent generation disabled. The operator must
 acknowledge the first activation. Settings, the acknowledgement and the kill
 switch persist in PostgreSQL. Disable and kill cancel pending intents. Active

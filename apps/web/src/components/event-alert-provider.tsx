@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -20,14 +21,19 @@ import {
   validIntent,
   type Preferences,
 } from "@/lib/event-alerts";
+import { operatorSession } from "@/lib/event-operator-session";
 import type { Locale } from "@/lib/i18n/config";
 
 const preferenceKey = "alpha-radar-alert-preferences";
 type Notice = IntentAlert | "test";
 type Context = {
   enabled: boolean;
-  token: string;
-  setToken: (token: string) => void;
+  authenticated: boolean;
+  checkingSession: boolean;
+  sessionError: boolean;
+  login: (token: string) => Promise<boolean>;
+  logout: () => Promise<boolean>;
+  lock: () => void;
   preferences: Preferences;
   update: (value: Preferences) => void;
   audioReady: boolean;
@@ -51,14 +57,19 @@ export function vibrate() {
 
 export function EventAlertProvider({
   enabled,
+  sessionAvailable,
   locale,
   children,
 }: {
   enabled: boolean;
+  sessionAvailable: boolean;
   locale: Locale;
   children: ReactNode;
 }) {
-  const [token, saveToken] = useState("");
+  const [session, setSession] = useState<
+    "checking" | "locked" | "authenticated" | "unavailable"
+  >(sessionAvailable ? "checking" : "locked");
+  const authenticated = session === "authenticated";
   const [preferences, setPreferences] = useState(defaultPreferences);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [now, setNow] = useState(0);
@@ -68,9 +79,41 @@ export function EventAlertProvider({
   const router = useRouter();
   const t = (zh: string, en: string) => (locale === "zh-CN" ? zh : en);
 
-  function setToken(value: string) {
-    saveToken(value);
+  const lock = useCallback(() => {
+    setSession("locked");
     setNotices([]);
+  }, []);
+
+  useEffect(() => {
+    if (!sessionAvailable) return;
+    const abort = new AbortController();
+    void operatorSession("GET", undefined, abort.signal).then(
+      (valid) => {
+        if (!abort.signal.aborted)
+          setSession(valid ? "authenticated" : "locked");
+      },
+      () => {
+        if (!abort.signal.aborted) setSession("unavailable");
+      },
+    );
+    return () => abort.abort();
+  }, [sessionAvailable]);
+
+  async function login(token: string) {
+    if (!(await operatorSession("POST", token))) {
+      lock();
+      return false;
+    }
+    if (!(await operatorSession("GET")))
+      throw new Error("semi_auto_unavailable");
+    setSession("authenticated");
+    return true;
+  }
+
+  async function logout() {
+    const revoked = await operatorSession("DELETE");
+    if (revoked) lock();
+    return revoked;
   }
 
   function update(value: Preferences) {
@@ -165,7 +208,7 @@ export function EventAlertProvider({
   useEffect(() => {
     if (
       !enabled ||
-      !token ||
+      !authenticated ||
       (!preferences.popup && !preferences.sound && !preferences.vibration)
     )
       return;
@@ -175,7 +218,7 @@ export function EventAlertProvider({
       if (polling || document.visibilityState !== "visible") return;
       polling = true;
       try {
-        const items = await alertRequest<IntentAlert[]>(token, "", {
+        const items = await alertRequest<IntentAlert[]>("", {
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
@@ -224,7 +267,7 @@ export function EventAlertProvider({
           error instanceof Error &&
           error.message === "401"
         )
-          setToken("");
+          lock();
       } finally {
         polling = false;
       }
@@ -239,7 +282,7 @@ export function EventAlertProvider({
       clearInterval(clock);
       document.removeEventListener("visibilitychange", poll);
     };
-  }, [enabled, token, preferences]);
+  }, [enabled, authenticated, preferences, lock]);
 
   const available = notices.filter(
     (item) => item === "test" || Date.parse(item.expires_at) > now,
@@ -252,8 +295,12 @@ export function EventAlertProvider({
     <AlertContext.Provider
       value={{
         enabled,
-        token,
-        setToken,
+        authenticated,
+        checkingSession: session === "checking",
+        sessionError: session === "unavailable",
+        login,
+        logout,
+        lock,
         preferences,
         update,
         audioReady,
@@ -263,7 +310,7 @@ export function EventAlertProvider({
       }}
     >
       {children}
-      {enabled && token && notice && (
+      {enabled && authenticated && notice && (
         <aside
           role="status"
           className="fixed right-3 bottom-3 z-50 w-[min(25rem,calc(100%-1.5rem))] rounded-lg border bg-[var(--panel)] p-4 text-sm shadow-2xl"

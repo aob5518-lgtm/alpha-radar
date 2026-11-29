@@ -31,7 +31,6 @@ export const defaultPreferences: Preferences = {
 };
 
 export async function alertRequest<T>(
-  token: string,
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
@@ -39,7 +38,6 @@ export async function alertRequest<T>(
     ...init,
     cache: "no-store",
     headers: {
-      authorization: `Bearer ${token}`,
       "content-type": "application/json",
     },
   });

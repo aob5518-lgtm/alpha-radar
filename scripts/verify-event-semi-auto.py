@@ -3,6 +3,7 @@
 import json
 import os
 from decimal import Decimal
+from http.cookies import SimpleCookie
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -42,6 +43,50 @@ assert Decimal(settings["max_daily_loss"]) == 50
 assert settings["max_active_real_bets"] == 1 and settings["max_consecutive_losses"] == 3
 assert settings["cooldown_minutes"] == 120
 assert len(state["signals"]) == 4
+
+session = path + "/session"
+same_origin = {"Origin": base, "Content-Type": "application/json"}
+
+
+def session_request(method, url=session, headers=None, expected=204, data=None):
+    req = Request(url, method=method, headers=headers or {}, data=data)
+    try:
+        with urlopen(req, timeout=20) as response:
+            assert response.status == expected, response.status
+            assert "no-store" in response.headers["Cache-Control"]
+            return response.headers
+    except HTTPError as exc:
+        assert exc.code == expected, exc.code
+
+
+session_request("GET", expected=401)
+session_request(
+    "POST", headers={**same_origin, "Authorization": "Bearer wrong"}, data=b"{}", expected=401
+)
+granted = session_request(
+    "POST", headers={**same_origin, "Authorization": "Bearer " + token}, data=b"{}"
+)
+cookies = SimpleCookie(granted["Set-Cookie"])
+name, = cookies.keys()
+cookie = cookies[name]
+assert name == "__Secure-alpha_radar_operator"
+assert cookie["httponly"] and cookie["secure"] and cookie["samesite"] == "strict"
+assert cookie["domain"] == "" and cookie["path"] == "/api/v1/event-semi-auto"
+assert cookie["max-age"] == "604800" and cookie.value != token
+credential = {"Cookie": f"{name}={cookie.value}"}
+session_request("GET", headers=credential)
+session_request("GET", path, headers=credential, expected=200)
+session_request("GET", path + "/alerts", headers=credential, expected=200)
+session_request("GET", path + "/mac-executor/observation", headers=credential, expected=401)
+session_request("GET", headers={"X-Alpha-Radar-Operator-Session": cookie.value}, expected=401)
+session_request("DELETE", headers={**credential, "Origin": "https://other.invalid"}, expected=403)
+session_request("DELETE", headers=credential, expected=403)
+session_request("GET", headers=credential)
+cleared = session_request("DELETE", headers={**same_origin, **credential})
+assert SimpleCookie(cleared["Set-Cookie"])[name]["max-age"] == "0"
+session_request("GET", headers=credential, expected=401)
+session_request("GET", path, headers={"Authorization": "Bearer " + token}, expected=200)
+print("Verified seven-day cookie, ledger and alerts, same-origin writes, and Redis revocation.")
 
 for locale, modes, paper_title in (
     ("en", ("Shadow", "Paper", "Semi-Auto"), "Event Contracts · Automated Paper Betting"),
