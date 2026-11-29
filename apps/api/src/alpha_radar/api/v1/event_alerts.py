@@ -1,27 +1,58 @@
+from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from alpha_radar.api.v1.event_semi_auto import Database, PrivateRoute, operator
-from alpha_radar.event_semi_auto.alert_models import IntentAlert, PushDevice
-from alpha_radar.event_semi_auto.alerts import (
+from alpha_radar.config import get_settings
+from alpha_radar.db.session import get_db_session
+from alpha_radar.errors import AppError, app_error_handler
+from alpha_radar.event_alerts import sessions
+from alpha_radar.event_alerts.models import PushDevice
+from alpha_radar.event_alerts.monitor import MonitorView, monitor_snapshot
+from alpha_radar.event_alerts.push import public_key, push_destination, send_push, validate_keys
+from alpha_radar.event_alerts.service import (
     MAX_DEVICES,
-    AlertView,
-    alert_feed,
+    HistoryView,
+    SignalDetail,
+    SignalFeed,
+    active_feed,
     alerts_enabled,
-    current_block,
+    detail,
+    history,
     push_payload,
-    reviewable,
 )
-from alpha_radar.event_semi_auto.push import public_key, push_destination, send_push, validate_keys
-from alpha_radar.event_semi_auto.repository import Repository
-from alpha_radar.event_semi_auto.schemas import IntentView
-from alpha_radar.event_semi_auto.service import get_intent, problem
-from alpha_radar.event_semi_auto.views import intent_view
+from alpha_radar.event_alerts.sessions import problem
+
+Database = Annotated[AsyncSession, Depends(get_db_session)]
+
+
+async def authorized(request: Request) -> None:
+    if not await sessions.valid(request.headers.get(sessions.SESSION_HEADER, "")):
+        raise problem("operator_required", status=401)
+
+
+class AlertRoute(APIRoute):
+    def get_route_handler(self) -> Callable[[Request], Coroutine[object, object, Response]]:
+        handler = super().get_route_handler()
+
+        async def uncached(request: Request) -> Response:
+            try:
+                response = await handler(request)
+            except RequestValidationError:
+                response = await app_error_handler(request, problem("invalid_request", status=422))
+            except AppError as error:
+                response = await app_error_handler(request, error)
+            response.headers["Cache-Control"] = "private, no-store"
+            return response
+
+        return uncached
 
 
 def require_alerts() -> None:
@@ -29,12 +60,55 @@ def require_alerts() -> None:
         raise problem("alerts_unavailable", status=404)
 
 
+def require_monitor() -> None:
+    if not get_settings().event_signal_shadow_enabled:
+        raise problem("signals_unavailable", status=404)
+
+
 router = APIRouter(
-    prefix="/event-semi-auto/alerts",
+    prefix="/event-alerts",
     tags=["event-alerts"],
-    dependencies=[Depends(operator), Depends(require_alerts)],
-    route_class=PrivateRoute,
+    route_class=AlertRoute,
 )
+alerts_only = [Depends(require_alerts)]
+private = [*alerts_only, Depends(authorized)]
+
+
+class PairBrowser(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=43, max_length=43)
+
+
+@router.post("/session", status_code=204, dependencies=alerts_only)
+async def pair_browser(payload: PairBrowser, request: Request, response: Response) -> None:
+    value = await sessions.grant(payload.code, request.headers.get(sessions.SESSION_HEADER, ""))
+    response.set_cookie(
+        sessions.SESSION_COOKIE,
+        value,
+        max_age=sessions.SESSION_TTL,
+        path=sessions.SESSION_PATH,
+        secure=True,
+        httponly=True,
+        samesite="strict",
+    )
+
+
+@router.get("/session", status_code=204, dependencies=private)
+async def session_status() -> None:
+    pass
+
+
+@router.delete("/session", status_code=204, dependencies=alerts_only)
+async def log_out(request: Request, response: Response) -> None:
+    await sessions.revoke(request.headers.get(sessions.SESSION_HEADER, ""))
+    response.delete_cookie(
+        sessions.SESSION_COOKIE,
+        path=sessions.SESSION_PATH,
+        secure=True,
+        httponly=True,
+        samesite="strict",
+    )
 
 
 class Configuration(BaseModel):
@@ -74,47 +148,43 @@ def device_view(device: PushDevice) -> DeviceView:
     )
 
 
-@router.get("/config")
+@router.get("/config", dependencies=private)
 async def config() -> Configuration:
     return Configuration(vapid_public_key=public_key())
 
 
-@router.get("")
-async def feed(db: Database, history: bool = False) -> list[AlertView]:
-    return await alert_feed(Repository(db), datetime.now(UTC), history)
+@router.get("/monitor", dependencies=[Depends(require_monitor)])
+async def monitor(db: Database) -> MonitorView:
+    return await monitor_snapshot(db, datetime.now(UTC))
 
 
-@router.get("/intents/{intent_id}")
-async def detail(intent_id: UUID, db: Database) -> IntentView:
-    repo = Repository(db)
-    intent = await get_intent(repo, intent_id)
-    now = datetime.now(UTC)
-    view = await intent_view(repo, intent, now)
-    state = await repo.configuration()
-    if state and reviewable(intent, state, now):
-        reason = await current_block(repo, intent, state, now)
-        if reason:
-            view = view.model_copy(update={"risk_reason": reason})
-    return view
+@router.get("/live", dependencies=alerts_only)
+async def live(db: Database) -> SignalFeed:
+    return await active_feed(db, datetime.now(UTC))
 
 
-@router.post("/intents/{intent_id}/opened", status_code=204)
-async def record_open(intent_id: UUID, db: Database) -> None:
-    await db.execute(
-        update(IntentAlert)
-        .where(IntentAlert.intent_id == intent_id, IntentAlert.opened_at.is_(None))
-        .values(opened_at=datetime.now(UTC))
-    )
-    await db.commit()
+@router.get("/signals/{signal_id}", dependencies=alerts_only)
+async def signal_detail(signal_id: UUID, db: Database) -> SignalDetail:
+    return await detail(db, signal_id, datetime.now(UTC))
 
 
-@router.get("/devices")
+@router.get("", dependencies=private)
+async def feed(db: Database) -> SignalFeed:
+    return await active_feed(db, datetime.now(UTC))
+
+
+@router.get("/history", dependencies=private)
+async def recent(db: Database) -> list[HistoryView]:
+    return await history(db, datetime.now(UTC))
+
+
+@router.get("/devices", dependencies=private)
 async def devices(db: Database) -> list[DeviceView]:
     rows = await db.scalars(select(PushDevice).order_by(PushDevice.created_at.desc()))
     return [device_view(device) for device in rows]
 
 
-@router.post("/devices")
+@router.post("/devices", dependencies=private)
 async def subscribe(payload: Subscription, db: Database) -> DeviceView:
     if not public_key():
         raise problem("push_unavailable", status=503)
@@ -140,7 +210,7 @@ async def subscribe(payload: Subscription, db: Database) -> DeviceView:
     return device_view(device)
 
 
-@router.delete("/devices/{device_id}", status_code=204)
+@router.delete("/devices/{device_id}", status_code=204, dependencies=private)
 async def unsubscribe(device_id: UUID, db: Database) -> None:
     device = await db.get(PushDevice, device_id)
     if device:
@@ -148,7 +218,7 @@ async def unsubscribe(device_id: UUID, db: Database) -> None:
         await db.commit()
 
 
-@router.post("/devices/{device_id}/test")
+@router.post("/devices/{device_id}/test", dependencies=private)
 async def test_notice(device_id: UUID, db: Database) -> TestResult:
     if not public_key():
         raise problem("push_unavailable", status=503)
@@ -161,7 +231,7 @@ async def test_notice(device_id: UUID, db: Database) -> TestResult:
     device.last_test_at = now
     await db.commit()
     result = await send_push(
-        device, push_payload(device, None), now + timedelta(seconds=25), "test"
+        device, push_payload(device, None, now), now + timedelta(seconds=25), "test"
     )
     if result in ("accepted", "invalid"):
         if result == "accepted":

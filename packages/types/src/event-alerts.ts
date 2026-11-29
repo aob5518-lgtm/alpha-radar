@@ -1,18 +1,19 @@
-export type IntentAlert = {
-  intent_id: string;
+export type SignalAlert = {
+  signal_id: string;
   symbol: string;
   horizon_minutes: number;
   direction: string;
   score: number;
-  created_at: string;
-  queued_at: string;
+  generated_at: string;
   expires_at: string;
-  actionable: boolean;
-  execution_enabled: boolean;
+};
+
+export type SignalFeed = { server_now: string; signals: SignalAlert[] };
+export type SignalDetail = { server_now: string; signal: SignalAlert | null };
+
+export type AlertHistory = SignalAlert & {
+  expired: boolean;
   push_status: "none" | "queued" | "accepted" | "failed" | "expired" | "cancelled";
-  opened_at: string | null;
-  dispatch_ms: number | null;
-  accepted_ms: number | null;
 };
 
 export type PushDevice = {

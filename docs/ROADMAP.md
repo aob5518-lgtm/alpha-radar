@@ -532,8 +532,8 @@ track automated paper bets under explicit settlement and payout assumptions.
 The ledger, risk controls and limitations are documented in
 [Event Contract Simulator V1](EVENT_CONTRACT_SIMULATOR_V1.md).
 
-## Event Contract Semi-Auto V1
+## Event Contract Live Signals
 
-The same research page adds a private operator mode for reviewing frozen signals
-against real-risk settings and recording manually placed orders and outcomes.
-[Event Contract Semi-Auto V1](EVENT_CONTRACT_SEMI_AUTO_V1.md) describes the workflow.
+The research page opens on live signals and keeps the Paper simulator in a separate
+tab. Strong-signal reminders use the frozen research record directly.
+[Signal-only Event Contracts](EVENT_CONTRACT_SIGNAL_ONLY.md) describes the workflow.

@@ -11,7 +11,10 @@ for locale, headline, badge in (
     ("en", "Event Contracts · Automated Paper Betting", "PAPER MODE"),
     ("zh-CN", "事件合约 · 模拟自动下注", "模拟模式"),
 ):
-    page = Request(base + "/event-contracts", headers={"Cookie": f"alpha_radar_locale={locale}"})
+    page = Request(
+        base + "/event-contracts?mode=paper",
+        headers={"Cookie": f"alpha_radar_locale={locale}"},
+    )
     with urlopen(page, timeout=20) as response:
         source = response.read().decode()
         assert headline in source and badge in source and "Binance Index" in source

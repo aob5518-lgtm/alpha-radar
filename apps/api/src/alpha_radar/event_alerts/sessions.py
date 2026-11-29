@@ -8,7 +8,12 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from alpha_radar.config import get_settings
-from alpha_radar.event_semi_auto.service import problem
+from alpha_radar.errors import AppError
+
+
+def problem(code: str, status: int = 409) -> AppError:
+    return AppError(code, "Event alert request could not be completed", status)
+
 
 SESSION_COOKIE = "__Secure-alpha_radar_operator"
 SESSION_HEADER = "X-Alpha-Radar-Operator-Session"
@@ -31,7 +36,7 @@ async def store() -> AsyncIterator[Redis]:
         ) as redis:
             yield redis
     except RedisError:
-        raise problem("semi_auto_unavailable", status=503) from None
+        raise problem("alerts_unavailable", status=503) from None
 
 
 async def issue_pairing() -> str:

@@ -3,32 +3,37 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 
-import { activeAlerts, intentHref } from "../src/lib/event-alerts.ts";
+import {
+  activeAlerts,
+  readPreferences,
+  remaining,
+  serverTime,
+  signalHref,
+} from "../src/lib/event-alerts.ts";
 
 const id = "22c9d286-dca4-4a87-bfb4-b5a8a5534893";
 const other = "22c9d286-dca4-4a87-bfb4-b5a8a5534894";
 const expiry = new Date("2026-11-29T00:01:00Z").toISOString();
 
-test("active alerts are bounded to their expiry and retain exact intent identities", () => {
+test("active alerts are bounded to their expiry and retain exact signal identities", () => {
   const now = Date.parse(expiry) - 1000;
   const btc = {
-    intent_id: id,
-    actionable: true,
+    signal_id: id,
     expires_at: expiry,
     symbol: "BTCUSDT",
     horizon_minutes: 10,
   };
   const eth = {
     ...btc,
-    intent_id: other,
+    signal_id: other,
     symbol: "ETHUSDT",
     horizon_minutes: 30,
   };
-  const blocked = { ...eth, actionable: false };
-  assert.deepEqual(activeAlerts([eth, btc, blocked], now), [btc, eth]);
+  const blocked = { ...eth };
+  assert.deepEqual(activeAlerts([eth, btc, blocked], now), [eth, btc]);
   assert.deepEqual(activeAlerts([btc], now + 1000), []);
-  assert.equal(intentHref(id), "/event-contracts?intent=" + id);
-  assert.equal(intentHref("//outside.test/?token=secret"), "/event-contracts");
+  assert.equal(signalHref(id), "/event-contracts?signal=" + id);
+  assert.equal(signalHref("//outside.test/?token=secret"), "/event-contracts");
 });
 
 test("Service Worker serializes no credentials and guards push expiry and click routes", async () => {
@@ -43,6 +48,17 @@ test("Service Worker serializes no credentials and guards push expiry and click 
   const context = {
     Date,
     URL,
+    performance,
+    fetch: async () => ({
+      ok: true,
+      json: async () => ({
+        signal: {
+          signal_id: id,
+          expires_at: new Date(Date.now() + 60_000).toISOString(),
+        },
+        server_now: new Date().toISOString(),
+      }),
+    }),
     claimAlert: (key) => {
       const fresh = !claims.has(key);
       claims.add(key);
@@ -73,7 +89,7 @@ test("Service Worker serializes no credentials and guards push expiry and click 
     return completion;
   }
   const payload = {
-    intent: id,
+    signal: id,
     body: "New signal",
     expires: new Date(Date.now() + 60_000).toISOString(),
   };
@@ -87,10 +103,9 @@ test("Service Worker serializes no credentials and guards push expiry and click 
       }),
     },
   });
-  assert.equal(shown.length, 2);
+  assert.equal(shown.length, 1);
   assert.equal(shown[0].options.tag, id);
   assert.equal(shown[0].options.silent, false);
-  assert.equal(shown[1].options.silent, true);
   await dispatch("notificationclick", {
     notification: { close() {}, data: shown[0].options.data },
   });
@@ -98,7 +113,24 @@ test("Service Worker serializes no credentials and guards push expiry and click 
     notification: { close() {}, data: { intent: "//outside.test" } },
   });
   assert.deepEqual(opened, [
-    "https://radar.example/event-contracts?intent=" + id,
+    "https://radar.example/event-contracts?signal=" + id,
     "https://radar.example/event-contracts",
   ]);
+});
+
+test("countdown uses server time and defaults to a six-second 85% alert", () => {
+  const estimatedNow = serverTime(
+    { serverAt: Date.parse(expiry) - 2050, requestedAt: 100 },
+    150,
+  );
+  assert.equal(remaining({ expires_at: expiry }, estimatedNow), "00:02");
+  assert.deepEqual(readPreferences({}), {
+    popup: true,
+    sound: false,
+    vibration: false,
+    volume: 85,
+    duration: 6,
+  });
+  assert.equal(readPreferences({ duration: 10, volume: 125 }).volume, 100);
+  assert.equal(readPreferences({ duration: 3 }).duration, 3);
 });

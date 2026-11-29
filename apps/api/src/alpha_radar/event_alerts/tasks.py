@@ -6,48 +6,36 @@ import structlog
 from sqlalchemy import select, update
 
 from alpha_radar.db.session import async_session_factory, engine
+from alpha_radar.event_alerts.models import PushDevice, SignalAlert, SignalDelivery
+from alpha_radar.event_alerts.push import public_key, send_push
+from alpha_radar.event_alerts.service import alerts_enabled, enqueue, push_payload, push_topic
+from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.strategy import utc
-from alpha_radar.event_semi_auto.alert_models import PushDelivery, PushDevice
-from alpha_radar.event_semi_auto.alerts import (
-    LEASE,
-    MAX_ATTEMPTS,
-    alerts_enabled,
-    current_block,
-    push_payload,
-    push_topic,
-    reviewable,
-)
-from alpha_radar.event_semi_auto.models import LiveIntent
-from alpha_radar.event_semi_auto.push import public_key, send_push
-from alpha_radar.event_semi_auto.repository import Repository
 from alpha_radar.worker import app
 
 log = structlog.get_logger()
 TASK = "alpha_radar.event_alerts.dispatch"
+MAX_ATTEMPTS = 3
+LEASE = timedelta(seconds=8)
 
 
-async def dispatch(intent_id: UUID, device_id: UUID, at: datetime | None = None) -> None:
+async def dispatch(signal_id: UUID, device_id: UUID, at: datetime | None = None) -> None:
     async with async_session_factory() as db:
-        delivery = await db.get(PushDelivery, (intent_id, device_id), with_for_update=True)
+        delivery = await db.get(SignalDelivery, (signal_id, device_id), with_for_update=True)
         now = at or datetime.now(UTC)
         if not delivery or delivery.status != "queued" or utc(delivery.retry_at) > now:
             return
         device = await db.get(PushDevice, device_id)
-        intent = await db.get(LiveIntent, intent_id)
-        repo = Repository(db)
-        state = await repo.configuration()
-        if not intent:
+        alert = await db.get(SignalAlert, signal_id)
+        signal = await db.get(EventShadowSignal, signal_id)
+        if not alert or not signal:
             return
-        deadline = utc(intent.execution_deadline or intent.expires_at)
+        deadline = utc(alert.expires_at)
         if deadline <= now:
             delivery.status = "expired"
             await db.commit()
             return
-        if not device or not device.enabled or not state or not reviewable(intent, state, now):
-            delivery.status = "cancelled"
-            await db.commit()
-            return
-        if await current_block(repo, intent, state, now):
+        if not device or not device.enabled or signal.result != "pending":
             delivery.status = "cancelled"
             await db.commit()
             return
@@ -62,7 +50,7 @@ async def dispatch(intent_id: UUID, device_id: UUID, at: datetime | None = None)
         delivery.retry_at = now + LEASE
         await db.commit()
         result = await send_push(
-            device, push_payload(device, intent), deadline, push_topic(intent_id)
+            device, push_payload(device, signal, deadline), deadline, push_topic(signal_id)
         )
         completed = at or datetime.now(UTC)
         await db.refresh(delivery, with_for_update=True)
@@ -90,10 +78,10 @@ async def dispatch(intent_id: UUID, device_id: UUID, at: datetime | None = None)
         await db.commit()
         log.info(
             "event_alert_push_attempt",
-            intent_id=str(intent_id),
+            signal_id=str(signal_id),
             attempt=delivery.attempt_count,
             result=result,
-            dispatch_ms=int((now - utc(intent.created_at)).total_seconds() * 1000),
+            dispatch_ms=int((now - utc(signal.generated_at)).total_seconds() * 1000),
         )
 
 
@@ -101,20 +89,29 @@ async def run_dispatch() -> None:
     try:
         async with async_session_factory() as db:
             now = datetime.now(UTC)
+            push_available = bool(public_key())
+            await enqueue(db, now, push_available)
+            if not push_available:
+                await db.commit()
+                return
             # A worker may die after the provider accepted the request. Never
             # resend an ambiguous in-flight attempt.
             await db.execute(
-                update(PushDelivery)
-                .where(PushDelivery.status == "sending", PushDelivery.retry_at <= now)
+                update(SignalDelivery)
+                .where(SignalDelivery.status == "sending", SignalDelivery.retry_at <= now)
                 .values(status="failed", failure_code="attempt_outcome_unknown")
             )
             rows = (
                 (
                     await db.execute(
-                        select(PushDelivery.intent_id, PushDelivery.device_id)
-                        .where(PushDelivery.status == "queued", PushDelivery.retry_at <= now)
-                        .order_by(PushDelivery.retry_at)
-                        .limit(16)
+                        select(SignalDelivery.signal_id, SignalDelivery.device_id)
+                        .where(SignalDelivery.status == "queued", SignalDelivery.retry_at <= now)
+                        .order_by(
+                            SignalDelivery.retry_at,
+                            SignalDelivery.signal_id,
+                            SignalDelivery.device_id,
+                        )
+                        .limit(32)
                     )
                 )
                 .tuples()
@@ -123,7 +120,7 @@ async def run_dispatch() -> None:
             await db.commit()
         if rows:
             results = await asyncio.gather(
-                *(dispatch(intent_id, device_id) for intent_id, device_id in rows),
+                *(dispatch(signal_id, device_id) for signal_id, device_id in rows),
                 return_exceptions=True,
             )
             for result in results:
@@ -135,5 +132,5 @@ async def run_dispatch() -> None:
 
 @app.task(name=TASK, soft_time_limit=12, time_limit=14, ignore_result=True)  # pyright: ignore[reportUnknownMemberType, reportUntypedFunctionDecorator]
 def dispatch_task() -> None:
-    if alerts_enabled() and public_key():
+    if alerts_enabled():
         asyncio.run(run_dispatch())

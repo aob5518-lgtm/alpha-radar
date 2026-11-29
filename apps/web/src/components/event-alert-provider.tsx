@@ -1,6 +1,6 @@
 "use client";
 
-import type { IntentAlert } from "@alpha-radar/types/event-alerts";
+import type { SignalAlert, SignalFeed } from "@alpha-radar/types/event-alerts";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -13,34 +13,42 @@ import {
   type ReactNode,
 } from "react";
 import { claimAlert } from "../../public/event-alert-dedup.js";
+import { EventSignalCard } from "@/components/event-signal-card";
+import { playAlertAudio, vibrationPattern } from "@/lib/event-alert-attention";
 import {
   activeAlerts,
   alertRequest,
   defaultPreferences,
-  intentHref,
-  validIntent,
+  readPreferences,
+  serverTime,
+  signalHref,
+  validAlertId,
   type Preferences,
+  type SignalClock,
 } from "@/lib/event-alerts";
 import { operatorSession } from "@/lib/event-operator-session";
 import type { Locale } from "@/lib/i18n/config";
 
 const preferenceKey = "alpha-radar-alert-preferences";
-type Notice = IntentAlert | "test";
-type Context = {
+const testId = "test";
+
+type AlertContextValue = {
   enabled: boolean;
   authenticated: boolean;
   checkingSession: boolean;
-  sessionError: "session_restore_failed" | "operator_pairing_invalid" | null;
+  sessionError: boolean;
   logout: () => Promise<boolean>;
-  lock: () => void;
   preferences: Preferences;
   update: (value: Preferences) => void;
   audioReady: boolean;
   unlockAudio: () => Promise<boolean>;
-  sound: () => Promise<boolean>;
-  test: () => void;
+  test: () => Promise<void>;
+  stop: () => void;
+  acknowledge: (id: string) => void;
+  acknowledged: ReadonlySet<string>;
 };
-const AlertContext = createContext<Context | null>(null);
+
+const AlertContext = createContext<AlertContextValue | null>(null);
 export function useEventAlerts() {
   const context = useContext(AlertContext);
   if (!context) throw new Error("Missing alert provider");
@@ -50,53 +58,70 @@ export function useEventAlerts() {
 export function vibrate() {
   return (
     typeof navigator.vibrate === "function" &&
-    navigator.vibrate([200, 100, 200])
+    navigator.vibrate(vibrationPattern)
   );
 }
 
+type Attention = {
+  ids: Set<string>;
+  stopAudio: (() => void) | null;
+  timer: ReturnType<typeof setTimeout>;
+  stopAt: number;
+};
+
 export function EventAlertProvider({
   enabled,
-  sessionAvailable,
   locale,
   children,
 }: {
   enabled: boolean;
-  sessionAvailable: boolean;
   locale: Locale;
   children: ReactNode;
 }) {
   const [session, setSession] = useState<
-    "checking" | "locked" | "authenticated" | "unavailable" | "pairing_invalid"
-  >(sessionAvailable ? "checking" : "locked");
+    "checking" | "locked" | "authenticated" | "unavailable"
+  >(enabled ? "checking" : "locked");
   const pendingPairing = useRef<Promise<boolean> | null>(null);
   const authenticated = session === "authenticated";
   const [preferences, setPreferences] = useState(defaultPreferences);
-  const [notices, setNotices] = useState<Notice[]>([]);
-  const [now, setNow] = useState(0);
+  const [notices, setNotices] = useState<SignalAlert[]>([]);
+  const [acknowledged, setAcknowledged] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const [testEndsAt, setTestEndsAt] = useState(0);
+  const [tick, setTick] = useState(0);
   const [audioReady, setAudioReady] = useState(false);
   const audio = useRef<AudioContext | null>(null);
-  const fallback = useRef(new Map<string, number>());
+  const attention = useRef<Attention | null>(null);
+  const clock = useRef<SignalClock>({ serverAt: 0, requestedAt: 0 });
+  const seenInMemory = useRef(new Map<string, number>());
   const router = useRouter();
   const t = (zh: string, en: string) => (locale === "zh-CN" ? zh : en);
 
-  const lock = useCallback(() => {
-    setSession("locked");
-    setNotices([]);
+  const stop = useCallback(() => {
+    const current = attention.current;
+    if (!current) return;
+    attention.current = null;
+    clearTimeout(current.timer);
+    current.stopAudio?.();
+    navigator.vibrate?.(0);
   }, []);
 
+  const lock = useCallback(() => {
+    stop();
+    setSession("locked");
+    setNotices([]);
+  }, [stop]);
+
   useEffect(() => {
-    if (!sessionAvailable) return;
+    if (!enabled) return;
     const abort = new AbortController();
     let revision = 0;
     async function checkSession() {
       const current = ++revision;
       const url = new URL(window.location.href);
       const code = new URLSearchParams(url.hash.slice(1)).get("pair");
-      if (
-        url.pathname === "/event-contracts" &&
-        url.searchParams.get("mode") === "semi-auto" &&
-        code !== null
-      ) {
+      if (url.pathname === "/event-contracts" && code !== null) {
         url.hash = "";
         window.history.replaceState(window.history.state, "", url);
         setSession("checking");
@@ -109,9 +134,13 @@ export function EventAlertProvider({
         const paired = pairing ? await pairing : false;
         const valid = await operatorSession("GET", undefined, abort.signal);
         if (!abort.signal.aborted && current === revision) {
-          if (valid) setSession("authenticated");
-          else if (paired) setSession("unavailable");
-          else setSession(pairing ? "pairing_invalid" : "locked");
+          setSession(
+            valid
+              ? "authenticated"
+              : pairing || paired
+                ? "unavailable"
+                : "locked",
+          );
         }
       } catch {
         if (!abort.signal.aborted && current === revision)
@@ -127,7 +156,7 @@ export function EventAlertProvider({
       window.removeEventListener("hashchange", checkSession);
       abort.abort();
     };
-  }, [sessionAvailable]);
+  }, [enabled]);
 
   async function logout() {
     const revoked = await operatorSession("DELETE");
@@ -136,11 +165,19 @@ export function EventAlertProvider({
   }
 
   function update(value: Preferences) {
+    if (
+      (preferences.sound && !value.sound) ||
+      (preferences.vibration && !value.vibration) ||
+      (preferences.popup && !value.popup) ||
+      value.volume === 0
+    )
+      stop();
+    if (!value.popup) setNotices([]);
     setPreferences(value);
     try {
       localStorage.setItem(preferenceKey, JSON.stringify(value));
     } catch {
-      // Preferences remain available for this session.
+      // Browser storage is optional.
     }
   }
 
@@ -149,7 +186,6 @@ export function EventAlertProvider({
       audio.current ??= new AudioContext();
       const context = audio.current;
       context.onstatechange = () => setAudioReady(context.state === "running");
-      // Some browsers leave resume pending when activation is denied.
       await Promise.race([
         context.resume(),
         new Promise((resolve) => setTimeout(resolve, 600)),
@@ -162,67 +198,110 @@ export function EventAlertProvider({
     }
   }
 
-  function play() {
-    const context = audio.current;
-    if (!context || context.state !== "running") return false;
-    for (const [index, hz] of [740, 880, 1040].entries()) {
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      const start = context.currentTime + index * 0.16;
-      oscillator.frequency.value = hz;
-      gain.gain.setValueAtTime(0, start);
-      gain.gain.linearRampToValueAtTime(0.14, start + 0.025);
-      gain.gain.linearRampToValueAtTime(0, start + 0.12);
-      oscillator.connect(gain).connect(context.destination);
-      oscillator.start(start);
-      oscillator.stop(start + 0.13);
-    }
-    return true;
+  const startAttention = useCallback(
+    (ids: string[], availableMs: number) => {
+      if (availableMs <= 0 || !ids.length) return;
+      if (attention.current) {
+        for (const id of ids) attention.current.ids.add(id);
+        const deadline = performance.now() + availableMs;
+        if (deadline < attention.current.stopAt) {
+          clearTimeout(attention.current.timer);
+          attention.current.timer = setTimeout(stop, availableMs);
+          attention.current.stopAt = deadline;
+        }
+        return;
+      }
+      const duration = Math.min(availableMs, preferences.duration * 1000);
+      const stopAudio =
+        preferences.sound && audio.current
+          ? playAlertAudio(audio.current, preferences.volume, duration / 1000)
+          : null;
+      const vibrating = preferences.vibration && vibrate();
+      if (!stopAudio && !vibrating) return;
+      const stopAfter = vibrating
+        ? Math.max(duration, Math.min(availableMs, 3550))
+        : duration;
+      const timer = setTimeout(stop, stopAfter);
+      attention.current = {
+        ids: new Set(ids),
+        stopAudio,
+        timer,
+        stopAt: performance.now() + stopAfter,
+      };
+    },
+    [preferences, stop],
+  );
+
+  async function test() {
+    const end = performance.now() + 10_000;
+    setTick(performance.now());
+    setTestEndsAt(end);
+    if (preferences.sound) await unlockAudio();
+    stop();
+    startAttention([testId], end - performance.now());
   }
 
-  function test() {
-    setNotices((items) => ["test", ...items.filter((item) => item !== "test")]);
-    if (preferences.sound) play();
-    if (preferences.vibration) vibrate();
+  function acknowledge(id: string) {
+    if (attention.current?.ids.has(id)) stop();
+    if (id === testId) {
+      setTestEndsAt(0);
+      return;
+    }
+    setNotices((items) => items.filter((item) => item.signal_id !== id));
+    setAcknowledged((ids) => new Set([...ids, id]));
   }
 
   useEffect(() => {
     if (!enabled) return;
     function load() {
       try {
-        const value = JSON.parse(
-          localStorage.getItem(preferenceKey) ?? "{}",
-        ) as Partial<Preferences>;
-        setPreferences({
-          popup: value.popup !== false,
-          sound: value.sound === true,
-          vibration: value.vibration === true,
-        });
+        setPreferences(
+          readPreferences(
+            JSON.parse(localStorage.getItem(preferenceKey) ?? "{}") ?? {},
+          ),
+        );
       } catch {
         setPreferences(defaultPreferences);
       }
     }
-    function claim(event: StorageEvent) {
-      if (event.key === preferenceKey) load();
-    }
-    function navigate(event: MessageEvent) {
-      if (event.data?.type === "event-alert-open") {
-        router.push(
-          validIntent(event.data.intent)
-            ? intentHref(event.data.intent)
-            : "/event-contracts",
-        );
-        event.ports[0]?.postMessage(true);
+    function sync(event: StorageEvent) {
+      if (event.key === preferenceKey) {
+        stop();
+        load();
       }
     }
+    function navigate(event: MessageEvent) {
+      if (event.data?.type !== "event-alert-open") return;
+      const { signal, intent } = event.data;
+      router.push(
+        validAlertId(signal)
+          ? signalHref(signal)
+          : validAlertId(intent)
+            ? "/event-contracts?intent=" + intent
+            : "/event-contracts",
+      );
+      event.ports[0]?.postMessage(true);
+    }
     load();
-    window.addEventListener("storage", claim);
+    window.addEventListener("storage", sync);
     navigator.serviceWorker?.addEventListener("message", navigate);
+    void navigator.serviceWorker
+      ?.getRegistration()
+      .then((registration) => registration?.update())
+      .catch(() => undefined);
     return () => {
-      window.removeEventListener("storage", claim);
+      stop();
+      window.removeEventListener("storage", sync);
       navigator.serviceWorker?.removeEventListener("message", navigate);
     };
-  }, [enabled, router]);
+  }, [enabled, router, stop]);
+
+  const timing = notices.length > 0 || testEndsAt > 0;
+  useEffect(() => {
+    if (!timing) return;
+    const timer = setInterval(() => setTick(performance.now()), 200);
+    return () => clearInterval(timer);
+  }, [timing]);
 
   useEffect(() => {
     if (
@@ -237,49 +316,85 @@ export function EventAlertProvider({
       if (polling || document.visibilityState !== "visible") return;
       polling = true;
       try {
-        const items = await alertRequest<IntentAlert[]>("", {
+        const requestedAt = performance.now();
+        const response = await alertRequest<SignalFeed>("", {
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
-        const current = Date.now();
-        setNow(current);
-        const candidates = activeAlerts(items, current);
-        const live = new Set(candidates.map((item) => item.intent_id));
-        setNotices((items) =>
-          items.filter((item) => item === "test" || live.has(item.intent_id)),
-        );
-        const queue: IntentAlert[] = [];
+        const serverAt = Date.parse(response.server_now);
+        if (!Number.isFinite(serverAt)) return;
+        clock.current = { serverAt, requestedAt };
+        const current = serverTime(clock.current, performance.now());
+        const candidates = activeAlerts(response.signals, current);
+        const live = new Set(candidates.map((item) => item.signal_id));
+        setNotices((items) => items.filter((item) => live.has(item.signal_id)));
+        if (
+          attention.current &&
+          !attention.current.ids.has(testId) &&
+          [...attention.current.ids].some((id) => !live.has(id))
+        )
+          stop();
+        const dismissed = acknowledged;
+        const queue: SignalAlert[] = [];
+        const audible: SignalAlert[] = [];
         for (const item of candidates) {
+          if (dismissed.has(item.signal_id)) continue;
           const until = Date.parse(item.expires_at);
-          function claim(id: string) {
-            return claimAlert(id, until).catch(() => {
-              const seen = fallback.current;
-              for (const [id, expiry] of seen)
-                if (expiry <= current) seen.delete(id);
-              if (seen.has(id)) return false;
-              seen.set(id, until);
-              return true;
+          const claim = async (id: string) => {
+            const localExpiry =
+              Date.now() +
+              Math.max(0, until - serverTime(clock.current, performance.now()));
+            return claimAlert(id, localExpiry).catch(() => {
+              const key = "alpha-radar-alert-seen:" + id;
+              try {
+                const saved = JSON.parse(
+                  sessionStorage.getItem("alpha-radar-alert-seen") ?? "{}",
+                ) as Record<string, number>;
+                for (const [entry, expiry] of Object.entries(saved))
+                  if (expiry <= Date.now()) delete saved[entry];
+                if (saved[key]) return false;
+                saved[key] = localExpiry;
+                sessionStorage.setItem(
+                  "alpha-radar-alert-seen",
+                  JSON.stringify(saved),
+                );
+                return true;
+              } catch {
+                const seen = seenInMemory.current;
+                for (const [entry, expiry] of seen)
+                  if (expiry <= Date.now()) seen.delete(entry);
+                if (seen.has(key)) return false;
+                seen.set(key, localExpiry);
+                return true;
+              }
             });
-          }
+          };
           const wantsAttention =
             (preferences.sound && audio.current?.state === "running") ||
             (preferences.vibration && typeof navigator.vibrate === "function");
-          const show =
-            preferences.popup && (await claim(item.intent_id + ":popup"));
-          const attention = wantsAttention && (await claim(item.intent_id));
-          if (
-            controller.signal.aborted ||
-            document.visibilityState !== "visible"
-          )
-            return;
-          if (until <= Date.now()) continue;
-          if (show) queue.push(item);
-          if (attention) {
-            if (preferences.sound) play();
-            if (preferences.vibration) vibrate();
-          }
+          if (preferences.popup && (await claim(item.signal_id + ":popup")))
+            queue.push(item);
+          if (wantsAttention && (await claim(item.signal_id)))
+            audible.push(item);
         }
-        if (queue.length) setNotices((items) => [...items, ...queue]);
+        if (controller.signal.aborted || document.visibilityState !== "visible")
+          return;
+        const now = serverTime(clock.current, performance.now());
+        const show = activeAlerts(queue, now);
+        if (show.length) {
+          setTick(performance.now());
+          setNotices((items) => activeAlerts([...items, ...show], now));
+        }
+        const stillAudible = activeAlerts(audible, now);
+        if (stillAudible.length) {
+          const remaining = Math.min(
+            ...stillAudible.map((item) => Date.parse(item.expires_at) - now),
+          );
+          startAttention(
+            stillAudible.map((item) => item.signal_id),
+            remaining,
+          );
+        }
       } catch (error) {
         if (
           !controller.signal.aborted &&
@@ -292,113 +407,108 @@ export function EventAlertProvider({
       }
     }
     const refresh = setInterval(() => void poll(), 2000);
-    const clock = setInterval(() => setNow(Date.now()), 500);
     document.addEventListener("visibilitychange", poll);
     void poll();
     return () => {
       controller.abort();
       clearInterval(refresh);
-      clearInterval(clock);
       document.removeEventListener("visibilitychange", poll);
     };
-  }, [enabled, authenticated, preferences, lock]);
+  }, [
+    enabled,
+    authenticated,
+    preferences,
+    acknowledged,
+    lock,
+    startAttention,
+    stop,
+  ]);
 
-  const available = notices.filter(
-    (item) => item === "test" || Date.parse(item.expires_at) > now,
-  );
-  const notice = available[0];
-  function close() {
-    setNotices((items) => items.filter((item) => item !== notice));
-  }
+  const now = serverTime(clock.current, tick);
+  const available = activeAlerts(notices, now);
+  const isTest = testEndsAt > tick;
+  useEffect(() => {
+    if (testEndsAt && !isTest) {
+      if (attention.current?.ids.has(testId)) stop();
+      setTestEndsAt(0);
+    }
+    const activeIds = new Set(
+      activeAlerts(notices, now).map((item) => item.signal_id),
+    );
+    const expired = notices.filter((item) => !activeIds.has(item.signal_id));
+    if (expired.some((item) => attention.current?.ids.has(item.signal_id)))
+      stop();
+    if (expired.length) setNotices((items) => activeAlerts(items, now));
+  }, [isTest, testEndsAt, now, notices, stop]);
+
+  const button = "min-h-11 rounded border px-3 py-2 text-sm";
   return (
     <AlertContext.Provider
       value={{
         enabled,
         authenticated,
         checkingSession: session === "checking",
-        sessionError:
-          session === "unavailable"
-            ? "session_restore_failed"
-            : session === "pairing_invalid"
-              ? "operator_pairing_invalid"
-              : null,
+        sessionError: session === "unavailable",
         logout,
-        lock,
         preferences,
         update,
         audioReady,
         unlockAudio,
-        sound: async () => (await unlockAudio()) && play(),
         test,
+        stop,
+        acknowledge,
+        acknowledged,
       }}
     >
       {children}
-      {enabled && authenticated && notice && (
+      {enabled && (isTest || (preferences.popup && available.length > 0)) && (
         <aside
-          role="status"
-          className="fixed right-3 bottom-3 z-50 w-[min(25rem,calc(100%-1.5rem))] rounded-lg border bg-[var(--panel)] p-4 text-sm shadow-2xl"
+          aria-label={t("信号提醒", "Signal alerts")}
+          className="fixed top-1/2 left-1/2 z-50 max-h-[85dvh] w-[min(30rem,calc(100%-1.5rem))] -translate-x-1/2 -translate-y-1/2 space-y-2 overflow-auto rounded-xl border bg-[var(--panel)] p-2 shadow-2xl"
         >
-          <p className="font-semibold">
-            {notice === "test"
-              ? t(
+          {isTest && (
+            <div className="rounded border p-3">
+              <p role="status" className="font-semibold">
+                {t(
                   "测试提醒 · 非真实策略信号",
                   "Test alert · No strategy signal",
-                )
-              : t("事件合约 · 新信号", "Event Contracts · New signal")}
-            {available.length > 1 && (
-              <span className="ml-2">+{available.length - 1}</span>
-            )}
-          </p>
-          {notice !== "test" && (
-            <div className="my-2 space-y-1">
-              <p>
-                {notice.symbol} · {notice.horizon_minutes}
-                {t("分钟", "m")}
-              </p>
-              <p
-                className={
-                  notice.direction === "higher"
-                    ? "text-emerald-300"
-                    : "text-rose-300"
-                }
-              >
-                {notice.direction === "higher"
-                  ? t("偏涨 HIGHER", "HIGHER")
-                  : t("偏跌 LOWER", "LOWER")}
-                {" · "}
-                {t("证据分", "Evidence score")} {notice.score} / 100
-              </p>
-              <p>
-                {t("剩余", "Expires in")}{" "}
-                {Math.max(
-                  0,
-                  Math.ceil((Date.parse(notice.expires_at) - now) / 1000),
                 )}
-                {t(" 秒", "s")}
-                {!notice.execution_enabled &&
-                  " · " + t("仅监控", "Monitoring only")}
               </p>
+              <button
+                type="button"
+                className={button}
+                onClick={() => acknowledge(testId)}
+              >
+                {t("我已知晓", "Acknowledge")}
+              </button>
             </div>
           )}
-          <div className="mt-3 flex flex-wrap gap-2">
-            {notice !== "test" && (
-              <Link
-                prefetch={false}
-                href={intentHref(notice.intent_id)}
-                onClick={close}
-                className="rounded border border-emerald-400 px-3 py-2 text-emerald-300"
+          {preferences.popup &&
+            available.map((signal) => (
+              <EventSignalCard
+                key={signal.signal_id}
+                signal={signal}
+                now={now}
+                locale={locale}
+                popup
               >
-                {t("查看信号", "Review signal")}
-              </Link>
-            )}
-            <button
-              type="button"
-              onClick={close}
-              className="rounded border px-3 py-2"
-            >
-              {t("关闭提醒", "Dismiss alert")}
-            </button>
-          </div>
+                <button
+                  type="button"
+                  className={button}
+                  onClick={() => acknowledge(signal.signal_id)}
+                >
+                  {t("我已知晓", "Acknowledge")}
+                </button>
+                <Link
+                  prefetch={false}
+                  href={signalHref(signal.signal_id)}
+                  onClick={() => acknowledge(signal.signal_id)}
+                  className={button}
+                >
+                  {t("查看实时信号", "View live signal")}
+                </Link>
+              </EventSignalCard>
+            ))}
         </aside>
       )}
     </AlertContext.Provider>

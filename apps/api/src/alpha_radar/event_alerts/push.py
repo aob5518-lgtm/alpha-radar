@@ -13,7 +13,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from py_vapid import Vapid  # pyright: ignore[reportUnknownVariableType]
 
 from alpha_radar.config import get_settings
-from alpha_radar.event_semi_auto.alert_models import PushDevice
+from alpha_radar.event_alerts.models import PushDevice
 
 PushResult = Literal["accepted", "invalid", "retry", "failed", "unknown", "expired"]
 

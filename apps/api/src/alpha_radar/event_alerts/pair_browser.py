@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from alpha_radar.config import get_settings
 from alpha_radar.errors import AppError
-from alpha_radar.event_semi_auto.operator_sessions import issue_pairing
+from alpha_radar.event_alerts.sessions import issue_pairing
 
 
 def main() -> None:
@@ -23,13 +23,13 @@ def main() -> None:
     ):
         parser.error("Provide the Alpha Radar HTTPS origin without a path or credentials.")
     settings = get_settings()
-    if not settings.event_semi_auto_available or not settings.event_signal_shadow_enabled:
-        parser.exit(1, "Semi-Auto is disabled.\n")
+    if not settings.event_alerts_enabled or not settings.event_signal_shadow_enabled:
+        parser.exit(1, "Signal alerts are disabled.\n")
     try:
         code = run(issue_pairing())
     except AppError:
         parser.exit(1, "Could not issue a pairing link. Check Redis.\n")
-    print(f"https://{origin.netloc}/event-contracts?mode=semi-auto#pair={code}")
+    print(f"https://{origin.netloc}/event-contracts#pair={code}")
 
 
 if __name__ == "__main__":
