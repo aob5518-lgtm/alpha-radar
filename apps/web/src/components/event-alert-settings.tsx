@@ -50,7 +50,7 @@ export function EventAlertSettings({
   monitoring: boolean;
 }) {
   const alerts = useEventAlerts();
-  const { enabled, token, preferences, audioReady } = alerts;
+  const { enabled, authenticated, preferences, audioReady } = alerts;
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState("");
   const [permission, setPermission] = useState<
@@ -68,7 +68,7 @@ export function EventAlertSettings({
   const device = devices.find((candidate) => candidate.id === deviceId);
 
   useEffect(() => {
-    if (!enabled || !token) return;
+    if (!enabled || !authenticated) return;
     function capability() {
       setPermission(
         typeof Notification === "undefined"
@@ -102,10 +102,10 @@ export function EventAlertSettings({
       try {
         const options = { signal: abort.signal };
         const [config, current, recent] = await Promise.all([
-          alertRequest<AlertConfiguration>(token, "/config", options),
-          alertRequest<PushDevice[]>(token, "/devices", options),
+          alertRequest<AlertConfiguration>("/config", options),
+          alertRequest<PushDevice[]>("/devices", options),
           open
-            ? alertRequest<IntentAlert[]>(token, "?history=true", options)
+            ? alertRequest<IntentAlert[]>("?history=true", options)
             : Promise.resolve([]),
         ]);
         if (!abort.signal.aborted) {
@@ -125,7 +125,7 @@ export function EventAlertSettings({
       abort.abort();
       clearInterval(timer);
     };
-  }, [enabled, token, open]);
+  }, [enabled, authenticated, open]);
 
   async function enroll(detailed: boolean) {
     if (!key || !pushAvailable || busy) return;
@@ -162,7 +162,7 @@ export function EventAlertSettings({
       const publicValue = subscription.getKey("p256dh");
       const auth = subscription.getKey("auth");
       if (!publicValue || !auth) throw new Error("Missing keys");
-      const saved = await alertRequest<PushDevice>(token, "/devices", {
+      const saved = await alertRequest<PushDevice>("/devices", {
         method: "POST",
         body: JSON.stringify({
           endpoint: subscription.endpoint,
@@ -174,7 +174,7 @@ export function EventAlertSettings({
         }),
       });
       if (deviceId && deviceId !== saved.id) {
-        await alertRequest(token, "/devices/" + deviceId, {
+        await alertRequest("/devices/" + deviceId, {
           method: "DELETE",
         }).catch(() => undefined);
       }
@@ -198,7 +198,7 @@ export function EventAlertSettings({
     setBusy(true);
     setStatus("");
     try {
-      await alertRequest(token, "/devices/" + id, { method: "DELETE" });
+      await alertRequest("/devices/" + id, { method: "DELETE" });
       setDevices((items) => items.filter((item) => item.id !== id));
       if (id === deviceId) {
         rememberDevice();
@@ -222,7 +222,6 @@ export function EventAlertSettings({
     setBusy(true);
     try {
       const result = await alertRequest<{ provider_accepted: boolean }>(
-        token,
         "/devices/" + device.id + "/test",
         {
           method: "POST",

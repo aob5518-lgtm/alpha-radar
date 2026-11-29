@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -20,14 +21,18 @@ import {
   validIntent,
   type Preferences,
 } from "@/lib/event-alerts";
+import { operatorSession } from "@/lib/event-operator-session";
 import type { Locale } from "@/lib/i18n/config";
 
 const preferenceKey = "alpha-radar-alert-preferences";
 type Notice = IntentAlert | "test";
 type Context = {
   enabled: boolean;
-  token: string;
-  setToken: (token: string) => void;
+  authenticated: boolean;
+  checkingSession: boolean;
+  sessionError: "session_restore_failed" | "operator_pairing_invalid" | null;
+  logout: () => Promise<boolean>;
+  lock: () => void;
   preferences: Preferences;
   update: (value: Preferences) => void;
   audioReady: boolean;
@@ -51,14 +56,20 @@ export function vibrate() {
 
 export function EventAlertProvider({
   enabled,
+  sessionAvailable,
   locale,
   children,
 }: {
   enabled: boolean;
+  sessionAvailable: boolean;
   locale: Locale;
   children: ReactNode;
 }) {
-  const [token, saveToken] = useState("");
+  const [session, setSession] = useState<
+    "checking" | "locked" | "authenticated" | "unavailable" | "pairing_invalid"
+  >(sessionAvailable ? "checking" : "locked");
+  const pendingPairing = useRef<Promise<boolean> | null>(null);
+  const authenticated = session === "authenticated";
   const [preferences, setPreferences] = useState(defaultPreferences);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [now, setNow] = useState(0);
@@ -68,9 +79,60 @@ export function EventAlertProvider({
   const router = useRouter();
   const t = (zh: string, en: string) => (locale === "zh-CN" ? zh : en);
 
-  function setToken(value: string) {
-    saveToken(value);
+  const lock = useCallback(() => {
+    setSession("locked");
     setNotices([]);
+  }, []);
+
+  useEffect(() => {
+    if (!sessionAvailable) return;
+    const abort = new AbortController();
+    let revision = 0;
+    async function checkSession() {
+      const current = ++revision;
+      const url = new URL(window.location.href);
+      const code = new URLSearchParams(url.hash.slice(1)).get("pair");
+      if (
+        url.pathname === "/event-contracts" &&
+        url.searchParams.get("mode") === "semi-auto" &&
+        code !== null
+      ) {
+        url.hash = "";
+        window.history.replaceState(window.history.state, "", url);
+        setSession("checking");
+        pendingPairing.current = /^[A-Za-z0-9_-]{43}$/.test(code)
+          ? operatorSession("POST", code)
+          : Promise.resolve(false);
+      }
+      const pairing = pendingPairing.current;
+      try {
+        const paired = pairing ? await pairing : false;
+        const valid = await operatorSession("GET", undefined, abort.signal);
+        if (!abort.signal.aborted && current === revision) {
+          if (valid) setSession("authenticated");
+          else if (paired) setSession("unavailable");
+          else setSession(pairing ? "pairing_invalid" : "locked");
+        }
+      } catch {
+        if (!abort.signal.aborted && current === revision)
+          setSession("unavailable");
+      } finally {
+        if (!abort.signal.aborted && current === revision)
+          pendingPairing.current = null;
+      }
+    }
+    void checkSession();
+    window.addEventListener("hashchange", checkSession);
+    return () => {
+      window.removeEventListener("hashchange", checkSession);
+      abort.abort();
+    };
+  }, [sessionAvailable]);
+
+  async function logout() {
+    const revoked = await operatorSession("DELETE");
+    if (revoked) lock();
+    return revoked;
   }
 
   function update(value: Preferences) {
@@ -165,7 +227,7 @@ export function EventAlertProvider({
   useEffect(() => {
     if (
       !enabled ||
-      !token ||
+      !authenticated ||
       (!preferences.popup && !preferences.sound && !preferences.vibration)
     )
       return;
@@ -175,7 +237,7 @@ export function EventAlertProvider({
       if (polling || document.visibilityState !== "visible") return;
       polling = true;
       try {
-        const items = await alertRequest<IntentAlert[]>(token, "", {
+        const items = await alertRequest<IntentAlert[]>("", {
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
@@ -224,7 +286,7 @@ export function EventAlertProvider({
           error instanceof Error &&
           error.message === "401"
         )
-          setToken("");
+          lock();
       } finally {
         polling = false;
       }
@@ -239,7 +301,7 @@ export function EventAlertProvider({
       clearInterval(clock);
       document.removeEventListener("visibilitychange", poll);
     };
-  }, [enabled, token, preferences]);
+  }, [enabled, authenticated, preferences, lock]);
 
   const available = notices.filter(
     (item) => item === "test" || Date.parse(item.expires_at) > now,
@@ -252,8 +314,16 @@ export function EventAlertProvider({
     <AlertContext.Provider
       value={{
         enabled,
-        token,
-        setToken,
+        authenticated,
+        checkingSession: session === "checking",
+        sessionError:
+          session === "unavailable"
+            ? "session_restore_failed"
+            : session === "pairing_invalid"
+              ? "operator_pairing_invalid"
+              : null,
+        logout,
+        lock,
         preferences,
         update,
         audioReady,
@@ -263,7 +333,7 @@ export function EventAlertProvider({
       }}
     >
       {children}
-      {enabled && token && notice && (
+      {enabled && authenticated && notice && (
         <aside
           role="status"
           className="fixed right-3 bottom-3 z-50 w-[min(25rem,calc(100%-1.5rem))] rounded-lg border bg-[var(--panel)] p-4 text-sm shadow-2xl"

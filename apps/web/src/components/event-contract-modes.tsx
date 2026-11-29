@@ -87,14 +87,16 @@ export function EventContractModes({
   copy,
   children,
   requestedIntent,
+  openSemiAuto,
 }: {
   locale: Locale;
   copy: ShadowCopy;
   children: ReactNode;
   requestedIntent: string | null;
+  openSemiAuto: boolean;
 }) {
   const [mode, setMode] = useState<Mode>(
-    requestedIntent ? "semi-auto" : "paper",
+    requestedIntent || openSemiAuto ? "semi-auto" : "paper",
   );
   const zh = locale === "zh-CN";
   const tabs: [Mode, string][] = [

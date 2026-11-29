@@ -1,6 +1,7 @@
 import type { IntentAlert } from "@alpha-radar/types/event-alerts";
+import { semiAutoWebApi } from "./event-operator-session.ts";
 
-export const alertApi = "/api/v1/event-semi-auto/alerts";
+export const alertApi = semiAutoWebApi + "/alerts";
 
 export function validIntent(value: unknown): value is string {
   return (
@@ -31,7 +32,6 @@ export const defaultPreferences: Preferences = {
 };
 
 export async function alertRequest<T>(
-  token: string,
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
@@ -39,7 +39,6 @@ export async function alertRequest<T>(
     ...init,
     cache: "no-store",
     headers: {
-      authorization: `Bearer ${token}`,
       "content-type": "application/json",
     },
   });
