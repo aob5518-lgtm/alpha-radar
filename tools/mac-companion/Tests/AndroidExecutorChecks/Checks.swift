@@ -27,7 +27,7 @@ struct Checks {
     }
     try devices()
     try delivery()
-    evidence()
+    try evidence()
     print("Android executor checks passed")
   }
 
@@ -92,7 +92,12 @@ struct Checks {
     let first = try inbox.accept(
       both, receivedAt: now, instant: instant, roundTrip: .milliseconds(50))
     precondition(first.map(\.intent.symbol) == [.btc, .eth] && both.supportsBatch)
+    let openedForBTC = OrderEvidenceImport(intent: first[0].intent)
+    precondition(openedForBTC.matches(inbox.active, at: instant, now: now))
+    precondition(openedForBTC != OrderEvidenceImport(intent: first[0].intent))
     inbox.select(first[1].intent.id)
+    precondition(!openedForBTC.matches(inbox.active, at: instant, now: now))
+    precondition(!openedForBTC.matches(first[0], at: instant.advanced(by: .seconds(21)), now: now))
     let again = try inbox.accept(
       both, receivedAt: now, instant: instant, roundTrip: .milliseconds(10))
     precondition(again.isEmpty && inbox.active?.intent.symbol == .eth)
@@ -101,6 +106,7 @@ struct Checks {
     let stopped = try observation([], status: "stopped", at: now)
     let afterStop = try inbox.accept(stopped, receivedAt: now, instant: instant, roundTrip: .zero)
     precondition(afterStop.isEmpty && inbox.reviews.isEmpty)
+    precondition(!openedForBTC.matches(inbox.active, at: instant, now: now))
     var changed = eth
     changed["direction"] = "lower"
     let conflict = try observation([btc, eth, changed], status: "review", at: now)
@@ -114,7 +120,7 @@ struct Checks {
     precondition(!legacy.supportsBatch && legacy.intents.count == 1)
   }
 
-  static func evidence() {
+  static func evidence() throws {
     let form = ScreenEvidence.parse(
       lines: [
         "事件合约", "BTCUSDT", "K线周期: 1分钟", "时间单位 10分钟", "收益率 80%", "HIGHER", "LOWER",
@@ -136,5 +142,29 @@ struct Checks {
     precondition(confirmation.market == .eth && confirmation.duration == .thirty)
     precondition(confirmation.direction == .lower && confirmation.premium == 5)
     precondition(confirmation.totalPayout == Decimal(string: "1.82"))
+
+    let intent = try Intent.simulation(market: .eth, horizon: .thirty)
+    let matchingLines = [
+      "订单确认", "市场: ETHUSDT", "合约时长: 30分钟", "方向: LOWER", "权利金: 10 USDT",
+      "总支付倍数: 1.80×",
+    ]
+    let matching = ScreenEvidence.parse(lines: matchingLines, at: .now)
+    precondition(
+      ScreenEvidence.Field.allCases.allSatisfy { matching.check($0, against: intent) == .matches })
+    precondition(confirmation.check(.premium, against: intent) == .differs)
+    precondition(form.check(.market, against: intent) == .missing)
+    let belowFloor = ScreenEvidence.parse(
+      lines: Array(matchingLines.dropLast()) + ["总支付倍数: 1.79×"], at: .now)
+    precondition(belowFloor.check(.payout, against: intent) == .belowMinimum)
+    let percentOnly = ScreenEvidence.parse(
+      lines: Array(matchingLines.dropLast()) + ["收益率 80%"], at: .now)
+    precondition(percentOnly.check(.payout, against: intent) == .missing)
+    let background = ScreenEvidence.parse(lines: ["订单确认", "ETHUSDT", "时间单位 30分钟"], at: .now)
+    precondition(background.check(.market, against: intent) == .missing)
+    precondition(background.check(.duration, against: intent) == .missing)
+    let mixed = ScreenEvidence.parse(lines: matchingLines + ["订单结果"], at: .now)
+    precondition(mixed.stage == .unknown && mixed.check(.payout, against: intent) == .missing)
+    let result = ScreenEvidence.parse(lines: ["订单结果"] + matchingLines.dropFirst(), at: .now)
+    precondition(result.stage == .result && result.check(.payout, against: intent) == .missing)
   }
 }

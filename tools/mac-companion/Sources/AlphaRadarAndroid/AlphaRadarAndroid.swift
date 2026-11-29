@@ -30,6 +30,7 @@ private struct Panel: View {
   @AppStorage("localStop") private var stopped = false
   @AppStorage("emulatorSerial") private var serial = "emulator-5554"
   @AppStorage("emulatorAVD") private var avd = "AlphaRadar-Android"
+  @Environment(\.openURL) private var openURL
   @State private var mode: Mode = .observe
   @State private var cloudStatus = "未连接"
   @State private var deviceStatus = "检查中"
@@ -38,8 +39,9 @@ private struct Panel: View {
   @State private var fingerprint = ""
   @State private var generation = UUID()
   @State private var evidence: ScreenEvidence?
-  @State private var evidenceID: UUID?
+  @State private var evidenceImport: OrderEvidenceImport?
   @State private var importing = false
+  @State private var lastLedgerReview: LedgerReview?
 
   var body: some View {
     ScrollView {
@@ -63,6 +65,9 @@ private struct Panel: View {
           Text("AUTO 不可用 · 需要平台授权及独立执行验证").foregroundStyle(.secondary)
         } else {
           timeline
+        }
+        if let lastLedgerReview, lastLedgerReview.origin == origin {
+          Link("回到 Ledger 核对 \(lastLedgerReview.label)", destination: lastLedgerReview.url)
         }
         LabeledContent("最近结果", value: lastResult)
         DisclosureGroup("连接设置") {
@@ -88,13 +93,13 @@ private struct Panel: View {
     .frame(minWidth: 490, minHeight: 460)
     .onChange(of: origin) {
       fingerprint = ""
+      lastLedgerReview = nil
       refresh()
     }
     .onChange(of: serial) { refresh() }
     .onChange(of: avd) { refresh() }
     .onChange(of: mode) {
-      evidence = nil
-      evidenceID = nil
+      clearEvidence()
     }
     .onReceive(
       NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
@@ -104,18 +109,13 @@ private struct Panel: View {
     .task(id: generation) { await pollCloud(generation) }
     .task(id: DeviceKey(serial: serial, avd: avd)) { await pollDevice() }
     .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { result in
-      let selected = inbox.active?.intent.id
-      evidence = nil
-      evidenceID = nil
-      guard mode == .assisted, !stopped, let selected, let file = try? result.get() else { return }
-      let run = generation
+      guard let request = evidenceImport, isCurrent(request), let file = try? result.get() else {
+        return
+      }
       Task {
         let value = try? await Task.detached { try ScreenEvidence.read(file) }.value
-        guard run == generation, !stopped, mode == .assisted, inbox.active?.intent.id == selected,
-          let active = inbox.active, active.secondsRemaining(at: .now, now: .now) > 0
-        else { return }
+        guard isCurrent(request) else { return }
         evidence = value
-        evidenceID = value == nil ? nil : selected
         lastResult = value == nil ? "截图识别失败" : "已读取操作员提供的截图"
       }
     }
@@ -124,6 +124,12 @@ private struct Panel: View {
   private struct DeviceKey: Equatable {
     let serial: String
     let avd: String
+  }
+
+  private struct LedgerReview {
+    let origin: String
+    let url: URL
+    let label: String
   }
 
   private var timeline: some View {
@@ -139,8 +145,7 @@ private struct Panel: View {
               get: { review.intent.id },
               set: {
                 inbox.select($0)
-                evidence = nil
-                evidenceID = nil
+                clearEvidence()
               }
             )
           ) {
@@ -174,13 +179,36 @@ private struct Panel: View {
         .font(.caption.monospacedDigit()).textSelection(.enabled)
         Text("信号 \(intent.eventSignalId.uuidString)").font(.caption).textSelection(.enabled)
         if mode == .assisted {
-          Button("导入已脱敏的合约截图") { importing = true }
-          if let evidence, evidenceID == intent.id {
+          HStack {
+            Button("复制保费") {
+              guard isAvailable(intent) else { return }
+              NSPasteboard.general.clearContents()
+              if NSPasteboard.general.setString(intent.suggestedStake, forType: .string) {
+                lastResult = "已复制此意图的冻结保费"
+              }
+            }
+            Button("导入已脱敏的合约截图") {
+              guard !importing, isAvailable(intent) else { return }
+              inbox.select(intent.id)
+              evidence = nil
+              evidenceImport = OrderEvidenceImport(intent: intent)
+              importing = true
+            }
+          }
+          if let evidence, let evidenceImport, evidenceImport.matches(review, at: .now, now: now) {
             Text(evidenceSummary(evidence, intent: intent)).font(.caption)
           }
         }
-        if let cloud = try? Cloud(origin: origin), let url = cloud.ledgerURL(for: intent.id) {
-          Link("在 Real Bet Ledger 人工复核", destination: url)
+        let ledgerOrigin = origin
+        if let cloud = try? Cloud(origin: ledgerOrigin), let url = cloud.ledgerURL(for: intent.id) {
+          Button("在 Real Bet Ledger 人工复核") {
+            guard origin == ledgerOrigin, isAvailable(intent) else { return }
+            let label =
+              "\(intent.symbol.rawValue) · \(intent.horizonMinutes.rawValue)m · \(intent.id.uuidString.prefix(8))"
+            lastLedgerReview = LedgerReview(origin: ledgerOrigin, url: url, label: label)
+            openURL(url)
+          }
+          .buttonStyle(.link)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -195,26 +223,61 @@ private struct Panel: View {
     let candle = value.candleMinutes.map(String.init) ?? "未知"
     let duration = value.duration.map { String($0.rawValue) } ?? "未知"
     let direction = value.direction?.rawValue.uppercased() ?? "未知"
-    let match =
-      value.market == intent.symbol && value.duration == intent.horizonMinutes
-      && value.direction == intent.direction
-      && value.premium == Decimal(string: intent.suggestedStake)
-      && value.totalPayout.flatMap { multiple in
-        Decimal(string: intent.minimumPayout).map { multiple >= $0 }
-      } == true
-    let headline = match ? "截图字段与意图相符 · 现价偏移仍需 Ledger 复核" : "截图字段缺失或不匹配"
+    let stage: String
+    switch value.stage {
+    case .confirmation: stage = "订单确认页 · 请在 Ledger 复核现价偏移"
+    case .result: stage = "订单结果页 · 请在 Ledger 核对订单记录"
+    case .form: stage = "合约表单 · 请导入订单确认页进行比对"
+    case .unknown: stage = "无法确认截图页面"
+    }
+    var checks = ""
+    if value.stage == .confirmation {
+      let fields: [(ScreenEvidence.Field, String)] = [
+        (.market, "市场"), (.duration, "期限"), (.direction, "方向"), (.premium, "保费"),
+        (.payout, "总支付"),
+      ]
+      checks =
+        "\n"
+        + fields.map { field, label in
+          let status: String
+          switch value.check(field, against: intent) {
+          case .matches: status = field == .payout ? "达到下限" : "相符"
+          case .missing: status = "未知"
+          case .differs: status = "不符"
+          case .belowMinimum: status = "低于下限"
+          }
+          return "\(label) \(status)"
+        }.joined(separator: " · ")
+    }
     return """
-      \(headline)
-      \(value.stage.rawValue) · \(value.observedAt.formatted(date: .omitted, time: .standard))
+      \(stage) · 导入于 \(value.observedAt.formatted(date: .omitted, time: .standard))
       \(market) · K线 \(candle) 分钟 · 合约 \(duration) 分钟 · \(direction)
-      保费 \(number(value.premium)) USDT · 显示支付率 \(number(value.displayedPayout))% · 总支付 \(number(value.totalPayout))×
+      保费 \(number(value.premium)) USDT · 显示支付率 \(number(value.displayedPayout))% · 总支付 \(number(value.totalPayout))×\(checks)
       """
+  }
+
+  private func isCurrent(_ request: OrderEvidenceImport) -> Bool {
+    mode == .assisted && !stopped && evidenceImport == request
+      && request.matches(inbox.active, at: .now, now: .now)
+  }
+
+  private func isAvailable(_ intent: Intent) -> Bool {
+    let instant = ContinuousClock.now
+    let now = Date.now
+    return !stopped
+      && inbox.reviews.contains {
+        $0.intent == intent && $0.secondsRemaining(at: instant, now: now) > 0
+      }
+  }
+
+  private func clearEvidence() {
+    evidence = nil
+    evidenceImport = nil
   }
 
   private func refresh() {
     inbox.clear()
-    evidence = nil
-    evidenceID = nil
+    clearEvidence()
     cloudStatus = stopped ? "本地已急停" : "连接中"
     generation = UUID()
   }
@@ -246,6 +309,7 @@ private struct Panel: View {
         guard run == generation, !Task.isCancelled, !stopped else { return }
         guard data.supportsBatch else {
           inbox.clear()
+          clearEvidence()
           cloudStatus =
             data.status == .stopped
             ? "服务器已停止 · 旧版观察接口" : "已认证 · 等待多意图接口"
@@ -257,9 +321,8 @@ private struct Panel: View {
           data, receivedAt: .now, instant: received,
           roundTrip: started.duration(to: received))
         cloudStatus = data.status == .stopped ? "服务器已停止" : "已连接"
-        if evidenceID != inbox.active?.intent.id {
-          evidence = nil
-          evidenceID = nil
+        if let evidenceImport, !isCurrent(evidenceImport) {
+          clearEvidence()
         }
         if !fresh.isEmpty {
           lastResult = "收到 \(fresh.count) 条有效意图"
@@ -286,8 +349,7 @@ private struct Panel: View {
       } catch {
         guard run == generation, !Task.isCancelled, !stopped else { return }
         inbox.clear()
-        evidence = nil
-        evidenceID = nil
+        clearEvidence()
         cloudStatus = "不可用 · 检查配对及连接"
       }
       try? await Task.sleep(for: .seconds(3))

@@ -3,8 +3,27 @@ import Foundation
 import ImageIO
 import Vision
 
+package struct OrderEvidenceImport: Equatable, Sendable {
+  let id = UUID()
+  let intent: Intent
+
+  package init(intent: Intent) { self.intent = intent }
+
+  package func matches(
+    _ review: ActiveProductionReview?, at instant: ContinuousClock.Instant, now: Date
+  )
+    -> Bool
+  {
+    guard let review, review.intent == intent else { return false }
+    return review.secondsRemaining(at: instant, now: now) > 0
+  }
+}
+
 public struct ScreenEvidence: Sendable {
   public enum Stage: String, Sendable { case unknown, form, confirmation, result }
+
+  package enum Field: String, CaseIterable { case market, duration, direction, premium, payout }
+  package enum Check { case matches, missing, differs, belowMinimum }
 
   public let stage: Stage
   public let market: Market?
@@ -15,6 +34,25 @@ public struct ScreenEvidence: Sendable {
   public let displayedPayout: Decimal?
   public let totalPayout: Decimal?
   public let observedAt: Date
+
+  package func check(_ field: Field, against intent: Intent) -> Check {
+    guard stage == .confirmation else { return .missing }
+    func compare<T: Equatable>(_ observed: T?, _ expected: T?) -> Check {
+      guard let observed, let expected else { return .missing }
+      return observed == expected ? .matches : .differs
+    }
+    let locale = Locale(identifier: "en_US_POSIX")
+    switch field {
+    case .market: return compare(market, intent.symbol)
+    case .duration: return compare(duration, intent.horizonMinutes)
+    case .direction: return compare(direction, intent.direction)
+    case .premium: return compare(premium, Decimal(string: intent.suggestedStake, locale: locale))
+    case .payout:
+      guard let totalPayout, let minimum = Decimal(string: intent.minimumPayout, locale: locale)
+      else { return .missing }
+      return totalPayout >= minimum ? .matches : .belowMinimum
+    }
+  }
 
   public static func read(_ url: URL, at time: Date = .now) throws -> Self {
     let accessed = url.startAccessingSecurityScopedResource()
@@ -49,25 +87,42 @@ public struct ScreenEvidence: Sendable {
       let candidates = Set(matches)
       return candidates.count == 1 ? candidates.first : nil
     }
+    let confirmationHeading = values.contains {
+      ["ORDER CONFIRMATION", "确认订单", "订单确认"].contains($0)
+    }
+    let resultHeading = values.contains { ["ORDER RESULT", "订单结果"].contains($0) }
     let stage: Stage
-    if values.contains(where: { ["ORDER RESULT", "订单结果"].contains($0) }) {
+    if confirmationHeading && resultHeading {
+      stage = .unknown
+    } else if resultHeading {
       stage = .result
-    } else if values.contains(where: { ["ORDER CONFIRMATION", "确认订单", "订单确认"].contains($0) }) {
+    } else if confirmationHeading {
       stage = .confirmation
     } else if values.contains(where: { ["EVENT CONTRACTS", "事件合约"].contains($0) }) {
       stage = .form
     } else {
       stage = .unknown
     }
-    let market = unique(
+    let anyMarket = unique(
       values.compactMap { value -> Market? in
         let tag = value.wholeMatch(of: /(?:(?:MARKET|市场|交易对):\s*)?(BTCUSDT|ETHUSDT)/)
         return tag.flatMap { Market(rawValue: String($0.1)) }
       })
-    let duration = unique(
+    let explicitMarket = unique(
+      values.compactMap { value -> Market? in
+        let tag = value.wholeMatch(of: /(?:MARKET|市场|交易对):\s*(BTCUSDT|ETHUSDT)/)
+        return tag.flatMap { Market(rawValue: String($0.1)) }
+      })
+    let anyDuration = unique(
       values.compactMap { value -> Horizon? in
         let match = value.wholeMatch(
           of: /(?:时间单位|合约时长|CONTRACT DURATION)\s*:?\s*(10|30)\s*(?:分钟|MIN|M)/)
+        return match.flatMap { Int($0.1) }.flatMap(Horizon.init(rawValue:))
+      })
+    let explicitDuration = unique(
+      values.compactMap { value -> Horizon? in
+        let match = value.wholeMatch(
+          of: /(?:合约时长|CONTRACT DURATION)\s*:?\s*(10|30)\s*(?:分钟|MIN|M)/)
         return match.flatMap { Int($0.1) }.flatMap(Horizon.init(rawValue:))
       })
     let candle = unique(
@@ -103,6 +158,8 @@ public struct ScreenEvidence: Sendable {
           Decimal(string: String($0.1), locale: Locale(identifier: "en_US_POSIX"))
         }
       })
+    let market = stage == .confirmation && explicitMarket != anyMarket ? nil : anyMarket
+    let duration = stage == .confirmation && explicitDuration != anyDuration ? nil : anyDuration
     return .init(
       stage: stage, market: market, candleMinutes: candle, duration: duration,
       direction: stage == .confirmation ? direction : nil,

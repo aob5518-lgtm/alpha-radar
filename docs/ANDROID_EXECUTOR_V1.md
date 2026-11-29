@@ -29,8 +29,10 @@ read-only credential. See [Mac Executor V1](MAC_EXECUTOR_V1.md) for provisioning
   It alerts once per intent UUID during the companion session and requests emulator window
   activation. The inbox clears after loss of the observation response, server stop, local stop
   or deadline. The browser is optional for receiving alerts.
-- **ASSISTED** shows the same frozen terms and supports local OCR of an operator-selected,
-  sanitized screenshot. The companion labels absent or conflicting values as unknown. The
+- **ASSISTED** shows the same frozen terms, lets the operator copy the exact premium, and
+  compares an operator-selected, sanitized confirmation screenshot field by field. The
+  picker and OCR result are bound to the intent selected when the picker opens. The
+  companion labels absent or conflicting values as unknown. The
   separately authenticated Real Bet Ledger remains the place for human execution review,
   price-drift verification, actual fill reporting and reconciliation.
 - **AUTO** is unavailable. The path to enable it requires explicit Event Contracts authorization,
@@ -43,8 +45,11 @@ The form description distinguishes chart candle interval, contract duration, off
 USDT amount field and displayed payout percentage. A displayed 80% remains a percentage. The
 total payout multiple requires a separate explicit field. A form cannot prove submitted terms
 or an execution result. The screenshot timestamp shown by the companion is local import time.
-Screenshots and raw OCR text stay local and are discarded after extraction. Opening, executing
-and reconciling financial orders remains operator-controlled.
+Screenshots and raw OCR text stay local and are discarded after extraction. A matching confirmation
+screenshot cannot establish whether the order was placed. Use the exact intent link to confirm an
+order or reconcile an uncertain outcome in the existing Ledger. After opening the Ledger, the
+companion keeps the last link for the current origin and session even after the intent leaves the
+inbox. The link does not change the intent's eligibility or deadline.
 
 The ADB input verification opens Android Settings, validates the foreground, finds the Settings
 search control and reads back focus after the tap. It reports whether a fixed harmless test
@@ -62,9 +67,8 @@ hashed UUID. A natural eligible signal is required to measure production latency
 
 ## Platform capability
 
-The published [Event Contracts FAQ](https://www.binance.com/en/support/faq/detail/172247f1c4b8401ab106fb63900f3825)
-is the reference for the app product. The official
-[Binance Skills Hub](https://github.com/binance/binance-skills-hub/tree/main/skills) separates
-centralized Spot and Futures from Web3 prediction tools. A documented execution capability
-for these centralized app 10/30-minute Event Contracts and an account-specific grant remain
-unverified. Dedicated execution remains gated on that evidence.
+The Android SDK provides local emulator identity, foreground package checks, input and screen
+capture where Android permits them. Binance's [Prohibited Use Policy, section I](https://bin.bnbstatic.com/static/cms/cg08ou2ak0tn7mcplvfg/file/3c287bd60863eccef6a16b8580190c96d4c9414931928d7fafdb227bf967cd63.pdf)
+requires express permission to use automated tools to access or monitor Binance Services.
+The companion checks the Android foreground package. It needs permission specific to the Event
+Contracts interface before it can automatically inspect order fields or drive the app's controls.
