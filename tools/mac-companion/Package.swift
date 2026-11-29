@@ -7,7 +7,14 @@ let package = Package(
   products: [.executable(name: "AlphaRadarMac", targets: ["AlphaRadarMac"])],
   targets: [
     .target(name: "ExecutorCore"),
-    .executableTarget(name: "AlphaRadarMac", dependencies: ["ExecutorCore"]),
+    .target(name: "ExecutorCloud", dependencies: ["ExecutorCore"]),
+    .target(name: "AndroidDevice", dependencies: ["ExecutorCore"]),
+    .executableTarget(name: "AlphaRadarMac", dependencies: ["ExecutorCore", "ExecutorCloud"]),
+    .executableTarget(
+      name: "AlphaRadarAndroid", dependencies: ["ExecutorCore", "ExecutorCloud", "AndroidDevice"]),
+    .executableTarget(
+      name: "AndroidExecutorChecks", dependencies: ["AndroidDevice", "ExecutorCore"],
+      path: "Tests/AndroidExecutorChecks"),
     .executableTarget(
       name: "ExecutorCoreChecks", dependencies: ["ExecutorCore"], path: "Tests/ExecutorCoreTests"),
     .executableTarget(name: "MirroringProbe", dependencies: ["ExecutorCore"]),

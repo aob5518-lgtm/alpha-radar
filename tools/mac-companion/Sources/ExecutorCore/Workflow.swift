@@ -14,7 +14,7 @@ public enum Direction: String, Codable, CaseIterable, Sendable {
   case higher, lower
 }
 
-public struct Intent: Decodable, Sendable {
+public struct Intent: Decodable, Equatable, Sendable {
   public let id: UUID
   public let eventSignalId: UUID
   public let signalVersion: String
@@ -49,7 +49,7 @@ public struct Intent: Decodable, Sendable {
     case executionDeadline = "execution_deadline"
   }
 
-  public struct RiskSnapshot: Decodable, Sendable {
+  public struct RiskSnapshot: Decodable, Equatable, Sendable {
     public let markets: [Market]
     public let horizons: [Horizon]
     public let minimumScore: Int

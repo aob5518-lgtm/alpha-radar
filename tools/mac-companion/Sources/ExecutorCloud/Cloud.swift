@@ -3,20 +3,20 @@ import ExecutorCore
 import Foundation
 import Security
 
-enum CloudError: Error {
+public enum CloudError: Error {
   case invalidOrigin, unpaired, authentication, invalidResponse
   case keychain(OSStatus)
 }
 
-struct Cloud: Sendable {
-  enum Status: String, Decodable, Sendable {
+public struct Cloud: Sendable {
+  public enum Status: String, Decodable, Sendable {
     case stopped, waiting, review
   }
 
-  struct Observation: Decodable, Sendable {
-    let status: Status
-    let serverTime: Date
-    let intent: Intent?
+  public struct Observation: Decodable, Sendable {
+    public let status: Status
+    public let serverTime: Date
+    public let intent: Intent?
 
     private enum CodingKeys: String, CodingKey {
       case status, intent
@@ -46,7 +46,7 @@ struct Cloud: Sendable {
 
   let origin: URL
 
-  init(origin: String) throws {
+  public init(origin: String) throws {
     guard let parts = URLComponents(string: origin), parts.scheme == "https",
       let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
       parts.port == nil || parts.port == 443,
@@ -54,6 +54,7 @@ struct Cloud: Sendable {
       parts.path.isEmpty || parts.path == "/",
       let normalized = URL(string: "https://\(host.lowercased())")
     else { throw CloudError.invalidOrigin }
+    guard normalized.host == host.lowercased() else { throw CloudError.invalidOrigin }
     self.origin = normalized
   }
 
@@ -79,7 +80,7 @@ struct Cloud: Sendable {
     return bytes
   }
 
-  func fingerprint() throws -> String {
+  public func fingerprint() throws -> String {
     if let token = try token() { return Self.hex(SHA256.hash(data: token)) }
     var random = [UInt8](repeating: 0, count: 32)
     let status = SecRandomCopyBytes(kSecRandomDefault, random.count, &random)
@@ -92,7 +93,7 @@ struct Cloud: Sendable {
     return Self.hex(SHA256.hash(data: token))
   }
 
-  func forget() throws {
+  public func forget() throws {
     let status = SecItemDelete(keychainQuery as CFDictionary)
     guard status == errSecSuccess || status == errSecItemNotFound else {
       throw CloudError.keychain(status)
@@ -103,7 +104,28 @@ struct Cloud: Sendable {
     bytes.map { String(format: "%02x", $0) }.joined()
   }
 
-  func observe() async throws -> Observation {
+  public func ledgerURL(for intentID: UUID) -> URL? {
+    var route = URLComponents(
+      url: origin.appending(path: "/event-contracts"), resolvingAgainstBaseURL: false)
+    route?.queryItems = [.init(name: "intent", value: intentID.uuidString.lowercased())]
+    return route?.url
+  }
+
+  public func observe() async throws -> Observation {
+    let poll = try Intent.decoder().decode(Observation.self, from: await observationBody())
+    let now = Date.now
+    guard abs(now.timeIntervalSince(poll.serverTime)) <= 10,
+      (poll.status == .review) == (poll.intent != nil)
+    else { throw CloudError.invalidResponse }
+    if let intent = poll.intent { try intent.validate(at: max(now, poll.serverTime)) }
+    return poll
+  }
+
+  public func observeBatch() async throws -> ProductionObservation {
+    try Intent.decoder().decode(ProductionObservation.self, from: await observationBody())
+  }
+
+  private func observationBody() async throws -> Data {
     guard let bytes = try token(), let token = String(data: bytes, encoding: .utf8) else {
       throw CloudError.unpaired
     }
@@ -120,15 +142,9 @@ struct Cloud: Sendable {
     }
     var data = Data()
     for try await byte in body {
-      guard data.count < 16_384 else { throw CloudError.invalidResponse }
+      guard data.count < 256 * 1024 else { throw CloudError.invalidResponse }
       data.append(byte)
     }
-    let poll = try Intent.decoder().decode(Observation.self, from: data)
-    let now = Date.now
-    guard abs(now.timeIntervalSince(poll.serverTime)) <= 10,
-      (poll.status == .review) == (poll.intent != nil)
-    else { throw CloudError.invalidResponse }
-    if let intent = poll.intent { try intent.validate(at: max(now, poll.serverTime)) }
-    return poll
+    return data
   }
 }

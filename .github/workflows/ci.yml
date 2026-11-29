@@ -15,6 +15,7 @@ jobs:
       - run: swift format lint --recursive --strict Package.swift Sources Tests
         working-directory: tools/mac-companion
       - run: swift run --package-path tools/mac-companion ExecutorCoreChecks
+      - run: swift run --package-path tools/mac-companion AndroidExecutorChecks
       - run: swift build --package-path tools/mac-companion -c release
 
   frontend:

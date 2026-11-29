@@ -1,4 +1,5 @@
 import AppKit
+import ExecutorCloud
 import ExecutorCore
 import OSLog
 import SwiftUI
