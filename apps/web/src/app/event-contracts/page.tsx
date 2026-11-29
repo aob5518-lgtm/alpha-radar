@@ -10,11 +10,14 @@ export const dynamic = "force-dynamic";
 export default async function EventSimulatorPage({
   searchParams,
 }: {
-  searchParams: Promise<{ intent?: string | string[] }>;
+  searchParams: Promise<{
+    intent?: string | string[];
+    mode?: string | string[];
+  }>;
 }) {
   if (process.env.EVENT_SIMULATOR_ENABLED !== "true") notFound();
   const { locale, messages } = await getTranslations();
-  const { intent } = await searchParams;
+  const { intent, mode } = await searchParams;
   const requestedIntent =
     process.env.EVENT_ALERTS_ENABLED === "true" && validIntent(intent)
       ? intent
@@ -30,6 +33,7 @@ export default async function EventSimulatorPage({
     <EventContractModes
       key={requestedIntent ?? "overview"}
       requestedIntent={requestedIntent}
+      openSemiAuto={mode === "semi-auto"}
       locale={locale}
       copy={messages.chart.eventContracts.shadow}
     >

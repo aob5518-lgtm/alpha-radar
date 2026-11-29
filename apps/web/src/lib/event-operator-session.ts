@@ -2,18 +2,17 @@ const sessionPath = "/api/v1/event-semi-auto/session";
 
 export async function operatorSession(
   method: "GET" | "POST" | "DELETE",
-  token?: string,
+  code?: string,
   signal?: AbortSignal,
 ) {
   const headers = new Headers();
-  if (token) {
-    headers.set("authorization", `Bearer ${token}`);
+  if (method === "POST") {
     headers.set("content-type", "application/json");
   }
   const response = await fetch(sessionPath, {
     method,
     headers,
-    body: method === "POST" ? "{}" : undefined,
+    body: method === "POST" ? JSON.stringify({ code }) : undefined,
     signal,
     cache: "no-store",
   });

@@ -30,8 +30,7 @@ type Context = {
   enabled: boolean;
   authenticated: boolean;
   checkingSession: boolean;
-  sessionError: boolean;
-  login: (token: string) => Promise<boolean>;
+  sessionError: "session_restore_failed" | "operator_pairing_invalid" | null;
   logout: () => Promise<boolean>;
   lock: () => void;
   preferences: Preferences;
@@ -67,8 +66,9 @@ export function EventAlertProvider({
   children: ReactNode;
 }) {
   const [session, setSession] = useState<
-    "checking" | "locked" | "authenticated" | "unavailable"
+    "checking" | "locked" | "authenticated" | "unavailable" | "pairing_invalid"
   >(sessionAvailable ? "checking" : "locked");
+  const pendingPairing = useRef<Promise<boolean> | null>(null);
   const authenticated = session === "authenticated";
   const [preferences, setPreferences] = useState(defaultPreferences);
   const [notices, setNotices] = useState<Notice[]>([]);
@@ -87,28 +87,47 @@ export function EventAlertProvider({
   useEffect(() => {
     if (!sessionAvailable) return;
     const abort = new AbortController();
-    void operatorSession("GET", undefined, abort.signal).then(
-      (valid) => {
-        if (!abort.signal.aborted)
-          setSession(valid ? "authenticated" : "locked");
-      },
-      () => {
-        if (!abort.signal.aborted) setSession("unavailable");
-      },
-    );
-    return () => abort.abort();
-  }, [sessionAvailable]);
-
-  async function login(token: string) {
-    if (!(await operatorSession("POST", token))) {
-      lock();
-      return false;
+    let revision = 0;
+    async function checkSession() {
+      const current = ++revision;
+      const url = new URL(window.location.href);
+      const code = new URLSearchParams(url.hash.slice(1)).get("pair");
+      if (
+        url.pathname === "/event-contracts" &&
+        url.searchParams.get("mode") === "semi-auto" &&
+        code !== null
+      ) {
+        url.hash = "";
+        window.history.replaceState(window.history.state, "", url);
+        setSession("checking");
+        pendingPairing.current = /^[A-Za-z0-9_-]{43}$/.test(code)
+          ? operatorSession("POST", code)
+          : Promise.resolve(false);
+      }
+      const pairing = pendingPairing.current;
+      try {
+        const paired = pairing ? await pairing : false;
+        const valid = await operatorSession("GET", undefined, abort.signal);
+        if (!abort.signal.aborted && current === revision) {
+          if (valid) setSession("authenticated");
+          else if (paired) setSession("unavailable");
+          else setSession(pairing ? "pairing_invalid" : "locked");
+        }
+      } catch {
+        if (!abort.signal.aborted && current === revision)
+          setSession("unavailable");
+      } finally {
+        if (!abort.signal.aborted && current === revision)
+          pendingPairing.current = null;
+      }
     }
-    if (!(await operatorSession("GET")))
-      throw new Error("semi_auto_unavailable");
-    setSession("authenticated");
-    return true;
-  }
+    void checkSession();
+    window.addEventListener("hashchange", checkSession);
+    return () => {
+      window.removeEventListener("hashchange", checkSession);
+      abort.abort();
+    };
+  }, [sessionAvailable]);
 
   async function logout() {
     const revoked = await operatorSession("DELETE");
@@ -297,8 +316,12 @@ export function EventAlertProvider({
         enabled,
         authenticated,
         checkingSession: session === "checking",
-        sessionError: session === "unavailable",
-        login,
+        sessionError:
+          session === "unavailable"
+            ? "session_restore_failed"
+            : session === "pairing_invalid"
+              ? "operator_pairing_invalid"
+              : null,
         logout,
         lock,
         preferences,

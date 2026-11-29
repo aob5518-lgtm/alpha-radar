@@ -89,10 +89,10 @@ jobs:
           EVENT_SIMULATOR_ADMIN_TOKEN: "disposable-compose-test-operator-token"
           EVENT_SEMI_AUTO_AVAILABLE: "true"
           EVENT_ALERTS_ENABLED: "true"
-          EVENT_SEMI_AUTO_OPERATOR_TOKEN: "disposable-compose-semi-auto-test-token"
+          EVENT_SEMI_AUTO_OPERATOR_TOKEN: ""
         run: |
           docker compose up --no-build --detach --wait --no-deps api web
-          python scripts/verify-event-semi-auto.py
+          docker compose exec -T api python -m alpha_radar.event_semi_auto.pair_browser https://127.0.0.1:3000 | python scripts/verify-event-semi-auto.py
           docker compose exec -T -e LIVE_EXECUTION_ENABLED=true api python -m alpha_radar.event_semi_auto.integration_verify
       - name: Verify Mac observation through the web proxy
         env:

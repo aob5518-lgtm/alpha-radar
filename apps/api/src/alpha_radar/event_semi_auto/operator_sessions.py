@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from hmac import digest
+from hashlib import sha256
 from re import fullmatch
 from secrets import token_urlsafe
 
@@ -13,13 +13,14 @@ from alpha_radar.event_semi_auto.service import problem
 SESSION_COOKIE = "__Secure-alpha_radar_operator"
 SESSION_HEADER = "X-Alpha-Radar-Operator-Session"
 SESSION_PATH = "/api/v1/event-semi-auto"
-SESSION_TTL = 7 * 24 * 60 * 60
+SESSION_TTL = 30 * 24 * 60 * 60
+PAIR_TTL = 10 * 60
 
 
-def session_key(secret: str, value: str) -> str | None:
+def redis_key(kind: str, value: str) -> str | None:
     if not fullmatch(r"[a-zA-Z0-9_-]{43}", value):
         return None
-    return "alpha-radar:operator-session:" + digest(secret.encode(), value.encode(), "sha256").hex()
+    return f"alpha-radar:operator:{kind}:" + sha256(value.encode()).hexdigest()
 
 
 @asynccontextmanager
@@ -33,29 +34,44 @@ async def store() -> AsyncIterator[Redis]:
         raise problem("semi_auto_unavailable", status=503) from None
 
 
-async def grant(secret: str, previous: str) -> str:
-    value = token_urlsafe(32)
-    key = session_key(secret, value)
+async def issue_pairing() -> str:
+    code = token_urlsafe(32)
+    key = redis_key("pair", code)
     assert key is not None
-    old = session_key(secret, previous)
-    async with store() as redis, redis.pipeline(transaction=True) as transaction:  # pyright: ignore[reportUnknownMemberType]
-        transaction.set(key, "1", ex=SESSION_TTL)
-        if old is not None:
-            transaction.delete(old)
-        await transaction.execute()
+    async with store() as redis:
+        await redis.set(key, "1", ex=PAIR_TTL)
+    return code
+
+
+async def grant(code: str, previous: str) -> str:
+    pairing_key = redis_key("pair", code)
+    if pairing_key is None:
+        raise problem("operator_pairing_invalid", status=401)
+    value = token_urlsafe(32)
+    key = redis_key("session", value)
+    assert key is not None
+    old = redis_key("session", previous)
+    async with store() as redis:
+        if not await redis.getdel(pairing_key):  # pyright: ignore[reportUnknownMemberType]
+            raise problem("operator_pairing_invalid", status=401)
+        async with redis.pipeline(transaction=True) as transaction:  # pyright: ignore[reportUnknownMemberType]
+            transaction.set(key, "1", ex=SESSION_TTL)
+            if old is not None:
+                transaction.delete(old)
+            await transaction.execute()
     return value
 
 
-async def valid(secret: str, value: str) -> bool:
-    key = session_key(secret, value)
+async def valid(value: str) -> bool:
+    key = redis_key("session", value)
     if key is None:
         return False
     async with store() as redis:
         return bool(await redis.exists(key))
 
 
-async def revoke(secret: str, value: str) -> None:
-    key = session_key(secret, value)
+async def revoke(value: str) -> None:
+    key = redis_key("session", value)
     if key is not None:
         async with store() as redis:
             await redis.delete(key)

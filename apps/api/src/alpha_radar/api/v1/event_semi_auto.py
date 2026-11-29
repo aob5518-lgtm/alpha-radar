@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,27 +42,28 @@ bearer = HTTPBearer(auto_error=False)
 Credentials = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
 
 
-def operator_secret() -> str:
+def require_semi_auto() -> None:
     settings = get_settings()
     if not settings.event_semi_auto_available or not settings.event_signal_shadow_enabled:
         raise problem("semi_auto_unavailable", status=404)
-    secret = settings.event_semi_auto_operator_token.get_secret_value()
-    if len(secret) < 32:
-        raise problem("operator_required", status=401)
-    return secret
 
 
-def matches_operator(secret: str, credentials: HTTPAuthorizationCredentials | None) -> bool:
-    return bool(credentials and compare_digest(secret.encode(), credentials.credentials.encode()))
+def matches_operator(credentials: HTTPAuthorizationCredentials | None) -> bool:
+    secret = get_settings().event_semi_auto_operator_token.get_secret_value()
+    return bool(
+        len(secret) >= 32
+        and credentials
+        and compare_digest(secret.encode(), credentials.credentials.encode())
+    )
 
 
 async def operator(request: Request, credentials: Credentials) -> None:
-    secret = operator_secret()
+    require_semi_auto()
     if request.headers.get("authorization") is not None:
-        authorized = matches_operator(secret, credentials)
+        authorized = matches_operator(credentials)
     else:
         authorized = await operator_sessions.valid(
-            secret, request.headers.get(operator_sessions.SESSION_HEADER, "")
+            request.headers.get(operator_sessions.SESSION_HEADER, "")
         )
     if not authorized:
         raise problem("operator_required", status=401)
@@ -93,13 +95,17 @@ Database = Annotated[AsyncSession, Depends(get_db_session)]
 operator_only = [Depends(operator)]
 
 
+class PairBrowser(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str
+
+
 @router.post("/session", status_code=204)
-async def log_in(request: Request, response: Response, credentials: Credentials) -> None:
-    secret = operator_secret()
-    if not matches_operator(secret, credentials):
-        raise problem("operator_required", status=401)
+async def pair_browser(payload: PairBrowser, request: Request, response: Response) -> None:
+    require_semi_auto()
     value = await operator_sessions.grant(
-        secret, request.headers.get(operator_sessions.SESSION_HEADER, "")
+        payload.code, request.headers.get(operator_sessions.SESSION_HEADER, "")
     )
     response.set_cookie(
         operator_sessions.SESSION_COOKIE,
@@ -119,9 +125,8 @@ async def session_status() -> None:
 
 @router.delete("/session", status_code=204)
 async def log_out(request: Request, response: Response) -> None:
-    await operator_sessions.revoke(
-        operator_secret(), request.headers.get(operator_sessions.SESSION_HEADER, "")
-    )
+    require_semi_auto()
+    await operator_sessions.revoke(request.headers.get(operator_sessions.SESSION_HEADER, ""))
     response.delete_cookie(
         operator_sessions.SESSION_COOKIE,
         path=operator_sessions.SESSION_PATH,

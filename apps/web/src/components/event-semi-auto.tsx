@@ -135,11 +135,16 @@ function reasonLabel(reason: string, t: T): string {
         "The selected execution adapter is unavailable.",
       );
     case "operator_required":
-      return t("请检查操作者令牌。", "Check your operator token.");
+      return t("此浏览器尚未授权。", "This browser is not authorized.");
+    case "operator_pairing_invalid":
+      return t(
+        "授权链接已使用或过期，请使用新的链接。",
+        "This authorization link was used or has expired. Open a new link.",
+      );
     case "session_expired":
       return t(
-        "登录已失效，请重新输入操作者令牌。",
-        "Your session ended. Enter the operator token again.",
+        "浏览器授权已过期，请使用新的授权链接。",
+        "Your browser authorization expired. Open a new authorization link.",
       );
     case "session_logout_failed":
       return t(
@@ -1015,8 +1020,7 @@ export function EventSemiAuto({
   shadow: Messages["chart"]["eventContracts"]["shadow"];
   requestedIntent: string | null;
 }) {
-  const [draft, setDraft] = useState("");
-  const { authenticated, checkingSession, sessionError, login, logout, lock } =
+  const { authenticated, checkingSession, sessionError, logout, lock } =
     useEventAlerts();
   const [direct, setDirect] = useState<SemiIntent | null>(null);
   const [directError, setDirectError] = useState(false);
@@ -1042,6 +1046,7 @@ export function EventSemiAuto({
 
   useEffect(() => {
     if (!authenticated) clearPanel();
+    else setError("");
   }, [authenticated]);
 
   useEffect(() => {
@@ -1281,22 +1286,6 @@ export function EventSemiAuto({
     setBetCursor(null);
     setActivation(false);
   }
-  async function unlockPanel() {
-    const credential = draft.trim();
-    if (writing.current || !credential) return;
-    writing.current = true;
-    setBusy(true);
-    setDraft("");
-    setError("");
-    try {
-      if (!(await login(credential))) setError("operator_required");
-    } catch {
-      setError("semi_auto_unavailable");
-    } finally {
-      writing.current = false;
-      setBusy(false);
-    }
-  }
   async function lockPanel() {
     if (writing.current) return;
     writing.current = true;
@@ -1390,7 +1379,7 @@ export function EventSemiAuto({
           className="rounded border border-red-500 p-2 text-sm text-red-300"
           role="alert"
         >
-          {reasonLabel(error || "session_restore_failed", t)}
+          {reasonLabel(error || sessionError || "session_restore_failed", t)}
         </p>
       )}
       {checkingSession || (authenticated && !state) ? (
@@ -1400,35 +1389,12 @@ export function EventSemiAuto({
           </p>
         )
       ) : !authenticated || !state ? (
-        <form
-          className={panel + " flex flex-wrap items-end gap-2"}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void unlockPanel();
-          }}
-        >
-          <div className="grow">
-            <Field label={t("操作者令牌", "Operator token")}>
-              <input
-                className={input}
-                type="password"
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                required
-                autoComplete="off"
-              />
-            </Field>
-          </div>
-          <button className={primary} disabled={busy}>
-            {t("打开私有实盘面板", "Unlock private live panel")}
-          </button>
-          <p className="w-full text-xs text-[var(--muted)]">
-            {t(
-              "此浏览器会保留登录 7 天。共用设备上用完请锁定面板。",
-              "This browser remembers your login for 7 days. Lock the panel when using a shared device.",
-            )}
-          </p>
-        </form>
+        <p className={panel}>
+          {t(
+            "首次使用请在此浏览器打开一次性授权链接。授权后可直接进入半自动面板。",
+            "Open a one-time authorization link in this browser to access Semi-Auto.",
+          )}
+        </p>
       ) : (
         <>
           <EventAlertSettings

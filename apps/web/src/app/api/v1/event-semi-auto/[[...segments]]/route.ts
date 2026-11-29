@@ -59,11 +59,10 @@ async function proxy(request: Request, context: Context): Promise<Response> {
           new RegExp(`(?:^|;\\s*)${cookieName}=([a-zA-Z0-9_-]{43})(?=;|$)`),
         )?.[1];
   const logout = sessionRoute && method === "DELETE";
-  const login = sessionRoute && method === "POST";
-  const requiresBearer = login || observer;
+  const pair = sessionRoute && method === "POST";
   if (
     (authorization && authorization.length > 512) ||
-    (!authorization && (requiresBearer || (!logout && !session)))
+    (!authorization && (observer || (!pair && !logout && !session)))
   )
     return error(401, "operator_required");
   const cookieMutation = method !== "GET" && (sessionRoute || !authorization);
@@ -102,7 +101,7 @@ async function proxy(request: Request, context: Context): Promise<Response> {
       signal: AbortSignal.timeout(6000),
     });
     const outgoing = new Headers(headers);
-    if (response.status === 204 && (login || logout)) {
+    if (response.status === 204 && (pair || logout)) {
       const cookie = response.headers.get("set-cookie");
       if (cookie?.startsWith(cookieName + "="))
         outgoing.set("set-cookie", cookie);
