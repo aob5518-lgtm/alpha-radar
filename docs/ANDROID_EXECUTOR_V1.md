@@ -45,6 +45,8 @@ The form description distinguishes chart candle interval, contract duration, off
 USDT amount field and displayed payout percentage. A displayed 80% remains a percentage. The
 total payout multiple requires a separate explicit field. A form cannot prove submitted terms
 or an execution result. The screenshot timestamp shown by the companion is local import time.
+The OCR tries English-first recognition when Chinese-first recognition finds no clear page
+heading. Each pass is parsed independently and low-confidence text stays unknown.
 Screenshots and raw OCR text stay local and are discarded after extraction. A matching confirmation
 screenshot cannot establish whether the order was placed. Use the exact intent link to confirm an
 order or reconcile an uncertain outcome in the existing Ledger. After opening the Ledger, the

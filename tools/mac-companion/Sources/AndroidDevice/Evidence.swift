@@ -34,6 +34,7 @@ public struct ScreenEvidence: Sendable {
   public let displayedPayout: Decimal?
   public let totalPayout: Decimal?
   public let observedAt: Date
+  private let conflictingHeadings: Bool
 
   package func check(_ field: Field, against intent: Intent) -> Check {
     guard stage == .confirmation else { return .missing }
@@ -68,14 +69,21 @@ public struct ScreenEvidence: Sendable {
           kCGImageSourceThumbnailMaxPixelSize: 2400,
         ] as CFDictionary)
     else { throw DeviceError.unsupportedScreen }
-    let request = VNRecognizeTextRequest()
-    request.recognitionLanguages = ["zh-Hans", "en-US"]
-    request.recognitionLevel = .accurate
-    try VNImageRequestHandler(cgImage: image).perform([request])
-    let lines = (request.results ?? []).compactMap { observation in
-      observation.topCandidates(1).first.flatMap { $0.confidence >= 0.8 ? $0.string : nil }
+    func recognize(languages: [String]) throws -> Self {
+      let request = VNRecognizeTextRequest()
+      request.recognitionLanguages = languages
+      request.recognitionLevel = .accurate
+      try VNImageRequestHandler(cgImage: image).perform([request])
+      let lines = (request.results ?? []).compactMap { observation in
+        observation.topCandidates(1).first.flatMap { $0.confidence >= 0.8 ? $0.string : nil }
+      }
+      return parse(lines: lines, at: time)
     }
-    return parse(lines: lines, at: time)
+    let primary = try recognize(languages: ["zh-Hans", "en-US"])
+    guard primary.stage == .unknown, !primary.conflictingHeadings else { return primary }
+    // Vision confidence is sensitive to language order. Parse each pass independently.
+    let english = try recognize(languages: ["en-US", "zh-Hans"])
+    return english.stage == .unknown ? primary : english
   }
 
   package static func parse(lines: [String], at time: Date) -> Self {
@@ -164,6 +172,7 @@ public struct ScreenEvidence: Sendable {
       stage: stage, market: market, candleMinutes: candle, duration: duration,
       direction: stage == .confirmation ? direction : nil,
       premium: stage == .confirmation ? premium : nil, displayedPayout: percent,
-      totalPayout: stage == .confirmation ? multiple : nil, observedAt: time)
+      totalPayout: stage == .confirmation ? multiple : nil, observedAt: time,
+      conflictingHeadings: confirmationHeading && resultHeading)
   }
 }
