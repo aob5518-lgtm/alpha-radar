@@ -1,6 +1,7 @@
 import type { IntentAlert } from "@alpha-radar/types/event-alerts";
+import { semiAutoWebApi } from "./event-operator-session.ts";
 
-export const alertApi = "/api/v1/event-semi-auto/alerts";
+export const alertApi = semiAutoWebApi + "/alerts";
 
 export function validIntent(value: unknown): value is string {
   return (

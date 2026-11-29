@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
 base = os.environ.get("WEB_URL", "http://127.0.0.1:3000").rstrip("/")
-path = base + "/api/v1/event-semi-auto"
+path = base + "/api/event-semi-auto"
 pairing_link = sys.stdin.read().strip()
 pairing = parse_qs(urlsplit(pairing_link).fragment)["pair"][0]
 
@@ -50,7 +50,7 @@ name, = cookies.keys()
 cookie = cookies[name]
 assert name == "__Secure-alpha_radar_operator"
 assert cookie["httponly"] and cookie["secure"] and cookie["samesite"] == "strict"
-assert cookie["domain"] == "" and cookie["path"] == "/api/v1/event-semi-auto"
+assert cookie["domain"] == "" and cookie["path"] == "/api/event-semi-auto"
 assert cookie["max-age"] == "2592000" and cookie.value != pairing
 credential = {"Cookie": f"{name}={cookie.value}"}
 session_request("GET", headers=credential)

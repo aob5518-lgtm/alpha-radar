@@ -12,7 +12,7 @@ from alpha_radar.event_semi_auto.service import problem
 
 SESSION_COOKIE = "__Secure-alpha_radar_operator"
 SESSION_HEADER = "X-Alpha-Radar-Operator-Session"
-SESSION_PATH = "/api/v1/event-semi-auto"
+SESSION_PATH = "/api/event-semi-auto"
 SESSION_TTL = 30 * 24 * 60 * 60
 PAIR_TTL = 10 * 60
 

@@ -1,4 +1,5 @@
-const sessionPath = "/api/v1/event-semi-auto/session";
+export const semiAutoWebApi = "/api/event-semi-auto";
+const sessionPath = semiAutoWebApi + "/session";
 
 export async function operatorSession(
   method: "GET" | "POST" | "DELETE",

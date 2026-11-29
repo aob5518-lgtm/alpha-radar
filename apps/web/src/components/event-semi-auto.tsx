@@ -19,6 +19,7 @@ import Link from "next/link";
 import { EventAlertSettings } from "@/components/event-alert-settings";
 import { useEventAlerts } from "@/components/event-alert-provider";
 import { alertRequest } from "@/lib/event-alerts";
+import { semiAutoWebApi } from "@/lib/event-operator-session";
 import { executionTime, validPayout } from "@/lib/event-semi-auto";
 import {
   actionable,
@@ -35,7 +36,6 @@ type Send = (
   data: object,
   method?: "POST" | "PATCH",
 ) => Promise<boolean>;
-const api = "/api/v1/event-semi-auto";
 const panel = "rounded-md border bg-[var(--panel)] p-3 sm:p-4";
 const input =
   "min-h-11 w-full rounded border bg-[var(--background)] px-2 py-1 text-sm";
@@ -1758,7 +1758,7 @@ async function request(
   path: string,
   options: RequestInit = {},
 ): Promise<unknown> {
-  const response = await fetch(api + path, {
+  const response = await fetch(semiAutoWebApi + path, {
     ...options,
     cache: "no-store",
     headers: {
