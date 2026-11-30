@@ -228,11 +228,21 @@ function LiveSignals({
             <h2 className="text-sm font-semibold">
               {symbol} · {horizon}m
             </h2>
-            <p className="text-sm">
-              {assessment.state === "WAIT"
-                ? t("等待信号", "Waiting for a signal")
-                : assessment.state.replaceAll("_", " ")}
-            </p>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+              <p className="text-sm">
+                {assessment.state === "WAIT"
+                  ? t("等待信号", "Waiting for a signal")
+                  : assessment.state.replaceAll("_", " ")}
+              </p>
+              <p className="text-xs whitespace-nowrap text-[var(--muted)]">
+                {copy.evidenceScore}{" "}
+                <span className="font-semibold text-[var(--foreground)] tabular-nums">
+                  {error || assessment.score === null
+                    ? "—"
+                    : `${assessment.score}/100`}
+                </span>
+              </p>
+            </div>
             <details className="mt-1 text-xs text-[var(--muted)]">
               <summary className="cursor-pointer">
                 {t("策略证据", "Strategy evidence")}
@@ -242,11 +252,6 @@ function LiveSignals({
                   ([key]) => key === assessment.reason,
                 )?.[1] ?? copy.reasons.warming_up}
               </p>
-              {assessment.score !== null && (
-                <p>
-                  {t("证据评分", "Evidence score")} {assessment.score}/100
-                </p>
-              )}
               {Object.keys(assessment.evidence).length > 0 && (
                 <ul className="mt-1 space-y-0.5">
                   {Object.entries(assessment.evidence).map(([key, value]) => (
