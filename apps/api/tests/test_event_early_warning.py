@@ -174,10 +174,77 @@ async def test_monitor_only_confirms_committed_reminder_after_warning(
     assert await enqueue(session, AT + BAR, False) == 1
     await session.commit()
     views = (await monitor.read_monitor(session, redis, AT + BAR)).signals
-    assert views[0].state == "CONFIRMED" and views[0].warning is None
+    assert views[0].confirmed is not None and views[0].warning is None
     assert views[-1].warning and views[-1].warning.market_instrument_id == eth.id
     assert (await active_feed(session, AT + BAR)).signals[0].signal_id == signal.id
     assert (await monitor.read_monitor(session, redis, AT + 2 * BAR)).signals[0].state == "BLOCKED"
+
+
+async def test_monitor_keeps_frozen_confirmation_separate_from_live_slots(
+    session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(monitor, "alerts_enabled", lambda: True)
+    await seed_assets(session)
+    await seed_market_instruments(session)
+    await seed_indices(session)
+    repo = ShadowRepository(session)
+    btc = await repo.instrument(symbol="BTCUSDT")
+    eth = await repo.instrument(symbol="ETHUSDT")
+    assert btc and eth
+    assert await enqueue(session, AT, False) == 0
+    await session.commit()
+
+    generated = AT + BAR
+    btc_signal = await freeze(session, "BTCUSDT", 10, "higher", generated)
+    btc_signal.score = 92
+    btc_signal.assessment = {**btc_signal.assessment, "score": 92}
+    eth_signal = await freeze(session, "ETHUSDT", 30, "lower", generated)
+    assert await enqueue(session, generated, False) == 2
+    await session.commit()
+
+    snapshot = sample(68)
+    snapshot.market_instrument_id, snapshot.asset_id = btc.id, btc.asset_id
+    snapshot.assessment.as_of = generated
+    snapshot.valid_until = generated + timedelta(seconds=90)
+    other = sample(76)
+    other.market_instrument_id, other.asset_id, other.horizon_minutes = btc.id, btc.asset_id, 30
+    other.assessment.as_of = generated
+    other.valid_until = snapshot.valid_until
+    snapshots = {
+        snapshot_key(btc.id, 10): snapshot.model_dump_json(),
+        snapshot_key(btc.id, 30): other.model_dump_json(),
+    }
+
+    async def get(key: str) -> str | None:
+        return snapshots.get(key)
+
+    redis = cast(Redis, AsyncMock(get=get))
+    btc10, btc30, eth10, eth30 = (await monitor.read_monitor(session, redis, generated)).signals
+    assert btc10.confirmed is not None
+    assert btc10.confirmed.model_dump() == {
+        "signal_id": btc_signal.id,
+        "symbol": "BTCUSDT",
+        "horizon_minutes": 10,
+        "direction": "higher",
+        "score": 92,
+        "confirmed_at": generated,
+        "expires_at": generated + BAR,
+    }
+    assert btc10.assessment.score == 68 and btc10.potential_direction == "lower"
+    assert btc10.state == "DEVELOPING" and btc10.warning is None
+    assert btc30.state == "WATCH" and btc30.warning is not None and btc30.confirmed is None
+    assert eth10.assessment.score is None and eth10.confirmed is None
+    assert eth30.assessment.score is None and eth30.confirmed is not None
+    assert eth30.confirmed.signal_id == eth_signal.id and eth30.confirmed.direction == "lower"
+
+    expired_btc, _, _, active_eth = (
+        await monitor.read_monitor(session, redis, generated + BAR)
+    ).signals
+    assert expired_btc.confirmed is None
+    assert expired_btc.state == "DEVELOPING" and expired_btc.warning is not None
+    assert expired_btc.warning.score == 68 and expired_btc.warning.direction == "lower"
+    assert active_eth.confirmed == eth30.confirmed
 
 
 async def test_push_subscriptions_default_to_off(session: AsyncSession) -> None:

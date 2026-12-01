@@ -19,7 +19,7 @@ from alpha_radar.event_contracts.shadow_rules import (
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment, ShadowResponse
 from alpha_radar.event_contracts.strategy import Horizon, utc
 
-DisplayState = Literal["WAITING", "DEVELOPING", "WATCH", "CONFIRMED", "BLOCKED"]
+AssessmentDisplayState = Literal["WAITING", "DEVELOPING", "WATCH", "BLOCKED"]
 NAMESPACE = UUID("aa1d2ad7-0c98-4052-9484-87fd270ca1a9")
 DEVIATION = ("bollinger_extreme", "vwap_extension", "atr_impulse")
 PREPARATION_REASONS = {"no_rejection", "observation_only"}
@@ -51,17 +51,28 @@ class Warning(BaseModel):
     dedup_until: datetime
 
 
+class ConfirmedSignal(BaseModel):
+    signal_id: UUID
+    symbol: str
+    horizon_minutes: Horizon
+    direction: Direction
+    score: int
+    confirmed_at: datetime
+    expires_at: datetime
+
+
 class MonitorSignal(BaseModel):
     symbol: str
     horizon_minutes: Horizon
     assessment: ShadowAssessment
-    state: DisplayState = "WAITING"
+    state: AssessmentDisplayState = "WAITING"
     reason: str
     potential_direction: Direction | None = None
     score_expires_at: datetime | None = None
     state_expires_at: datetime | None = None
     ordinary: bool = False
     warning: Warning | None = None
+    confirmed: ConfirmedSignal | None = None
 
 
 def potential_direction(assessment: ShadowAssessment) -> Direction | None:

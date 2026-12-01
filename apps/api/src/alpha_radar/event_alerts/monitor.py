@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.config import get_settings
 from alpha_radar.event_alerts.early_warning import (
+    ConfirmedSignal,
     MonitorSignal,
     project,
     unavailable,
@@ -84,16 +85,27 @@ async def read_monitor(db: AsyncSession, redis: Redis, now: datetime) -> Monitor
                     ):
                         view = project(symbol, sample, now, seen_episode=True)
             for alert, signal in active:
+                direction = signal.direction
                 if (
                     instrument is not None
                     and signal.market_instrument_id == instrument.id
                     and signal.asset_id == instrument.asset_id
                     and signal.symbol == symbol
                     and signal.horizon_minutes == horizon
+                    and (direction == "higher" or direction == "lower")
                     and (expiry := reference_expiry(signal, now)) is not None
+                    and (deadline := min(expiry, utc(alert.expires_at))) > now
                 ):
-                    view.state, view.reason = "CONFIRMED", "signal_recorded"
-                    view.state_expires_at = min(expiry, utc(alert.expires_at))
+                    view.confirmed = ConfirmedSignal(
+                        signal_id=signal.id,
+                        symbol=signal.symbol,
+                        horizon_minutes=horizon,
+                        direction=direction,
+                        score=signal.score,
+                        confirmed_at=utc(signal.confirmed_at),
+                        expires_at=deadline,
+                    )
+                    # Do not expose an actionable preparation alert for this slot.
                     view.warning = None
                     break
             slots.append(view)

@@ -44,17 +44,24 @@ export type EarlyWarning = {
   dedup_until: string;
 };
 
+export type ConfirmedMonitorSignal = Pick<SignalAlert, "signal_id" | "symbol" | "score" | "expires_at"> & {
+  horizon_minutes: EventContractHorizon;
+  direction: EarlyWarning["direction"];
+  confirmed_at: string;
+};
+
 export type MonitorSignal = {
   symbol: string;
   horizon_minutes: EventContractHorizon;
   assessment: EventSignalShadow["assessment"];
-  state: "WAITING" | "DEVELOPING" | "WATCH" | "CONFIRMED" | "BLOCKED";
+  state: "WAITING" | "DEVELOPING" | "WATCH" | "BLOCKED";
   reason: string;
   potential_direction: "higher" | "lower" | null;
   score_expires_at: string | null;
   state_expires_at: string | null;
   ordinary: boolean;
   warning: EarlyWarning | null;
+  confirmed: ConfirmedMonitorSignal | null;
 };
 
 export type SignalMonitor = { server_now: string; signals: MonitorSignal[] };

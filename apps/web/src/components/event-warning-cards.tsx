@@ -33,8 +33,13 @@ function reasonText(reason: string, { copy, locale }: Context) {
 function directionText(
   direction: MonitorSignal["potential_direction"],
   locale: Locale,
+  confirmed = false,
 ) {
   const zh = locale === "zh-CN";
+  if (confirmed) {
+    if (direction === "higher") return zh ? "确认上涨" : "Confirmed rise";
+    if (direction === "lower") return zh ? "确认下跌" : "Confirmed decline";
+  }
   if (direction === "higher") return zh ? "潜在上涨" : "Potential rise";
   if (direction === "lower") return zh ? "潜在下跌" : "Potential decline";
   return zh ? "方向未知" : "Direction unknown";
@@ -101,6 +106,14 @@ export function SignalMonitorCards({
         const item = signals.find(
           (row) => row.symbol === symbol && row.horizon_minutes === horizon,
         );
+        const frozen = item?.confirmed;
+        const confirmed =
+          frozen &&
+          frozen.symbol === symbol &&
+          frozen.horizon_minutes === horizon &&
+          Date.parse(frozen.expires_at) > now
+            ? frozen
+            : null;
         const assessment = item?.assessment;
         const fresh = Boolean(
           item?.score_expires_at && Date.parse(item.score_expires_at) > now,
@@ -108,9 +121,24 @@ export function SignalMonitorCards({
         const expiredState =
           item?.state_expires_at != null &&
           Date.parse(item.state_expires_at) <= now;
-        const state = expiredState ? "BLOCKED" : (item?.state ?? "WAITING");
-        const score = fresh ? (assessment?.score ?? null) : null;
+        const state = confirmed
+          ? "CONFIRMED"
+          : expiredState
+            ? "BLOCKED"
+            : (item?.state ?? "WAITING");
+        const score = confirmed
+          ? confirmed.score
+          : fresh
+            ? (assessment?.score ?? null)
+            : null;
         const evidence = fresh ? assessment?.evidence : undefined;
+        const displayedTime = confirmed?.confirmed_at ?? assessment?.as_of;
+        const direction = directionText(
+          confirmed?.direction ??
+            (fresh ? (item?.potential_direction ?? null) : null),
+          context.locale,
+          confirmed !== null,
+        );
         const flags = [
           [
             zh ? "极端偏离" : "Deviation",
@@ -130,16 +158,12 @@ export function SignalMonitorCards({
             className="min-w-0 rounded-md border bg-[var(--panel)] p-2.5 sm:p-3"
             key={symbol + horizon}
             data-monitor-slot={symbol + horizon}
+            data-confirmed-signal={confirmed?.signal_id}
           >
             <h2 className="text-sm font-semibold">
               {symbol} · {horizon}m
             </h2>
-            <div className="text-xs text-[var(--muted)]">
-              {directionText(
-                fresh ? (item?.potential_direction ?? null) : null,
-                context.locale,
-              )}
-            </div>
+            <div className="text-xs text-[var(--muted)]">{direction}</div>
             <p
               className="mt-1 flex items-baseline gap-1 text-xs text-[var(--muted)]"
               aria-label={zh ? "证据评分" : "Evidence score"}
@@ -179,36 +203,52 @@ export function SignalMonitorCards({
                 )}
               </p>
             )}
-            <dl className="mt-1 space-y-0.5 text-xs text-[var(--muted)]">
-              {flags.map(([label, keys]) => (
-                <div key={label} className="flex justify-between gap-1">
-                  <dt>{label}</dt>
-                  <dd>
-                    {keys.some((key) => evidence?.[key] === true)
-                      ? zh
-                        ? "有证据"
-                        : "Present"
-                      : keys.every((key) => evidence?.[key] === false)
+            {!confirmed && (
+              <dl className="mt-1 space-y-0.5 text-xs text-[var(--muted)]">
+                {flags.map(([label, keys]) => (
+                  <div key={label} className="flex justify-between gap-1">
+                    <dt>{label}</dt>
+                    <dd>
+                      {keys.some((key) => evidence?.[key] === true)
                         ? zh
-                          ? "未出现"
-                          : "Absent"
-                        : "—"}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+                          ? "有证据"
+                          : "Present"
+                        : keys.every((key) => evidence?.[key] === false)
+                          ? zh
+                            ? "未出现"
+                            : "Absent"
+                          : "—"}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
             <p className="mt-1 text-xs text-[var(--muted)]">
-              {zh ? "评估时间" : "Assessed"}{" "}
-              {assessment?.as_of ? (
-                <time dateTime={assessment.as_of}>
-                  {new Date(assessment.as_of).toLocaleTimeString(
-                    context.locale,
-                  )}
+              {confirmed
+                ? zh
+                  ? "确认时间"
+                  : "Confirmed at"
+                : zh
+                  ? "评估时间"
+                  : "Assessed"}{" "}
+              {displayedTime ? (
+                <time dateTime={displayedTime}>
+                  {new Date(displayedTime).toLocaleTimeString(context.locale)}
                 </time>
               ) : (
                 "—"
               )}
             </p>
+            {confirmed && (
+              <p className="mt-1 text-xs text-[var(--muted)]">
+                {zh ? "参考有效至" : "Reference valid until"}{" "}
+                <time dateTime={confirmed.expires_at}>
+                  {new Date(confirmed.expires_at).toLocaleTimeString(
+                    context.locale,
+                  )}
+                </time>
+              </p>
+            )}
           </article>
         );
       })}
