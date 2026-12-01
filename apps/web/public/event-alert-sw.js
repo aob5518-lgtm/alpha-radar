@@ -21,6 +21,47 @@ self.addEventListener("push", (event) => {
         return;
       }
       if (!payload || typeof payload.body !== "string") return;
+      if (validId(payload.warning)) {
+        const start = performance.now();
+        try {
+          const response = await fetch("/api/v1/event-alerts/monitor", {
+            cache: "no-store",
+            credentials: "omit",
+          });
+          if (!response.ok) return;
+          const { signals, server_now } = await response.json();
+          const candidate = signals.find(
+            ({ warning }) => warning?.id === payload.warning,
+          )?.warning;
+          if (!candidate) return;
+          const elapsed = performance.now() - start;
+          const now = Date.parse(server_now) + elapsed;
+          const ttl =
+            Math.min(
+              Date.parse(candidate.expires_at),
+              Date.parse(payload.expires),
+            ) - now;
+          const dedup = Date.parse(candidate.dedup_until) - now;
+          if (!(ttl > 0 && dedup > 0)) return;
+          const key = "early:" + candidate.id;
+          const until = Date.now() + dedup;
+          if (!(await claimAlert(key + ":push", until).catch(() => false)))
+            return;
+          await claimAlert(key, until).catch(() => false);
+          await self.registration.showNotification(
+            String(payload.title).slice(0, 40),
+            {
+              body: payload.body.slice(0, 160),
+              tag: key,
+              silent: true,
+              icon: "/event-alert-icon/192",
+            },
+          );
+        } catch {
+          // Skip warnings when current eligibility cannot be verified.
+        }
+        return;
+      }
       const test = payload.test === "true";
       const id = test ? null : payload.signal;
       let expires = 0;

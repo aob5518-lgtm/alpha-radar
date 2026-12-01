@@ -128,7 +128,7 @@ export function EventAlertSettings({
     };
   }, [enabled, authenticated, open]);
 
-  async function enroll(detailed: boolean) {
+  async function enroll(detailed: boolean, earlyWarning?: boolean) {
     if (!key || !pushAvailable || busy) return;
     setBusy(true);
     setStatus("");
@@ -172,6 +172,7 @@ export function EventAlertSettings({
           label: t("此浏览器", "This browser"),
           locale,
           detailed,
+          early_warning: earlyWarning,
         }),
       });
       if (deviceId && deviceId !== saved.id) {
@@ -247,11 +248,12 @@ export function EventAlertSettings({
       permission === "granted",
   );
   const controls: [
-    keyof Pick<Preferences, "popup" | "sound" | "vibration">,
+    keyof Pick<Preferences, "popup" | "sound" | "vibration" | "earlySound">,
     string,
   ][] = [
     ["popup", t("弹窗提醒", "Foreground popups")],
     ["sound", t("声音提醒", "Sound")],
+    ["earlySound", t("提前预警轻提示音", "Early warning sound")],
     ["vibration", t("震动提醒", "Vibration")],
   ];
   const statuses = {
@@ -306,7 +308,7 @@ export function EventAlertSettings({
               onChange={(event) => {
                 const checked = event.target.checked;
                 alerts.update({ ...preferences, [name]: checked });
-                if (name === "sound" && checked)
+                if ((name === "sound" || name === "earlySound") && checked)
                   void alerts
                     .unlockAudio()
                     .then((ready) => setStatus(ready ? "" : "audio-failed"));
@@ -323,6 +325,17 @@ export function EventAlertSettings({
             onChange={(event) => void enroll(event.target.checked)}
           />
           {t("锁屏显示详细内容", "Show details on lock screen")}
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={device?.early_warning ?? false}
+            disabled={!pushReady || busy}
+            onChange={(event) =>
+              void enroll(device?.detailed ?? false, event.target.checked)
+            }
+          />
+          {t("本设备接收提前预警推送", "Early warning push on this device")}
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-4 text-sm">

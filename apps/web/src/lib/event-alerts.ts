@@ -47,6 +47,7 @@ export const soundDurations = [3, 6, 10] as const;
 export type Preferences = {
   popup: boolean;
   sound: boolean;
+  earlySound: boolean;
   vibration: boolean;
   volume: number;
   duration: (typeof soundDurations)[number];
@@ -54,6 +55,7 @@ export type Preferences = {
 export const defaultPreferences: Preferences = {
   popup: true,
   sound: false,
+  earlySound: true,
   vibration: false,
   volume: 85,
   duration: 6,
@@ -63,6 +65,7 @@ export function readPreferences(saved: Partial<Preferences>): Preferences {
   return {
     popup: saved.popup !== false,
     sound: saved.sound === true,
+    earlySound: saved.earlySound !== false,
     vibration: saved.vibration === true,
     volume:
       typeof saved.volume === "number" && Number.isFinite(saved.volume)

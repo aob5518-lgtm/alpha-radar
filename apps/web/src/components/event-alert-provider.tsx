@@ -1,6 +1,10 @@
 "use client";
 
-import type { SignalAlert, SignalFeed } from "@alpha-radar/types/event-alerts";
+import type {
+  EarlyWarning,
+  SignalAlert,
+  SignalFeed,
+} from "@alpha-radar/types/event-alerts";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -42,6 +46,8 @@ type AlertContextValue = {
   update: (value: Preferences) => void;
   audioReady: boolean;
   unlockAudio: () => Promise<boolean>;
+  prepare: (warnings: EarlyWarning[], clock: SignalClock) => void;
+  stopPreparation: () => void;
   test: () => Promise<void>;
   stop: () => void;
   acknowledge: (id: string) => void;
@@ -93,19 +99,28 @@ export function EventAlertProvider({
   const [audioReady, setAudioReady] = useState(false);
   const audio = useRef<AudioContext | null>(null);
   const attention = useRef<Attention | null>(null);
+  const preparation = useRef<(() => void) | null>(null);
+  const preparationVersion = useRef(0);
   const clock = useRef<SignalClock>({ serverAt: 0, requestedAt: 0 });
   const seenInMemory = useRef(new Map<string, number>());
   const router = useRouter();
   const t = (zh: string, en: string) => (locale === "zh-CN" ? zh : en);
 
+  const stopPreparation = useCallback(() => {
+    preparationVersion.current++;
+    preparation.current?.();
+    preparation.current = null;
+  }, []);
+
   const stop = useCallback(() => {
+    stopPreparation();
     const current = attention.current;
     if (!current) return;
     attention.current = null;
     clearTimeout(current.timer);
     current.stopAudio?.();
     navigator.vibrate?.(0);
-  }, []);
+  }, [stopPreparation]);
 
   const lock = useCallback(() => {
     stop();
@@ -165,6 +180,7 @@ export function EventAlertProvider({
   }
 
   function update(value: Preferences) {
+    if (!value.earlySound) stopPreparation();
     if (
       (preferences.sound && !value.sound) ||
       (preferences.vibration && !value.vibration) ||
@@ -201,6 +217,7 @@ export function EventAlertProvider({
   const startAttention = useCallback(
     (ids: string[], availableMs: number) => {
       if (availableMs <= 0 || !ids.length) return;
+      stopPreparation();
       if (attention.current) {
         for (const id of ids) attention.current.ids.add(id);
         const deadline = performance.now() + availableMs;
@@ -229,7 +246,56 @@ export function EventAlertProvider({
         stopAt: performance.now() + stopAfter,
       };
     },
-    [preferences, stop],
+    [preferences, stop, stopPreparation],
+  );
+
+  const prepare = useCallback(
+    (warnings: EarlyWarning[], monitorClock: SignalClock) => {
+      const context = audio.current;
+      if (
+        !authenticated ||
+        !preferences.earlySound ||
+        !preferences.volume ||
+        attention.current ||
+        context?.state !== "running" ||
+        document.visibilityState !== "visible"
+      )
+        return;
+      const version = preparationVersion.current;
+      const remaining = (until: string) =>
+        Date.parse(until) - serverTime(monitorClock, performance.now());
+      void Promise.all(
+        warnings.map(async (item) => {
+          if (remaining(item.expires_at) <= 0) return null;
+          const claimed = await claimAlert(
+            "early:" + item.id,
+            Date.now() + remaining(item.dedup_until),
+          ).catch(() => false);
+          return claimed ? item : null;
+        }),
+      ).then((fresh) => {
+        if (
+          version !== preparationVersion.current ||
+          attention.current ||
+          document.visibilityState !== "visible"
+        )
+          return;
+        const duration = Math.max(
+          0,
+          ...fresh.map((item) =>
+            item ? remaining(item.expires_at) / 1000 : 0,
+          ),
+        );
+        if (duration <= 0) return;
+        preparation.current?.();
+        preparation.current = playAlertAudio(
+          context,
+          preferences.volume * 0.35,
+          Math.min(1, duration),
+        );
+      });
+    },
+    [authenticated, preferences.earlySound, preferences.volume],
   );
 
   async function test() {
@@ -454,6 +520,8 @@ export function EventAlertProvider({
         update,
         audioReady,
         unlockAudio,
+        prepare,
+        stopPreparation,
         test,
         stop,
         acknowledge,
