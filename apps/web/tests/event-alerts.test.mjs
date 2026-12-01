@@ -57,6 +57,15 @@ test("Service Worker serializes no credentials and guards push expiry and click 
           expires_at: new Date(Date.now() + 60_000).toISOString(),
         },
         server_now: new Date().toISOString(),
+        signals: [
+          {
+            warning: {
+              id,
+              expires_at: new Date(Date.now() + 60_000).toISOString(),
+              dedup_until: new Date(Date.now() + 180_000).toISOString(),
+            },
+          },
+        ],
       }),
     }),
     claimAlert: (key) => {
@@ -93,6 +102,21 @@ test("Service Worker serializes no credentials and guards push expiry and click 
     body: "New signal",
     expires: new Date(Date.now() + 60_000).toISOString(),
   };
+  const warning = {
+    warning: id,
+    title: "Early warning",
+    body: "Preparing",
+    expires: payload.expires,
+  };
+  await dispatch("push", {
+    data: { json: () => ({ ...warning, warning: other }) },
+  });
+  await dispatch("push", { data: { json: () => warning } });
+  await dispatch("push", { data: { json: () => warning } });
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].options.tag, "early:" + id);
+  assert.equal(shown[0].options.silent, true);
+  shown.length = 0;
   await dispatch("push", { data: { json: () => payload } });
   await dispatch("push", { data: { json: () => payload } });
   await dispatch("push", {
@@ -127,10 +151,16 @@ test("countdown uses server time and defaults to a six-second 85% alert", () => 
   assert.deepEqual(readPreferences({}), {
     popup: true,
     sound: false,
+    earlySound: true,
     vibration: false,
     volume: 85,
     duration: 6,
   });
+  assert.equal(
+    readPreferences({ earlySound: false, sound: true }).earlySound,
+    false,
+  );
+  assert.equal(readPreferences({ earlySound: false, sound: true }).sound, true);
   assert.equal(readPreferences({ duration: 10, volume: 125 }).volume, 100);
   assert.equal(readPreferences({ duration: 3 }).duration, 3);
 });

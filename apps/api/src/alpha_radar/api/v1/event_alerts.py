@@ -124,12 +124,14 @@ class Subscription(BaseModel):
     label: str = Field(min_length=1, max_length=60)
     locale: Literal["en", "zh-CN"]
     detailed: bool = False
+    early_warning: bool | None = None
 
 
 class DeviceView(BaseModel):
     id: UUID
     label: str
     detailed: bool
+    early_warning: bool
     enabled: bool
     last_success_at: datetime | None
 
@@ -143,6 +145,7 @@ def device_view(device: PushDevice) -> DeviceView:
         id=device.id,
         label=device.label,
         detailed=device.detailed,
+        early_warning=device.early_warning,
         enabled=device.enabled,
         last_success_at=device.last_success_at,
     )
@@ -205,8 +208,11 @@ async def subscribe(payload: Subscription, db: Database) -> DeviceView:
     device.label = payload.label.strip() or "Browser"
     device.locale = payload.locale
     device.detailed = payload.detailed
+    if payload.early_warning is not None:
+        device.early_warning = payload.early_warning
     device.enabled = True
     await db.commit()
+    await db.refresh(device)
     return device_view(device)
 
 

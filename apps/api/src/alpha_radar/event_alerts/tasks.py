@@ -6,6 +6,7 @@ import structlog
 from sqlalchemy import select, update
 
 from alpha_radar.db.session import async_session_factory, engine
+from alpha_radar.event_alerts.early_dispatch import run_early_dispatch
 from alpha_radar.event_alerts.models import PushDevice, SignalAlert, SignalDelivery
 from alpha_radar.event_alerts.push import public_key, send_push
 from alpha_radar.event_alerts.service import alerts_enabled, enqueue, push_payload, push_topic
@@ -130,7 +131,12 @@ async def run_dispatch() -> None:
         await engine.dispose()
 
 
+async def run_alert_cycle() -> None:
+    await run_dispatch()
+    await run_early_dispatch(bool(public_key()))
+
+
 @app.task(name=TASK, soft_time_limit=12, time_limit=14, ignore_result=True)  # pyright: ignore[reportUnknownMemberType, reportUntypedFunctionDecorator]
 def dispatch_task() -> None:
     if alerts_enabled():
-        asyncio.run(run_dispatch())
+        asyncio.run(run_alert_cycle())

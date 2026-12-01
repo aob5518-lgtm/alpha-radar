@@ -35,6 +35,7 @@ class PushDevice(Base):
     label: Mapped[str] = mapped_column(sa.String(60))
     locale: Mapped[str] = mapped_column(sa.String(5))
     detailed: Mapped[bool]
+    early_warning: Mapped[bool] = mapped_column(server_default=sa.false())
     enabled: Mapped[bool]
     created_at: Mapped[datetime] = mapped_column(timestamp)
     last_success_at: Mapped[datetime | None] = mapped_column(timestamp)

@@ -1,0 +1,197 @@
+from datetime import UTC, datetime, timedelta
+from typing import cast
+from unittest.mock import AsyncMock
+from uuid import UUID, uuid4
+
+import pytest
+from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from alpha_radar.assets.seed import seed_assets
+from alpha_radar.event_alerts import monitor
+from alpha_radar.event_alerts.early_dispatch import claim_warning
+from alpha_radar.event_alerts.early_warning import project
+from alpha_radar.event_alerts.models import PushDevice
+from alpha_radar.event_alerts.service import active_feed, enqueue
+from alpha_radar.event_contracts.service import seed_indices
+from alpha_radar.event_contracts.shadow_repository import ShadowRepository
+from alpha_radar.event_contracts.shadow_rules import Reason, snapshot_key
+from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment, ShadowResponse
+from alpha_radar.event_simulator.integration_verify import freeze
+from alpha_radar.market_data.seed import seed_market_instruments
+
+AT = datetime(2026, 11, 30, 12, tzinfo=UTC)
+BAR = timedelta(minutes=1)
+
+
+def sample(score: int | None = 70, *, reason: Reason = "no_rejection") -> ShadowResponse:
+    return ShadowResponse(
+        asset_id=uuid4(),
+        market_instrument_id=uuid4(),
+        reference_instrument_id=uuid4(),
+        symbol="BTC",
+        horizon_minutes=10,
+        valid_until=AT + timedelta(seconds=90),
+        assessment=ShadowAssessment(
+            reason=reason,
+            score=score,
+            as_of=AT,
+            episode_at=AT - 4 * BAR,
+            features={"extreme_rsi": 77.0},
+            evidence={
+                "rsi_extreme": True,
+                "vwap_extension": True,
+                "trend_conflict": False,
+                "acceleration": False,
+            },
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("score", "state"),
+    [
+        (None, "WAITING"),
+        (0, "WAITING"),
+        (64, "WAITING"),
+        (65, "DEVELOPING"),
+        (74, "DEVELOPING"),
+        (75, "WATCH"),
+        (85, "WATCH"),
+        (94, "WATCH"),
+    ],
+)
+def test_score_bands_do_not_confirm(score: int | None, state: str) -> None:
+    view = project("BTCUSDT", sample(score), AT)
+    assert view.state == state
+    assert view.assessment.score == score
+    assert (view.warning is not None) == (state != "WAITING")
+    assert view.potential_direction == "lower"
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "stale_data",
+        "history_gap",
+        "insufficient_history",
+        "identity_mismatch",
+        "reference_unavailable",
+        "volume_unavailable",
+        "macro_event",
+        "trend_conflict",
+        "episode_unanchored",
+        "episode_already_seen",
+    ],
+)
+def test_hard_blocker_always_wins(reason: Reason) -> None:
+    view = project("BTCUSDT", sample(92, reason=reason), AT)
+    assert view.state == "BLOCKED" and view.warning is None and view.reason == reason
+
+
+def test_checked_evidence_and_closed_cutoff_are_required() -> None:
+    candidate = sample(85)
+    assert project("BTCUSDT", candidate, AT).warning
+    candidate.assessment.evidence["acceleration"] = True
+    assert project("BTCUSDT", candidate, AT).reason == "acceleration"
+    candidate.assessment.evidence["acceleration"] = False
+    candidate.assessment.evidence["trend_conflict"] = True
+    assert project("BTCUSDT", candidate, AT).reason == "trend_conflict"
+    candidate.assessment.evidence["trend_conflict"] = False
+    candidate.assessment.evidence["vwap_extension"] = False
+    assert project("BTCUSDT", candidate, AT).warning is None
+    candidate.assessment.evidence["vwap_extension"] = True
+    assert project("BTCUSDT", candidate, AT, seen_episode=True).reason == "episode_already_seen"
+    candidate.valid_until = AT + 5 * BAR
+    expired = project("BTCUSDT", candidate, AT + timedelta(seconds=90))
+    assert expired.assessment.score is None and expired.warning is None
+    assert project("BTCUSDT", candidate, AT - timedelta(seconds=1)).warning is None
+
+
+async def test_warning_dedup_uses_exact_episode_not_candle_or_score() -> None:
+    rows = sample(66)
+    first = project("BTCUSDT", rows, AT).warning
+    assert first
+    rows.assessment.as_of = AT + BAR
+    rows.assessment.score = 85
+    second = project("BTCUSDT", rows, AT + BAR).warning
+    assert second and first.id == second.id
+    rows.horizon_minutes = 30
+    other_horizon = project("BTCUSDT", rows, AT + BAR).warning
+    assert other_horizon and first.id != other_horizon.id
+    rows.market_instrument_id = uuid4()
+    other_asset = project("ETHUSDT", rows, AT + BAR).warning
+    assert other_asset and other_asset.id != other_horizon.id
+    set_key = AsyncMock(side_effect=[True, None, True, True])
+    redis = cast(Redis, AsyncMock(set=set_key))
+    assert await claim_warning(redis, first, AT)
+    assert not await claim_warning(redis, second, AT + BAR)
+    assert await claim_warning(redis, other_horizon, AT + BAR)
+    assert await claim_warning(redis, other_asset, AT + BAR)
+    assert not await claim_warning(redis, first, first.expires_at)
+    assert set_key.await_count == 4 and set_key.await_args_list[1].kwargs["nx"] is True
+
+
+async def test_monitor_only_confirms_committed_reminder_after_warning(
+    session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(monitor, "alerts_enabled", lambda: True)
+    await seed_assets(session)
+    await seed_market_instruments(session)
+    await seed_indices(session)
+    instruments = ShadowRepository(session)
+    btc = await instruments.instrument(symbol="BTCUSDT")
+    eth = await instruments.instrument(symbol="ETHUSDT")
+    assert btc and eth
+    ref = await instruments.reference_instrument(btc)
+    assert ref
+    pending = sample(89)
+    pending.market_instrument_id, pending.asset_id = btc.id, btc.asset_id
+    pending.reference_instrument_id = ref.id
+    pending.assessment.episode_at = AT - 4 * BAR
+    second = sample(70)
+    second.symbol, second.horizon_minutes = "ETH", 30
+    second.market_instrument_id, second.asset_id = eth.id, eth.asset_id
+    snapshots = {
+        snapshot_key(btc.id, 10): pending.model_dump_json(),
+        snapshot_key(eth.id, 30): second.model_dump_json(),
+    }
+
+    async def get(key: str) -> str | None:
+        return snapshots.get(key)
+
+    redis = cast(Redis, AsyncMock(get=get))
+    views = (await monitor.read_monitor(session, redis, AT)).signals
+    assert len(views) == 4 and len([view for view in views if view.warning]) == 2
+    assert views[0].state == "WATCH"
+    assert await enqueue(session, AT, False) == 0
+    await session.commit()
+    signal = await freeze(session, "BTCUSDT", 10, "lower", AT + BAR)
+    await session.commit()
+    views = (await monitor.read_monitor(session, redis, AT + BAR)).signals
+    assert views[0].state == "BLOCKED" and views[0].reason == "episode_already_seen"
+    assert await enqueue(session, AT + BAR, False) == 1
+    await session.commit()
+    views = (await monitor.read_monitor(session, redis, AT + BAR)).signals
+    assert views[0].state == "CONFIRMED" and views[0].warning is None
+    assert views[-1].warning and views[-1].warning.market_instrument_id == eth.id
+    assert (await active_feed(session, AT + BAR)).signals[0].signal_id == signal.id
+    assert (await monitor.read_monitor(session, redis, AT + 2 * BAR)).signals[0].state == "BLOCKED"
+
+
+async def test_push_subscriptions_default_to_off(session: AsyncSession) -> None:
+    device = PushDevice(
+        id=UUID(int=1),
+        endpoint="https://fcm.googleapis.com/fcm/send/test",
+        p256dh="p",
+        auth="a",
+        label="Test",
+        locale="en",
+        detailed=True,
+        enabled=True,
+        created_at=AT,
+    )
+    session.add(device)
+    await session.commit()
+    assert device.early_warning is False

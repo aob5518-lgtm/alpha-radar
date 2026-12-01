@@ -4,12 +4,17 @@ import type {
   SignalAlert,
   SignalDetail,
   SignalFeed,
+  SignalMonitor,
 } from "@alpha-radar/types/event-alerts";
-import type { SimulatorState } from "@alpha-radar/types/event-simulator";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { EventAlertSettings } from "@/components/event-alert-settings";
 import { useEventAlerts } from "@/components/event-alert-provider";
 import { EventSignalCard } from "@/components/event-signal-card";
+import {
+  availableWarnings,
+  SignalMonitorCards,
+  WarningBanner,
+} from "@/components/event-warning-cards";
 import {
   activeAlerts,
   alertRequest,
@@ -33,7 +38,10 @@ function LiveSignals({
   requestedSignal: string | null;
   legacy: boolean;
 }) {
-  const [signals, setSignals] = useState<SimulatorState["signals"]>([]);
+  const [monitor, setMonitor] = useState<{
+    signals: SignalMonitor["signals"];
+    clock: SignalClock;
+  } | null>(null);
   const [monitoring, setMonitoring] = useState(false);
   const [error, setError] = useState(false);
   const [feed, setFeed] = useState<SignalAlert[]>([]);
@@ -44,6 +52,7 @@ function LiveSignals({
   const [clock, setClock] = useState<SignalClock | null>(null);
   const [tick, setTick] = useState(0);
   const alerts = useEventAlerts();
+  const { prepare, stopPreparation, audioReady } = alerts;
   const zh = locale === "zh-CN";
   const t = (cn: string, en: string) => (zh ? cn : en);
 
@@ -54,17 +63,21 @@ function LiveSignals({
       if (pending || document.visibilityState !== "visible") return;
       pending = true;
       try {
-        const response = await fetch(publicAlertApi + "/monitor", {
-          cache: "no-store",
-          signal: abort.signal,
-        });
-        if (!response.ok) throw new Error("Signals unavailable");
-        const state = (await response.json()) as Pick<
-          SimulatorState,
-          "signals"
-        >;
+        const requestedAt = performance.now();
+        const state = await alertRequest<SignalMonitor>(
+          "/monitor",
+          { signal: abort.signal },
+          publicAlertApi,
+        );
+        const serverAt = Date.parse(state.server_now);
+        if (!Number.isFinite(serverAt))
+          throw new Error("Monitoring time unavailable");
         if (!abort.signal.aborted) {
-          setSignals(state.signals);
+          setMonitor({
+            signals: state.signals,
+            clock: { serverAt, requestedAt },
+          });
+          setTick(performance.now());
           setMonitoring(
             state.signals.some(({ assessment }) => assessment.as_of !== null),
           );
@@ -73,6 +86,7 @@ function LiveSignals({
       } catch {
         if (!abort.signal.aborted) {
           setMonitoring(false);
+          setMonitor(null);
           setError(true);
         }
       } finally {
@@ -82,9 +96,11 @@ function LiveSignals({
     void poll();
     document.addEventListener("visibilitychange", poll);
     const timer = setInterval(() => void poll(), 5000);
+    const countdown = setInterval(() => setTick(performance.now()), 250);
     return () => {
       abort.abort();
       clearInterval(timer);
+      clearInterval(countdown);
       document.removeEventListener("visibilitychange", poll);
     };
   }, []);
@@ -116,7 +132,6 @@ function LiveSignals({
     }
     void poll();
     const timer = setInterval(() => void poll(), 2000);
-    const countdown = setInterval(() => setTick(performance.now()), 250);
     document.addEventListener("visibilitychange", poll);
     if (requestedSignal) {
       const detailAt = performance.now();
@@ -144,12 +159,12 @@ function LiveSignals({
     return () => {
       abort.abort();
       clearInterval(timer);
-      clearInterval(countdown);
       document.removeEventListener("visibilitychange", poll);
     };
   }, [alerts.enabled, requestedSignal]);
 
   const now = clock ? serverTime(clock, tick) : 0;
+  const monitorNow = monitor ? serverTime(monitor.clock, tick) : 0;
   const active = clock
     ? activeAlerts(archived ? [...feed, archived] : feed, now)
     : [];
@@ -159,6 +174,37 @@ function LiveSignals({
       Number(first.signal_id === requestedSignal),
   );
   const selected = ordered.some((item) => item.signal_id === requestedSignal);
+  const currentWarnings = availableWarnings(
+    monitor?.signals ?? [],
+    monitorNow,
+  ).filter(
+    (warning) =>
+      !ordered.some(
+        (signal) =>
+          signal.symbol === warning.symbol &&
+          signal.horizon_minutes === warning.horizon_minutes,
+      ),
+  );
+  const preparing = useMemo(
+    () =>
+      monitor ? availableWarnings(monitor.signals, monitor.clock.serverAt) : [],
+    [monitor],
+  );
+  const hasStrong = ordered.length > 0;
+  const hasWarning = currentWarnings.length > 0;
+  useEffect(() => {
+    if (!monitor || hasStrong || !hasWarning) stopPreparation();
+    else if (audioReady) prepare(preparing, monitor.clock);
+    return stopPreparation;
+  }, [
+    monitor,
+    hasStrong,
+    hasWarning,
+    preparing,
+    audioReady,
+    prepare,
+    stopPreparation,
+  ]);
   useEffect(() => {
     if (selected && requestedSignal) {
       document
@@ -205,7 +251,7 @@ function LiveSignals({
             </EventSignalCard>
           ))}
         </div>
-      ) : (
+      ) : currentWarnings.length === 0 ? (
         <div className="rounded-lg border bg-[var(--panel)] px-4 py-7">
           <p role="status" className="text-sm text-[var(--muted)]">
             {error
@@ -218,55 +264,32 @@ function LiveSignals({
             {t("等待信号", "Waiting for a signal")}
           </p>
         </div>
+      ) : null}
+      {currentWarnings.length > 0 && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {currentWarnings.map((warning) => (
+            <WarningBanner
+              key={warning.id}
+              warning={warning}
+              locale={locale}
+              copy={copy}
+            />
+          ))}
+        </div>
       )}
+      <SignalMonitorCards
+        signals={monitor?.signals ?? []}
+        now={monitorNow}
+        locale={locale}
+        copy={copy}
+      />
       {archived && !selected && clock && (
         <EventSignalCard signal={archived} now={now} locale={locale} />
       )}
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        {signals.map(({ symbol, horizon_minutes: horizon, assessment }) => (
-          <article className="rounded-md border p-3" key={symbol + horizon}>
-            <h2 className="text-sm font-semibold">
-              {symbol} · {horizon}m
-            </h2>
-            <p className="text-sm">
-              {assessment.state === "WAIT"
-                ? t("等待信号", "Waiting for a signal")
-                : assessment.state.replaceAll("_", " ")}
-            </p>
-            <details className="mt-1 text-xs text-[var(--muted)]">
-              <summary className="cursor-pointer">
-                {t("策略证据", "Strategy evidence")}
-              </summary>
-              <p>
-                {Object.entries(copy.reasons).find(
-                  ([key]) => key === assessment.reason,
-                )?.[1] ?? copy.reasons.warming_up}
-              </p>
-              {assessment.score !== null && (
-                <p>
-                  {t("证据评分", "Evidence score")} {assessment.score}/100
-                </p>
-              )}
-              {Object.keys(assessment.evidence).length > 0 && (
-                <ul className="mt-1 space-y-0.5">
-                  {Object.entries(assessment.evidence).map(([key, value]) => (
-                    <li key={key}>
-                      {Object.entries(copy.evidence).find(
-                        ([name]) => name === key,
-                      )?.[1] ?? key}{" "}
-                      {value ? "✓" : "—"}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </details>
-          </article>
-        ))}
-      </div>
       <p className="text-xs text-[var(--muted)]">
         {t(
-          "Event Signal V1 · 研究提醒。请自行在交易平台核对条件并操作。",
-          "Event Signal V1 · Research alerts. Verify terms and place any order yourself.",
+          "Event Signal V1 · 证据评分不代表胜率。请自行核对合约条件。",
+          "Event Signal V1 · Evidence scores do not represent win probability. Verify contract terms independently.",
         )}
       </p>
     </section>

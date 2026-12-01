@@ -2,7 +2,8 @@
 
 `/event-contracts` defaults to Live Signals. The Paper tab continues using the existing
 simulation session, statistics, ledger and controls. The Chart uses the same Event Signal
-V1 research inputs as before.
+V1 research inputs as before. See [Event Signal Early Warning V1](EVENT_SIGNAL_EARLY_WARNING_V1.md)
+for closed-candle scores and preparation reminders.
 
 ## Reminder flow
 

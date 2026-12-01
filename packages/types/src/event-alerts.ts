@@ -1,3 +1,5 @@
+import type { EventContractHorizon, EventSignalShadow } from "./event-contracts";
+
 export type SignalAlert = {
   signal_id: string;
   symbol: string;
@@ -20,8 +22,39 @@ export type PushDevice = {
   id: string;
   label: string;
   detailed: boolean;
+  early_warning: boolean;
   enabled: boolean;
   last_success_at: string | null;
 };
 
 export type AlertConfiguration = { vapid_public_key: string | null };
+
+
+export type EarlyWarning = {
+  id: string;
+  market_instrument_id: string;
+  symbol: string;
+  horizon_minutes: EventContractHorizon;
+  direction: "higher" | "lower";
+  score: number;
+  reason: string;
+  as_of: string;
+  episode_at: string;
+  expires_at: string;
+  dedup_until: string;
+};
+
+export type MonitorSignal = {
+  symbol: string;
+  horizon_minutes: EventContractHorizon;
+  assessment: EventSignalShadow["assessment"];
+  state: "WAITING" | "DEVELOPING" | "WATCH" | "CONFIRMED" | "BLOCKED";
+  reason: string;
+  potential_direction: "higher" | "lower" | null;
+  score_expires_at: string | null;
+  state_expires_at: string | null;
+  ordinary: boolean;
+  warning: EarlyWarning | null;
+};
+
+export type SignalMonitor = { server_now: string; signals: MonitorSignal[] };
