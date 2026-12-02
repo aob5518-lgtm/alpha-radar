@@ -114,7 +114,7 @@ async def strong_cohort(
     db: AsyncSession,
     run: SimulationSession,
     window: Window,
-    observed: datetime,
+    signal_scope_until: datetime,
 ) -> list[EventShadowSignal]:
     return list(
         await db.scalars(
@@ -124,7 +124,7 @@ async def strong_cohort(
                 SIGNAL.settlement_version == run.settlement_version,
                 SIGNAL.confirmed_at >= run.created_at,
                 SIGNAL.generated_at >= max(run.created_at, window.start - EPISODE_MARGIN),
-                SIGNAL.generated_at < min(observed, window.cutoff + EPISODE_MARGIN),
+                SIGNAL.generated_at < min(signal_scope_until, window.cutoff + EPISODE_MARGIN),
                 SIGNAL.symbol.in_(("BTCUSDT", "ETHUSDT")),
                 or_(
                     (SIGNAL.direction == "higher")
@@ -159,11 +159,14 @@ async def warnings(
     db: AsyncSession,
     run: SimulationSession,
     window: Window,
-    observed: datetime,
+    observed_through: datetime,
 ) -> tuple[datetime | None, list[WarningFact]]:
     first = await db.scalar(
         select(FACT.first_observed_at)
-        .where(FACT.strategy_version == run.signal_version)
+        .where(
+            FACT.strategy_version == run.signal_version,
+            FACT.first_observed_at < observed_through,
+        )
         .order_by(FACT.first_observed_at)
         .limit(1)
     )
@@ -173,7 +176,7 @@ async def warnings(
             .where(
                 FACT.strategy_version == run.signal_version,
                 FACT.first_observed_at >= max(run.created_at, window.start - EPISODE_MARGIN),
-                FACT.first_observed_at < min(window.cutoff, observed),
+                FACT.first_observed_at < min(window.cutoff, observed_through),
             )
             .order_by(FACT.first_observed_at, FACT.warning_id)
         )

@@ -151,6 +151,9 @@ def test_warnings_match_across_boundaries_and_prefix_pending_is_not_failure(peri
     pending = warning_stats(bounds, observed, first, first, [fact], [])
     assert pending.count == 1 and pending.observing == 1 and pending.unconverted == 0
     assert pending.conversion_rate is None
+    archived = warning_stats(bounds, observed, first, first, [fact], [], truncated_by_archive=True)
+    assert archived.truncated == 1 and archived.observing == archived.unconverted == 0
+    assert archived.conversion_rate is None and archived.observed_through == observed
     later = observed + timedelta(hours=4)
     result = warning_stats(bounds, later, first, first, [fact], [strong])
     assert result.converted == 1 and result.mean_lead_seconds == 180

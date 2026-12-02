@@ -22,10 +22,11 @@ async def get_review(
     session_id: UUID | None = None,
     period: Period = "daily",
     date: date | None = None,
+    refresh: bool = False,
 ) -> Review:
     await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
     await db.execute(text("SET LOCAL statement_timeout = '2500ms'"))
-    report, cached = await review(db, session_id, period, date)
+    report, cached = await review(db, session_id, period, date, refresh=refresh)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Review-Cache"] = "HIT" if cached else "MISS"
     return report

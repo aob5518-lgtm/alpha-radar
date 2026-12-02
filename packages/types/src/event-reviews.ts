@@ -72,6 +72,7 @@ export type StrategyReview = {
   start: string;
   end: string;
   cutoff: string;
+  signal_scope_until: string;
   observed_through: string;
   in_progress: boolean;
   date: string;
@@ -108,15 +109,16 @@ export type StrategyReview = {
     skip_reasons: Record<string, number>;
   };
   warnings: {
-    coverage_start: Value;
-    coverage: "unavailable" | "partial" | "recorded";
+    first_recorded_at: Value;
+    observed_through: string;
     count: number | null;
     converted: number | null;
     unconverted: number | null;
     observing: number | null;
-    strong_without_warning: number | null;
+    truncated: number | null;
+    strong_without_recorded_warning: number | null;
     conversion_rate: Value;
-    strong_coverage: Value;
+    recorded_strong_coverage: Value;
     mean_lead_seconds: Value;
     lead: Latency;
     lead_buckets: Record<string, number> | null;

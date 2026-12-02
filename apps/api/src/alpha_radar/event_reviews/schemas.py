@@ -108,15 +108,16 @@ class Latency(BaseModel):
 
 
 class Warnings(BaseModel):
-    coverage_start: datetime | None
-    coverage: Literal["unavailable", "partial", "recorded"]
+    first_recorded_at: datetime | None
+    observed_through: datetime
     count: int | None
     converted: int | None
     unconverted: int | None
     observing: int | None
-    strong_without_warning: int | None
+    truncated: int | None
+    strong_without_recorded_warning: int | None
     conversion_rate: Decimal | None
-    strong_coverage: Decimal | None
+    recorded_strong_coverage: Decimal | None
     mean_lead_seconds: Decimal | None
     lead: Latency
     lead_buckets: dict[str, int] | None
@@ -147,6 +148,7 @@ class Review(BaseModel):
     start: datetime
     end: datetime
     cutoff: datetime
+    signal_scope_until: datetime
     observed_through: datetime
     in_progress: bool
     date: Date

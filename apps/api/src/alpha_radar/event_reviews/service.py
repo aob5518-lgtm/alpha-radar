@@ -22,7 +22,9 @@ def fingerprint(report: Review) -> str:
         mode="json",
         exclude={
             "cutoff": True,
+            "signal_scope_until": True,
             "observed_through": True,
+            "warnings": {"observed_through"},
             "current_date": True,
             "next_date": True,
             "fingerprint": True,
@@ -67,11 +69,13 @@ async def compute(
             same_elapsed=bounds.cutoff != bounds.end,
         )
     bets = await repository.cohort_bets(db, run, bounds)
-    scope_end = min(now, run.stopped_at) if run.status == "archived" and run.stopped_at else now
-    candidates = await repository.strong_cohort(db, run, bounds, scope_end)
+    # Paused sessions still record skip decisions. An archived session cannot add new signals.
+    archived_at = run.stopped_at if run.status == "archived" else None
+    signal_scope_until = min(now, archived_at) if archived_at is not None else now
+    candidates = await repository.strong_cohort(db, run, bounds, signal_scope_until)
     in_period = [row for row in candidates if bounds.start <= row.generated_at < bounds.cutoff]
     decisions = await repository.decisions(db, run, [row.id for row in in_period])
-    coverage_start, facts = await repository.warnings(db, run, bounds, scope_end)
+    first_recorded_at, facts = await repository.warnings(db, run, bounds, signal_scope_until)
     queued, deliveries = await repository.alerts(db, in_period)
     valid = summary.valid.samples
     report = Review(
@@ -90,7 +94,8 @@ async def compute(
         start=bounds.start,
         end=bounds.end,
         cutoff=bounds.cutoff,
-        observed_through=scope_end,
+        signal_scope_until=signal_scope_until,
+        observed_through=now,
         in_progress=bounds.cutoff != bounds.end,
         previous_date=bounds.previous_date,
         current_date=current,
@@ -109,7 +114,13 @@ async def compute(
         ),
         signal_quality=studies.quality(in_period, bets, decisions, now),
         warnings=studies.warning_stats(
-            bounds, scope_end, run.created_at, coverage_start, facts, candidates
+            bounds,
+            signal_scope_until,
+            run.created_at,
+            first_recorded_at,
+            facts,
+            candidates,
+            truncated_by_archive=archived_at is not None and archived_at <= now,
         ),
         alerts=studies.alert_stats(queued, deliveries),
         sample_level=(
@@ -133,6 +144,7 @@ async def review(
     anchor: date | None,
     *,
     at: datetime | None = None,
+    refresh: bool = False,
 ) -> tuple[Review, bool]:
     now = at or datetime.now(UTC)
     today = now.astimezone(LOCAL).date()
@@ -146,7 +158,7 @@ async def review(
             status_code=404, code="simulation_not_found", message="Simulation was not found."
         )
     key = (
-        f"alpha-radar:review:stats:v1:{run.id}:{period}:{bounds.date}:{int(now.timestamp()) // 10}"
+        f"alpha-radar:review:stats:v2:{run.id}:{period}:{bounds.date}:{int(now.timestamp()) // 10}"
     )
     if at is not None:
         return await compute(db, run, period, bounds, now), False
@@ -155,12 +167,13 @@ async def review(
         socket_timeout=0.25,
         socket_connect_timeout=0.25,
     ) as cache:
-        try:
-            raw = await cache.get(key)
-            if isinstance(raw, bytes):
-                return Review.model_validate_json(raw), True
-        except (RedisError, ValidationError):
-            pass
+        if not refresh:
+            try:
+                raw = await cache.get(key)
+                if isinstance(raw, bytes):
+                    return Review.model_validate_json(raw), True
+            except (RedisError, ValidationError):
+                pass
         report = await compute(db, run, period, bounds, now)
         try:
             await cache.set(key, report.model_dump_json(), ex=10)

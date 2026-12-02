@@ -32,7 +32,7 @@ async function summary(request: Request) {
   if (!/^[a-f0-9]{64}$/.test(expected))
     return result({ error: "invalid_review_snapshot" }, 422);
   try {
-    const report = await readReview(request);
+    const report = await readReview(request, generating);
     if (report instanceof Response) return report;
     if (report.fingerprint !== expected)
       return result({ error: "review_updated" }, 409);

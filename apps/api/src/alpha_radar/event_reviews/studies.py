@@ -127,27 +127,35 @@ def warning_stats(
     period: Window,
     observed: datetime,
     active_from: datetime,
-    coverage_start: datetime | None,
+    first_recorded_at: datetime | None,
     facts: list[WarningFact],
     strong: list[EventShadowSignal],
+    *,
+    truncated_by_archive: bool = False,
 ) -> Warnings:
-    if coverage_start is None or coverage_start >= period.cutoff:
+    cutoff = min(period.cutoff, observed)
+    if (
+        first_recorded_at is None
+        or first_recorded_at >= cutoff
+        or cutoff <= max(active_from, period.start)
+    ):
         return Warnings(
-            coverage_start=coverage_start,
-            coverage="unavailable",
+            first_recorded_at=None,
+            observed_through=observed,
             count=None,
             converted=None,
             unconverted=None,
             observing=None,
-            strong_without_warning=None,
+            truncated=None,
+            strong_without_recorded_warning=None,
             conversion_rate=None,
-            strong_coverage=None,
+            recorded_strong_coverage=None,
             mean_lead_seconds=None,
             lead=latency([]),
             lead_buckets=None,
         )
-    key_to_fact = {identity(row): row for row in facts}
-    key_to_signal = {identity(row): row for row in strong}
+    key_to_fact = {identity(row): row for row in facts if row.first_observed_at < cutoff}
+    key_to_signal = {identity(row): row for row in strong if row.generated_at < observed}
 
     def prior_warning(signal: EventShadowSignal) -> WarningFact | None:
         fact = key_to_fact.get(identity(signal))
@@ -157,15 +165,15 @@ def warning_stats(
             else None
         )
 
-    selected = [row for row in facts if period.start <= row.first_observed_at < period.cutoff]
+    selected = [row for row in key_to_fact.values() if period.start <= row.first_observed_at]
     strong_selected = [
         row
         for row in strong
-        if period.start <= row.generated_at < period.cutoff
-        and row.episode_at >= max(coverage_start, active_from)
+        if period.start <= row.generated_at < cutoff
+        and row.episode_at >= max(first_recorded_at, active_from)
     ]
     leads: list[Decimal] = []
-    matured = matured_converted = unresolved = converted = observing = 0
+    matured = matured_converted = unresolved = converted = observing = truncated = 0
     for fact in selected:
         signal = key_to_signal.get(identity(fact))
         matched = signal is not None and prior_warning(signal) is not None
@@ -177,7 +185,10 @@ def warning_stats(
             matured_converted += int(matched)
             unresolved += int(not matched)
         elif not matched:
-            observing += 1
+            if truncated_by_archive:
+                truncated += 1
+            else:
+                observing += 1
     without = sum(prior_warning(row) is None for row in strong_selected)
     lead_buckets = {"<1m": 0, "1–<3m": 0, "3–<5m": 0, ">=5m": 0}
     for lead in leads:
@@ -185,15 +196,16 @@ def warning_stats(
             "<1m" if lead < 60 else "1–<3m" if lead < 180 else "3–<5m" if lead < 300 else ">=5m"
         ] += 1
     return Warnings(
-        coverage_start=coverage_start,
-        coverage="partial" if coverage_start > max(period.start, active_from) else "recorded",
+        first_recorded_at=first_recorded_at,
+        observed_through=observed,
         count=len(selected),
         converted=converted,
         unconverted=unresolved,
         observing=observing,
-        strong_without_warning=without if strong_selected else None,
+        truncated=truncated,
+        strong_without_recorded_warning=without if strong_selected else None,
         conversion_rate=ratio(matured_converted, matured),
-        strong_coverage=ratio(len(strong_selected) - without, len(strong_selected)),
+        recorded_strong_coverage=ratio(len(strong_selected) - without, len(strong_selected)),
         mean_lead_seconds=(sum(leads, Decimal(0)) / len(leads)).quantize(PRECISION)
         if leads
         else None,

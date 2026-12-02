@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   lockSummary,
   readSummary,
+  reviewPrompt,
   summaryKey,
   validateSummary,
 } from "../src/lib/ai/strategy-review.ts";
@@ -66,4 +67,11 @@ test("concurrent AI generations acquire a single lease and failure permits retry
   assert.equal(acquired.length, 1);
   await acquired[0]();
   assert.equal(typeof (await lockSummary(cache, "one")), "function");
+});
+
+test("AI treats a truncated observation and missing warning records as unknown", () => {
+  const prompt = reviewPrompt(report, "zh-CN");
+  assert.match(prompt, /truncated warning outcomes as unknown/);
+  assert.match(prompt, /no recorded prior warning/);
+  assert.match(prompt, /Never infer that a warning did not occur/);
 });

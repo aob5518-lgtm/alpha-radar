@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   CalendarRow,
   ReviewGroup,
@@ -383,16 +383,29 @@ function Details({
             [t("未转化", "Unconverted warnings"), w.unconverted],
             [t("仍在观察", "Still observing"), w.observing],
             [
-              t("无预警的强信号", "Strong signals without warning"),
-              w.strong_without_warning,
+              t(
+                "观察截断 · 结果未知",
+                "Observation truncated · outcome unknown",
+              ),
+              w.truncated,
+            ],
+            [
+              t(
+                "未记录到提前预警的强信号",
+                "Strong signals with no recorded prior warning",
+              ),
+              w.strong_without_recorded_warning,
             ],
             [
               t("已完成观察的预警转化率", "Conversion among mature warnings"),
               f.percent(w.conversion_rate),
             ],
             [
-              t("正式信号预警覆盖率", "Prior warning coverage"),
-              f.percent(w.strong_coverage),
+              t(
+                "基于已记录数据的预警覆盖率",
+                "Warning coverage based on recorded data",
+              ),
+              f.percent(w.recorded_strong_coverage),
             ],
             [
               t("平均 / 中位提前秒数", "Mean / median lead seconds"),
@@ -428,20 +441,25 @@ function Details({
           ]}
         />
         <p className={muted}>
-          {t("观察截止", "Observed through")} {f.time(r.observed_through)} ·{" "}
-          {w.coverage === "unavailable"
-            ? t("此周期缺少可核实的预警覆盖", "Warning coverage unavailable")
+          {t("周期资金结算截止", "Period settlement cutoff")} {f.time(r.cutoff)}{" "}
+          · {t("会话信号纳入截止", "Session signal inclusion cutoff")}{" "}
+          {f.time(r.signal_scope_until)} ·{" "}
+          {t("信号结果观察截止", "Signal outcome observation cutoff")}{" "}
+          {f.time(r.observed_through)} ·{" "}
+          {t("预警观察截止", "Warning observation cutoff")}{" "}
+          {f.time(w.observed_through)}
+        </p>
+        <p className={muted}>
+          {w.first_recorded_at
+            ? `${t("最早预警记录", "First persisted warning")} ${f.time(w.first_recorded_at)}。`
             : t(
-                w.coverage === "partial"
-                  ? "部分预警覆盖起点"
-                  : "已记录预警起点",
-                w.coverage === "partial"
-                  ? "Partial warning coverage starts"
-                  : "Recorded warning coverage starts",
-              ) +
-              " " +
-              f.time(w.coverage_start)}
-          。
+                "此周期的预警记录情况未知。",
+                "Warning records for this period are unknown. ",
+              )}
+          {t(
+            "首条记录仅证明该时点有记录。停机、写入失败和回滚均可能留下缺口。缺少记录时，预警是否发生未知。统计仅用实际持久化记录。",
+            "The first record establishes one observation at that time. Downtime, failed writes and rollbacks can leave gaps. A missing record leaves occurrence unknown. Statistics use persisted observations only.",
+          )}
         </p>
         {Object.keys(q.skip_reasons).length > 0 && (
           <p className={muted}>
@@ -495,6 +513,7 @@ export function StrategyReviewPanel({
   const [report, setReport] = useState<StrategyReview | null>(null);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const lastRefresh = useRef(0);
   const [ai, setAi] = useState<ReviewSummary | null>(null);
   const [aiMessage, setAiMessage] = useState("");
   const [generating, setGenerating] = useState(false);
@@ -520,10 +539,14 @@ export function StrategyReviewPanel({
 
   useEffect(() => {
     const abort = new AbortController();
-    void fetch("/api/v1/event-reviews?" + query, {
-      signal: abort.signal,
-      cache: "no-store",
-    })
+    const fresh = retry !== lastRefresh.current;
+    void fetch(
+      "/api/v1/event-reviews?" + query + (fresh ? "&refresh=true" : ""),
+      {
+        signal: abort.signal,
+        cache: "no-store",
+      },
+    )
       .then(async (response) => {
         if (!response.ok) throw Error("review_failed");
         const body = (await response.json()) as StrategyReview;
@@ -534,6 +557,9 @@ export function StrategyReviewPanel({
       })
       .catch(() => {
         if (!abort.signal.aborted) setError(true);
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) lastRefresh.current = retry;
       });
     return () => abort.abort();
   }, [query, opened, settled, retry]);
@@ -581,7 +607,7 @@ export function StrategyReviewPanel({
       };
       if (!response.ok || !body.summary) {
         setAiMessage(body.error ?? "review_ai_unavailable");
-        if (body.error === "review_updated") setRetry((value) => value + 1);
+        if (body.error === "review_updated") refreshReview();
       } else {
         setAi(body.summary);
       }
@@ -607,9 +633,15 @@ export function StrategyReviewPanel({
     ),
   };
 
+  function refreshReview() {
+    setReport(null);
+    setError(false);
+    setRetry((count) => count + 1);
+  }
+
   function navigate(value: string, nextPeriod = period) {
     if (value === anchor && nextPeriod === period) {
-      setRetry((count) => count + 1);
+      refreshReview();
       return;
     }
     setAnchor(value);
@@ -666,6 +698,14 @@ export function StrategyReviewPanel({
         <button
           type="button"
           className={button}
+          onClick={refreshReview}
+          disabled={!scopedReport}
+        >
+          {t("刷新复盘", "Refresh review")}
+        </button>
+        <button
+          type="button"
+          className={button}
           disabled={!scopedReport?.next_date}
           onClick={() => navigate(scopedReport?.next_date ?? "")}
         >
@@ -685,14 +725,7 @@ export function StrategyReviewPanel({
       {error && (
         <p role="alert" className="text-sm text-amber-300">
           {t("复盘暂不可用。", "Review is unavailable.")}{" "}
-          <button
-            type="button"
-            className={button}
-            onClick={() => {
-              setError(false);
-              setRetry((value) => value + 1);
-            }}
-          >
+          <button type="button" className={button} onClick={refreshReview}>
             {t("重试", "Retry")}
           </button>
         </p>
@@ -834,7 +867,9 @@ export function StrategyReviewPanel({
                 <p className={muted}>
                   {t("生成", "Generated")} {f.time(visibleAi.generated_at)} ·{" "}
                   {t("统计截止", "Statistics cutoff")}{" "}
-                  {f.time(visibleAi.statistics_cutoff)} · {visibleAi.model}
+                  {f.time(visibleAi.statistics_cutoff)} ·{" "}
+                  {t("信号结果观察截止", "Signal outcome observation cutoff")}{" "}
+                  {f.time(visibleAi.observed_through)} · {visibleAi.model}
                 </p>
                 {Object.entries(sections).map(([key, label]) => (
                   <div key={key}>

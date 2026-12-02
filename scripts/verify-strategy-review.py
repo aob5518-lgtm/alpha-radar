@@ -42,6 +42,12 @@ for period in ("daily", "weekly", "monthly"):
         "HIT",
         "MISS",
     )
+    fresh, cached = get(path + "&refresh=true")
+    assert cached == "MISS" and fresh["fingerprint"] == review["fingerprint"]
+    assert fresh["observed_through"] >= repeated["observed_through"]
+    assert fresh["signal_scope_until"] == fresh["warnings"]["observed_through"]
+    assert fresh["signal_scope_until"] < fresh["observed_through"]
+    assert fresh["signal_quality"]["resolved"] == 2
 
 current, _ = get(f"{prefix}?period=monthly&date={anchor}")
 assert current["session"]["id"] == active["id"]
