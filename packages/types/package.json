@@ -12,6 +12,7 @@
     "./event-contracts": "./src/event-contracts.ts",
     "./event-simulator": "./src/event-simulator.ts",
     "./event-alerts": "./src/event-alerts.ts",
+    "./event-reviews": "./src/event-reviews.ts",
     "./strategy": "./src/strategy.ts",
     "./sources": "./src/sources.ts"
   }

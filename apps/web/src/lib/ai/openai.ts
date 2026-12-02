@@ -24,56 +24,12 @@ export class OpenAIAnalystProvider implements AnalystProvider {
 
   async analyze(input: AnalystGrounding): Promise<AnalystResponse> {
     const contextTimestamp = new Date().toISOString();
-    const response = await fetch(
-      `${this.baseUrl.replace(/\/$/, "")}/responses`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${this.apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: this.model,
-          input: [
-            {
-              role: "system",
-              content: [
-                {
-                  type: "input_text",
-                  text: "You are Alpha Radar's concise market research analyst. Use only supplied context. Never invent prices, levels, events, times, actual releases, or sources. FACT statements require one or more exact IDs from evidence_reference_ids. ANALYSIS and SCENARIO must be labeled with their matching kind. Say unavailable when evidence is absent. Return empty key_resistance and key_support arrays; the application injects validated Structural Levels V1.1.",
-                },
-              ],
-            },
-            {
-              role: "user",
-              content: [{ type: "input_text", text: JSON.stringify(input) }],
-            },
-          ],
-          text: {
-            format: {
-              type: "json_schema",
-              name: "alpha_radar_analysis",
-              strict: true,
-              schema: analystResponseSchema,
-            },
-          },
-        }),
-        signal: AbortSignal.timeout(30_000),
-      },
+    const parsed = await this.structured(
+      "alpha_radar_analysis",
+      "You are Alpha Radar's concise market research analyst. Use only supplied context. Never invent prices, levels, events, times, actual releases, or sources. FACT statements require one or more exact IDs from evidence_reference_ids. ANALYSIS and SCENARIO must be labeled with their matching kind. Say unavailable when evidence is absent. Return empty key_resistance and key_support arrays; the application injects validated Structural Levels V1.1.",
+      input,
+      analystResponseSchema,
     );
-    if (!response.ok)
-      throw new AnalystUnavailableError(
-        `AI provider returned ${response.status}`,
-      );
-    const payload = (await response.json()) as { output?: Output[] };
-    const text = payload.output
-      ?.flatMap((item) => item.content ?? [])
-      .find((item) => item.type === "output_text")?.text;
-    if (!text)
-      throw new AnalystUnavailableError(
-        "AI provider returned no structured output",
-      );
-    const parsed = JSON.parse(text) as Record<string, unknown>;
     const section = (key: string) => validateStatements(parsed[key]);
     return {
       market_state: section("market_state"),
@@ -92,6 +48,68 @@ export class OpenAIAnalystProvider implements AnalystProvider {
       technical_model_version: "structural-levels-v1.1",
       context_timestamp: contextTimestamp,
     };
+  }
+
+  async structured(
+    name: string,
+    system: string,
+    input: object,
+    schema: object,
+    maxOutputTokens?: number,
+  ): Promise<Record<string, unknown>> {
+    const response = await fetch(
+      `${this.baseUrl.replace(/\/$/, "")}/responses`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: this.model,
+          input: [
+            {
+              role: "system",
+              content: [
+                {
+                  type: "input_text",
+                  text: system,
+                },
+              ],
+            },
+            {
+              role: "user",
+              content: [{ type: "input_text", text: JSON.stringify(input) }],
+            },
+          ],
+          text: {
+            format: {
+              type: "json_schema",
+              name,
+              strict: true,
+              schema,
+            },
+          },
+          ...(maxOutputTokens === undefined
+            ? {}
+            : { max_output_tokens: maxOutputTokens }),
+        }),
+        signal: AbortSignal.timeout(30_000),
+      },
+    );
+    if (!response.ok)
+      throw new AnalystUnavailableError(
+        `AI provider returned ${response.status}`,
+      );
+    const payload = (await response.json()) as { output?: Output[] };
+    const text = payload.output
+      ?.flatMap((item) => item.content ?? [])
+      .find((item) => item.type === "output_text")?.text;
+    if (!text)
+      throw new AnalystUnavailableError(
+        "AI provider returned no structured output",
+      );
+    return JSON.parse(text) as Record<string, unknown>;
   }
 }
 
