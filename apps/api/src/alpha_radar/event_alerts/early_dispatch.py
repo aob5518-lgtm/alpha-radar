@@ -13,6 +13,7 @@ from alpha_radar.event_alerts.models import PushDevice
 from alpha_radar.event_alerts.monitor import read_monitor
 from alpha_radar.event_alerts.push import send_push
 from alpha_radar.event_alerts.service import MAX_DEVICES, push_topic
+from alpha_radar.event_reviews.recording import record_warning_facts
 
 log = structlog.get_logger()
 
@@ -51,7 +52,13 @@ def warning_payload(device: PushDevice, warning: Warning) -> dict[str, str]:
     }
 
 
-async def collect_warnings(db: AsyncSession, redis: Redis, now: datetime) -> list[Warning]:
+async def collect_warnings(
+    db: AsyncSession,
+    redis: Redis,
+    now: datetime,
+    *,
+    observations: list[tuple[Warning, datetime]] | None = None,
+) -> list[Warning]:
     monitor = await read_monitor(db, redis, now)
     accepted: list[Warning] = []
     for slot in monitor.signals:
@@ -60,6 +67,8 @@ async def collect_warnings(db: AsyncSession, redis: Redis, now: datetime) -> lis
         if warning is None or not await claim_warning(redis, warning, observed_at):
             continue
         accepted.append(warning)
+        if observations is not None:
+            observations.append((warning, observed_at))
         log.info(
             "event_early_warning_observed",
             **warning.model_dump(mode="json"),
@@ -69,13 +78,16 @@ async def collect_warnings(db: AsyncSession, redis: Redis, now: datetime) -> lis
 
 
 async def run_early_dispatch(push_available: bool) -> None:
+    observations: list[tuple[Warning, datetime]] = []
     try:
         async with (
             asyncio.timeout(4),
             async_session_factory() as db,
             Redis.from_url(get_settings().redis_url, socket_timeout=1) as redis,  # pyright: ignore[reportUnknownMemberType]
         ):
-            warnings = await collect_warnings(db, redis, datetime.now(UTC))
+            warnings = await collect_warnings(
+                db, redis, datetime.now(UTC), observations=observations
+            )
             if not warnings or not push_available:
                 return
             devices = list(
@@ -104,4 +116,5 @@ async def run_early_dispatch(push_available: bool) -> None:
     except Exception as error:
         log.warning("event_early_warning_dispatch_failed", error_type=type(error).__name__)
     finally:
+        await record_warning_facts(observations)
         await engine.dispose()

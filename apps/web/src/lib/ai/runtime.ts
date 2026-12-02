@@ -1,7 +1,6 @@
-import type { AnalystProvider } from "./provider";
 import { OpenAIAnalystProvider } from "./openai";
 
-export function createAnalystProvider(): AnalystProvider | null {
+export function createAnalystProvider(): OpenAIAnalystProvider | null {
   if (
     process.env.AI_PROVIDER !== "openai" ||
     !process.env.OPENAI_API_KEY ||

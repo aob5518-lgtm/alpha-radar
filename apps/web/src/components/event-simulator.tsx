@@ -17,6 +17,7 @@ import {
 
 import type { Locale } from "@/lib/i18n/config";
 import type { Messages } from "@/lib/i18n/messages";
+import { StrategyReviewPanel } from "@/components/strategy-review";
 
 type Copy = Messages["eventSimulator"];
 type Shadow = Messages["chart"]["eventContracts"]["shadow"];
@@ -79,14 +80,14 @@ function reason(assessment: SimulatorAssessment, shadow: Shadow) {
   );
 }
 
-function Equity({
+export function Equity({
   points,
-  copy,
+  title,
   format,
 }: {
   points: SimulatorState["equity"];
-  copy: Copy;
-  format: Formats;
+  title: string;
+  format: Pick<Formats, "time" | "amount">;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -143,12 +144,8 @@ function Equity({
   const end = points.at(-1);
   return (
     <figure className="rounded border p-3">
-      <figcaption className="mb-1 text-sm font-medium">{copy.curve}</figcaption>
-      <canvas
-        className="block h-24 w-full"
-        role="img"
-        aria-label={copy.curve}
-      />
+      <figcaption className="mb-1 text-sm font-medium">{title}</figcaption>
+      <canvas className="block h-24 w-full" role="img" aria-label={title} />
       <div className="flex flex-wrap justify-between gap-1 text-xs text-[var(--muted)]">
         <span>
           {format.time(start?.at ?? null)} ·{" "}
@@ -813,7 +810,11 @@ export function EventSimulator({
               </div>
             </div>
             {result.equity.length > 0 && (
-              <Equity points={result.equity} copy={copy} format={format} />
+              <Equity
+                points={result.equity}
+                title={copy.curve}
+                format={format}
+              />
             )}
             <Breakdown
               kind="market"
@@ -850,6 +851,18 @@ export function EventSimulator({
               />
             </div>
           </section>
+          {session && (
+            <StrategyReviewPanel
+              key={session.id}
+              locale={locale}
+              sessionId={session.id}
+              settled={session.settled_bets}
+              opened={session.total_bets}
+              renderCurve={(points, title, formatter) => (
+                <Equity points={points} title={title} format={formatter} />
+              )}
+            />
+          )}
           <section className={box + " space-y-2"}>
             <h2 className="font-semibold">{copy.history}</h2>
             {result.history.length ? (

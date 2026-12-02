@@ -11,6 +11,7 @@ from alpha_radar.event_alerts.models import (
 )
 from alpha_radar.event_contracts.models import EventContractDecision
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
+from alpha_radar.event_reviews.models import WarningFact
 from alpha_radar.event_semi_auto.models import ExecutionAudit, LiveIntent, RealBet, SemiAutoSettings
 from alpha_radar.event_simulator.models import SimulationBet, SimulationDecision, SimulationSession
 from alpha_radar.events.models import Event, EventAsset, EventSourceReference
@@ -45,4 +46,5 @@ __all__ = [
     "Source",
     "SourceDocument",
     "SourceDocumentVersion",
+    "WarningFact",
 ]
