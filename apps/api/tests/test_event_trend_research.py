@@ -4,8 +4,10 @@ from io import StringIO
 from typing import Literal
 
 import pytest
+from pydantic import ValidationError
 
 from alpha_radar.event_trend.data import Candle, Series
+from alpha_radar.event_trend.diagnostics import Diagnostic, PathMetrics, summarize
 from alpha_radar.event_trend.pricing import (
     ExactObservation,
     Label,
@@ -70,6 +72,45 @@ def test_minute_proxy_never_selects_neighbor_and_has_known_time() -> None:
     assert proxy_label(candles, 60_000, 10, "higher").result == "unverified"
 
 
+def test_delay_comparison_respects_reference_window_and_observation_cutoff() -> None:
+    candles = {
+        at: bar(at, price)
+        for at, price in ((60_000, 100), (120_000, 101), (660_000, 102), (720_000, 99))
+    }
+    baseline = proxy_label(candles, 5_000, 10, "higher")
+    later = proxy_label(candles, 65_000, 10, "higher")
+    missing = proxy_label(candles, 125_000, 10, "higher")
+    diagnostic = Diagnostic(
+        id="fixed-candidate",
+        symbol="BTCUSDT",
+        horizon=10,
+        shape="pullback",
+        direction="higher",
+        score=85,
+        confirmed_at=0,
+        requested_at=5_000,
+        reference_expires_at=45_000,
+        opened_at=baseline.opened,
+        expires_at=baseline.expires,
+        known_at=baseline.known,
+        outcome=baseline.result,
+        delayed=(later, missing),
+        metrics=PathMetrics(None, None, 0.0, None, None, None, None, None, None, None, 0, 1, 1),
+    )
+    first = summarize([diagnostic], later.known)
+    assert first["requested_within_window"] == 1
+    assert first["proxy_entry_at_or_after_window"] == 1
+    assert first["request_to_proxy_entry_ms"] == [55_000]
+    assert first["paired_whole_minute_delay"] == {
+        1: {"matched": 0, "excluded": 1, "transitions": {}},
+        2: {"matched": 0, "excluded": 1, "transitions": {}},
+    }
+    assert summarize([diagnostic], later.known + 60_001)["paired_whole_minute_delay"] == {
+        1: {"matched": 1, "excluded": 0, "transitions": {"win_to_loss": 1}},
+        2: {"matched": 0, "excluded": 1, "transitions": {}},
+    }
+
+
 def opportunity(
     at: int, known: int, outcome: Literal["win", "loss", "tie", "unverified"], horizon: int = 10
 ) -> Opportunity:
@@ -120,7 +161,51 @@ def test_shadow_drains_and_tie_or_missing_remain_blocked() -> None:
     assert report["shadow"] == {"tie": 1, "unverified": 1, "win": 1}
     assert report["net"] == Decimal("-222.40")
     assert report["first_recovery_outcomes"] == {"win": 1}
+    assert report["longest_losses"] == 3
     assert trace.getvalue().count('"action": "accepted"') == 7
+
+
+def test_recovery_open_order_survives_cross_horizon_settlement_and_next_block() -> None:
+    minute = 60_000
+    offset = 1414  # Begin the recovery follow-up on a new UTC risk day.
+
+    def normal(at: int, horizon: int, outcome: Literal["win", "loss"]) -> Opportunity:
+        return opportunity(
+            (offset + at) * minute, (offset + at + horizon + 1) * minute, outcome, horizon
+        )
+
+    eth = normal(2, 10, "loss")
+    rows = [
+        normal(1, 10, "loss"),
+        replace(eth, signal=replace(eth.signal, symbol="ETHUSDT")),
+        normal(14, 10, "win"),  # Shadow resolves at minute 25.
+        normal(26, 1440, "win"),
+        normal(27, 60, "win"),  # Same open time as 30m, deliberately supplied first.
+        normal(27, 30, "loss"),
+        normal(28, 10, "loss"),
+    ]
+    partial = simulate(rows, "shadow", Decimal("1.80"), observe_until=(offset + 60) * minute)
+    assert partial["observation_cutoff_at"] == (offset + 60) * minute
+    assert partial["first_recovery_outcomes"] == {}
+    assert partial["first_three_recovery_outcomes"] == {"loss": 1}
+    assert partial["current_normal_loss_streak"] == 4
+    assert partial["current_dynamic_risk_loss_streak"] == 2
+    assert partial["recovery_followups"] == [
+        {
+            "resumed_at": (offset + 25) * minute,
+            "next_block_at": (offset + 58) * minute,
+            "opened": 4,
+            "settled": 2,
+            "pending": 2,
+            "fewer_than_three_opened": False,
+            "first_three_in_open_order": [None, "loss", None],
+        }
+    ]
+    full = simulate(list(reversed(rows)), "shadow", Decimal("1.80"))
+    assert full["first_recovery_outcomes"] == {"win": 1}
+    assert full["first_three_recovery_outcomes"] == {"win": 2, "loss": 1}
+    assert full["complete_recovery_triples"] == 1
+    assert full["longest_losses"] == 4
 
 
 def test_sanitized_compare_deduplicates_opportunity_and_preserves_small_error() -> None:
@@ -163,3 +248,83 @@ def test_sanitized_compare_deduplicates_opportunity_and_preserves_small_error() 
     )
     assert report["matched"] == 1
     assert report["outcome_agreement"] == 0
+
+
+@pytest.mark.parametrize(
+    ("price", "outcome", "refund", "quote", "issue"),
+    [
+        ("99", "loss", "0", "1.80", None),
+        ("100", "tie", "10", None, None),
+        ("101", "win", "18.00", "1.80", None),
+        ("99", "win", "18", None, "reported_outcome_differs_from_price_direction"),
+        ("101", "win", "10", None, "win_without_positive_return"),
+        ("101", "win", "18", "1.9", "win_return_differs_from_contract_quote"),
+        ("99", "loss", "10", None, "loss_with_nonzero_return"),
+        ("100", "tie", "9", "1.80", "tie_without_full_refund"),
+    ],
+)
+def test_platform_order_consistency_and_contract_quote(
+    price: str, outcome: str, refund: str, quote: str | None, issue: str | None
+) -> None:
+    data: dict[str, object] = {
+        "symbol": "BTCUSDT",
+        "direction": "higher",
+        "horizon": 10,
+        "opened_at": 2000,
+        "settled_at": 602000,
+        "entry_index": "100",
+        "settlement_index": price,
+        "stake": "10",
+        "total_payout": refund,
+        "outcome": outcome,
+    }
+    if quote is not None:
+        data["contract_payout_multiplier"] = quote
+    row = PlatformOrder.model_validate(data)
+    observed = [
+        Observation.model_validate(
+            {
+                "symbol": "BTCUSDT",
+                "index_at": at,
+                "observed_at": at,
+                "price": index,
+                "source": "binance-usdm-index",
+            }
+        )
+        for at, index in ((2000, "100"), (602000, price))
+    ]
+    report = compare([row, row], observed)
+    assert report["distinct_opportunities"] == 1
+    assert report["matched"] == (issue is None)
+    assert report["platform_inconsistent"] == (issue is not None)
+    assert report["orders_with_internal_issues"] == (2 if issue else 0)
+    assert isinstance(measurements := report["measurements"], list)
+    row_data = measurements[0]
+    assert row_data["platform_order_issues"] == ([issue] if issue else [])
+    assert row_data["actual_return_multiplier"] == Decimal(refund) / Decimal(10)
+    assert row_data["contract_payout_multiplier"] == (Decimal(quote) if quote else None)
+    if quote is not None:
+        with pytest.raises(ValidationError, match="Supply decimal values as strings"):
+            PlatformOrder.model_validate({**data, "contract_payout_multiplier": float(quote)})
+
+
+def test_split_price_conflicts_are_flagged_and_excluded() -> None:
+    data = {
+        "symbol": "ETHUSDT",
+        "direction": "lower",
+        "horizon": 10,
+        "opened_at": 2000,
+        "settled_at": 602000,
+        "entry_index": "100",
+        "settlement_index": "99",
+        "stake": "10",
+        "total_payout": "18",
+        "outcome": "win",
+    }
+    orders = [
+        PlatformOrder.model_validate(data),
+        PlatformOrder.model_validate({**data, "settlement_index": "98"}),
+    ]
+    report = compare(orders, [])
+    assert report["matched"] == report["unmatched"] == 0
+    assert report["platform_inconsistent"] == 1
