@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Literal
+from email.utils import parsedate_to_datetime
+from typing import Literal, cast
 
 import httpx
+import structlog
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from websockets.asyncio.client import connect
 
@@ -26,6 +29,43 @@ from alpha_radar.market_data.providers.base import (
     ProviderStreamUpdate,
     ProviderTradeUpdate,
 )
+
+logger = structlog.get_logger(__name__)
+_RATE_CODES = {429, 10006, 10429}
+_RATE_HEADERS = (
+    "retry-after",
+    "x-bapi-limit",
+    "x-bapi-limit-status",
+    "x-bapi-limit-reset-timestamp",
+)
+
+
+class BybitRateLimited(Exception):
+    def __init__(self, delay: float) -> None:
+        super().__init__("Bybit public REST rate limited")
+        self.delay = delay
+
+
+def _rate_limit_delay(headers: httpx.Headers, now: datetime, *, ip_limit: bool) -> float:
+    delays = [600.0 if ip_limit else 2.0]
+    retry_after = headers.get("retry-after")
+    if retry_after is not None:
+        try:
+            delays.append(float(int(retry_after, 10)))
+        except (ValueError, OverflowError):
+            try:
+                when = cast(datetime, parsedate_to_datetime(retry_after))
+                if when.tzinfo is not None:
+                    delays.append((when - now).total_seconds())
+            except (ValueError, OverflowError):
+                pass
+    reset = headers.get("x-bapi-limit-reset-timestamp")
+    if reset is not None:
+        try:
+            delays.append(int(reset, 10) / 1000 - now.timestamp())
+        except (ValueError, OverflowError):
+            pass
+    return max(delay for delay in delays if math.isfinite(delay))
 
 
 class _BybitEnvelope(BaseModel):
@@ -113,6 +153,9 @@ class BybitMarketDataProvider:
         self.sleep = sleep
         self._request_lock = asyncio.Lock()
         self._last_request_at: float | None = None
+        self.rest_requests = 0
+        self.before_rest_request: Callable[[], Awaitable[None]] | None = None
+        self.defer_rest_requests: Callable[[float], Awaitable[None]] | None = None
 
     async def get_quote(self, instrument: MarketInstrumentRef) -> ProviderQuote:
         envelope = await self._get(
@@ -354,6 +397,8 @@ class BybitMarketDataProvider:
                 wait = self.request_interval_seconds - (now - self._last_request_at)
                 if wait > 0:
                     await self.sleep(wait)
+            if self.before_rest_request is not None:
+                await self.before_rest_request()
             self._last_request_at = asyncio.get_running_loop().time()
             async with httpx.AsyncClient(
                 base_url=self.base_url,
@@ -361,9 +406,42 @@ class BybitMarketDataProvider:
                 headers={"User-Agent": "Alpha-Radar/0.1"},
                 transport=self.transport,
             ) as client:
+                self.rest_requests += 1
                 response = await client.get(path, params=params)
-                response.raise_for_status()
-                envelope = _BybitEnvelope.model_validate(response.json())
+            ip_limit = response.status_code == 403 and (
+                "access too frequent" in response.text.lower()
+                or "rate limit" in response.text.lower()
+                or "too many visits" in response.text.lower()
+            )
+            payload: object = None
+            if response.is_success or ip_limit or response.status_code == 429:
+                try:
+                    payload = response.json()
+                except ValueError:
+                    if response.is_success:
+                        raise
+            fields = _message.validate_python(payload) if isinstance(payload, dict) else {}
+            code = fields.get("retCode")
+            code_limited = type(code) is int and code in _RATE_CODES
+            if ip_limit or response.status_code == 429 or code_limited:
+                delay = _rate_limit_delay(response.headers, self.clock(), ip_limit=ip_limit)
+                await logger.awarning(
+                    "market_bybit_rate_limited",
+                    endpoint=path,
+                    http_status=response.status_code,
+                    ret_code=code,
+                    retry_delay_seconds=delay,
+                    limit_headers={
+                        name: response.headers[name][:128]
+                        for name in _RATE_HEADERS
+                        if name in response.headers
+                    },
+                )
+                if self.defer_rest_requests is not None:
+                    await self.defer_rest_requests(delay)
+                raise BybitRateLimited(delay)
+            response.raise_for_status()
+            envelope = _BybitEnvelope.model_validate(payload)
         if envelope.retCode != 0:
             raise ValueError(f"Bybit request failed: {envelope.retMsg}")
         return envelope

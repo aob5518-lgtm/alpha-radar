@@ -3,6 +3,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+import structlog
+
 from alpha_radar.assets.service import AssetService
 from alpha_radar.errors import AppError
 from alpha_radar.market_data.constants import (
@@ -32,6 +34,8 @@ from alpha_radar.market_data.schemas import (
     MarketInstrumentResponse,
     MarketQuoteResponse,
 )
+
+logger = structlog.get_logger(__name__)
 
 
 class MarketDataService:
@@ -256,7 +260,11 @@ class MarketDataService:
         )
 
     async def ingest_candles(
-        self, instrument: MarketInstrument, provider_candles: list[ProviderCandle]
+        self,
+        instrument: MarketInstrument,
+        provider_candles: list[ProviderCandle],
+        *,
+        log_arrivals: bool = False,
     ) -> int:
         if not provider_candles:
             return 0
@@ -314,6 +322,19 @@ class MarketDataService:
             )
         await self.repository.upsert_candles(rows)
         await self.repository.commit()
+        if log_arrivals:
+            committed_at = datetime.now(UTC)
+            for candle in candles:
+                if self._as_utc(candle.open_time) not in existing:
+                    closed_at = self._as_utc(candle.close_time)
+                    await logger.ainfo(
+                        "market_closed_candle_ingested",
+                        provider=provider,
+                        interval=interval.value,
+                        instrument_id=str(instrument.id),
+                        closed_at=closed_at.isoformat(),
+                        close_to_commit_ms=round((committed_at - closed_at).total_seconds() * 1000),
+                    )
         return len(candles)
 
     async def fetch_and_ingest_quote(
@@ -344,7 +365,7 @@ class MarketDataService:
         """Persist only completed provider candles for bounded periodic maintenance."""
         candles = await provider.get_candles(self.instrument_ref(instrument), interval, limit=limit)
         return await self.ingest_candles(
-            instrument, [candle for candle in candles if candle.is_closed]
+            instrument, [candle for candle in candles if candle.is_closed], log_arrivals=True
         )
 
     @staticmethod

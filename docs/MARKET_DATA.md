@@ -94,6 +94,21 @@ docker compose exec worker celery -A alpha_radar.worker call \
   --args='["4h", 64]'
 ```
 
+Periodic 1m, 5m and 15m fetches start at offsets of 0, 6 and 12 seconds after the
+common boundary. Bybit workers share a short Redis cooldown only when the provider
+reports throttling. The cooldown honors provider recovery hints and extends any
+previous hold. A batch has 32 seconds from its first attempt and up to two Celery
+retries for unresolved instruments. A provider-wide limit defers the remaining
+batch instead of issuing additional REST requests. A temporary fault on one
+instrument preserves the other instruments' writes. A Redis claim suppresses
+duplicate work for the provider, interval, slot and attempt.
+
+Use `market_ingestion_batch`, `market_bybit_rate_limited` and
+`market_closed_candle_ingested` to compare attempt duration, per-instrument
+success, limit responses and first close-to-commit latency. Treat normal 30m
+evaluation outside the existing 90-second window separately from missing history
+inside that window.
+
 Each provider page contains at most 1,000 candles. The worker pages backward until the configured
 horizon, provider exhaustion, or page safety limit: 1m 7 days, 5m 30 days, 15m 90 days, 1h 365
 days, 4h 730 days, with 1d and 1w retaining all practical provider history. Writes are bulk,
