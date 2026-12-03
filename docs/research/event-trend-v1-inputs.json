@@ -1,0 +1,398 @@
+[
+  {
+    "symbol": "BTCUSDT",
+    "interval": "1m",
+    "source": "indexPriceKlines",
+    "rows": 220320,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:80f701b6e752ee9a04e9069472d6eb1165c4f379ee9cfd4c7bc11eb98a4a8175",
+      "2026-08:fecca0dd7c26a7476e69e501900da13fab1949b5e2c525bf6cafa15b28eb1d8a",
+      "2026-09:9cab5723088f92a2c6889ea8ae336806827e7c074e697a274da665c5ed3b8d24",
+      "2026-10:6ef7a52ecacafa300805de7d02e3a6729f2bdb8ad5926760cee5e983a8464c30",
+      "2026-11:70e35219e62c8fa4a63abfc502f532151f5ee85681f7372879c0df111f5fb97d"
+    ],
+    "manifest_sha256": "4530a6392fc95f68c4507dbe990e8fd47292ad8c80ce43f699d7fbca05f5a0e1"
+  },
+  {
+    "symbol": "BTCUSDT",
+    "interval": "5m",
+    "source": "indexPriceKlines",
+    "rows": 44064,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:e834ec3d4883e8cb6c9a5c32ab8d960a2361b79ab1ca60c3a6464a5ec088e38d",
+      "2026-08:318a755df10064a3c0fc433c41b04527ae0aac5bc572fda6316d0edb632d88c5",
+      "2026-09:87a939148e4279c4f49929cb5b35dc17b1d52798c81a93067965a8650663e84a",
+      "2026-10:c31c55be9701f400ebf98c1424bb6b43f12f25d1d1d6683a62194a69183ff310",
+      "2026-11:dd3e15a718b1a4a35b0579ada7d4dc375f4b1bcd456e869d6751f6fba5806170"
+    ],
+    "manifest_sha256": "c8424ec6c09ac123c6cc3a05ca9e5aa915f4b8deac7a63e1a6adedd2cbff041f"
+  },
+  {
+    "symbol": "BTCUSDT",
+    "interval": "15m",
+    "source": "indexPriceKlines",
+    "rows": 14688,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:950d5772746372e9ada1dffb715bff8a39f824e89e9a944b365b400dd8526253",
+      "2026-08:e44663cc221efe2f9e0dd5237bdc9ad41eb8cd256b71bfcc02087fd7cb4329ac",
+      "2026-09:e11381e66b093f72f09db6dfccd065aaa02d1ad567805255bb1669f096ef19a3",
+      "2026-10:0448417579252d9a4774a667edb326d86385e42491cb8e758b27493f85426027",
+      "2026-11:834595556c1482d5eb9c9b6f6ecbc6e1c601d4e7092aa704fec51a5076cb6b86"
+    ],
+    "manifest_sha256": "b069a59ae16c4770c47dd4149542d81d39cbeff79d5bf9722a644349fdf74834"
+  },
+  {
+    "symbol": "BTCUSDT",
+    "interval": "30m",
+    "source": "indexPriceKlines",
+    "rows": 7344,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:4d48ede5a68805f07760032d8cebb17adf6ddd291456410de46c50d4269efb13",
+      "2026-08:1c8aa4af48c9b7d4d215b474bdff779ba5beefd1f596fa808f47ac929b19e42a",
+      "2026-09:7c9f35f462a0d3f206b6c5d21cde1fac314683df7210f8d7c081606f25f4c489",
+      "2026-10:b5f27513aef1791d1425f871cc614df6853004c2254491bec2a7f5c68dd38629",
+      "2026-11:76188739946e344c7d3b003d737a85f98d2d0b21e6181e2835065d6d2fecdc98"
+    ],
+    "manifest_sha256": "bb3d548f7bb5fe59c49d52a27d318cbdee190cd83d7dca53ba246c16ed98a81c"
+  },
+  {
+    "symbol": "BTCUSDT",
+    "interval": "1h",
+    "source": "indexPriceKlines",
+    "rows": 3672,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:ba577e440f66a85c00e0233c28876986aa09ec50da11a26d504910330602938a",
+      "2026-08:74ec4dbd6aeaf82d1d9d978d9d45c216a83a401f3883ebee3169021c8f3b1a70",
+      "2026-09:523a8f70b5b5211e28208a6f8e518a76108a06e4fbaeedd4d0617b5cb50033da",
+      "2026-10:0fb179d5497fab504e933980ea8baf2a79945517787049c6e3917ee07c0679a0",
+      "2026-11:15a798d11019ad845d985bc7b42e2181b786ee6a36a270509712a52db863f3ca"
+    ],
+    "manifest_sha256": "63add64de80cec97fea34a1d96d51eeac177972fc19e07d70b61f2f821dcf4b5"
+  },
+  {
+    "symbol": "BTCUSDT",
+    "interval": "4h",
+    "source": "indexPriceKlines",
+    "rows": 918,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:56d5919497bd7fd56534d8cc2baca5e2e3ba45d796daf0acc017387cb1103278",
+      "2026-08:f8a6d1e2ea0b2e8f2df3df1ebf16bb88382294fda3a56362eefa94031f616d29",
+      "2026-09:cf1698da622a5096875af478ffea934803b05081a4619d59a244afc9f7fc6911",
+      "2026-10:3cbf5c0900a421454e3bc37405b7aafebeaa6b62aa24d933c491bed910be4f78",
+      "2026-11:72e73be8319fe228d6507326b338613fd1671cd505db2ea4d5d171cdf2afbc68"
+    ],
+    "manifest_sha256": "8f19956a0f0ba6dedefb63f881ad443972b7cef7160df752e2662ff77b1503fb"
+  },
+  {
+    "symbol": "BTCUSDT",
+    "interval": "1d",
+    "source": "indexPriceKlines",
+    "rows": 456,
+    "first_open": "2025-09-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2025-09:10233bd1c5b5f073b64112a29b6ade604b21a6f097ee965c45fb764717b815b0",
+      "2025-10:9ff17a7115077da969bd890b0783a1efadd688c6315553f9a159aafe7b54e4a8",
+      "2025-11:f09a5b3f79ebedffe8ccb75409e31696eb0ea83c9306a766cd687df1a6f213a8",
+      "2025-12:bc2cb2f2bc51fbafb0a55ce844549b9c79bec6ebddefb545cd9a7997a9782599",
+      "2026-01:bcb72db596eddbaf49942880ace7229815bc3385b8078001f5bb63038442f1d4",
+      "2026-02:2dcd28df7415696a87b5a28cd0b2eb627fc031ba28132ac33263c6415f304332",
+      "2026-03:dbef0cd6ab7e60d2602d9c47ab607e27a7c0c07eacce9db636de642ddf4cde82",
+      "2026-04:d647e875a2adf747cfeb6307eccce23822b4707385fd2c6e59eb79ec1c8ed826",
+      "2026-05:a5f05ab0e6accb464e96b87fccf08f1a09ca5588ad38d07782a64ebac488ced0",
+      "2026-06:69b8f9749be2e50644cac11f5d4fc9506f84c2ac5a6ab4ef121d1c85b2db109c",
+      "2026-07:e592cafb43f6cdf9cd1b9b07b9cf5b5cfbe786f41fd91218f51bf15e92e176ef",
+      "2026-08:2200e469c4678cc53f5562aa29cbf31b7ff35bfe65f8453df9655c66a9d5e972",
+      "2026-09:4a26fd65243d0df6ccf9c8eea6d789df21d1d724fd42fb65a5cd7dc4bf49e840",
+      "2026-10:59b7f88fbd948adc37b2e9287187dd15799ef09b9b1c33b5e57b42d3d2089e0d",
+      "2026-11:d8f76bc5077e883c77f456228a6390b96f505602f39087c52aa3fda8485ca957",
+      "daily/2026-06-29:7966432d2469c79af6922601958fb24b77377b48a37d55efdb58952b15273d5b"
+    ],
+    "manifest_sha256": "db27a999658ea4d48371a8ffb15df7a90d328597e50e55d571826759c5c3537c"
+  },
+  {
+    "symbol": "ETHUSDT",
+    "interval": "1m",
+    "source": "indexPriceKlines",
+    "rows": 220320,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:dd2524b6c7fbfcc8da296da3e8068818660f590f32f6467236cd0f1585b4bc73",
+      "2026-08:c463ef2d845320bfa3671d43e8c108f2f015ccf124b3684ffe4ab38793932bf6",
+      "2026-09:92dad98ac1b6577c30beba8cd6d25e6660f00bd9514bec4397159eb41ebe47c8",
+      "2026-10:60491cfb59896428f63bd6b64ed450e41da5af62159a6bd1b0c04a28a3f6db77",
+      "2026-11:ac6461cd8ba7cd4a3c2d909838129cfd06db3ae3958daea626c25831b6be0e06"
+    ],
+    "manifest_sha256": "305e9a4c873860e47911c59a7408efd8d10a29961433699c51c25cf90a3ba57f"
+  },
+  {
+    "symbol": "ETHUSDT",
+    "interval": "5m",
+    "source": "indexPriceKlines",
+    "rows": 44064,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:014ad9f51cc203a0ad7624e4ed3163eefafb702ae50b78d2c75aa2ea1609d005",
+      "2026-08:1acbfda5c41226922029d887d379cdd773d82e4f95d392e6833c72ac9b139f7f",
+      "2026-09:5e4565e3a5078fcdd3a3ab6ac866295d4d92feda4ca665fae5e2826d84ca1107",
+      "2026-10:d2d99e8501f3e58ecbfca594277980574c5148a9867f5f14f576391a76d227e0",
+      "2026-11:1d105388da4cecafe3c7fd8653e07d394ed08ccd8b44ea34e6f6dd86548f142f"
+    ],
+    "manifest_sha256": "c1a903ab9ea4fb6977c4047e6d83bd47c63b953ee2088de36cff7aaa78f9c369"
+  },
+  {
+    "symbol": "ETHUSDT",
+    "interval": "15m",
+    "source": "indexPriceKlines",
+    "rows": 14688,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:d29b17042362274303da2d246a78514953b5fc0666e0dd8124878a7e1f9c283e",
+      "2026-08:a2a03d07be7f93ef43d2b93b0c7c305fa6884171094777f94e7e0b5428846893",
+      "2026-09:aa81936ada5848285718cb1b5c1f92249d5a557eeb1d837f42647a0f3dc3bed5",
+      "2026-10:27ae72a7b7360ca92f50336102dc19ea9a638772cb045f83bcd9ae0f134b5b5f",
+      "2026-11:efcd002ba4bc99dbcc9942a54a3f9ff4ffe0c78ac8038b3a98c27274ca4996a0"
+    ],
+    "manifest_sha256": "67fbd39c1b07373b1eed6e9336ba30375b08271398f92b1ea5ab4b4549458eb6"
+  },
+  {
+    "symbol": "ETHUSDT",
+    "interval": "30m",
+    "source": "indexPriceKlines",
+    "rows": 7344,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:36ed719dae9242abe22fef6b1fd90d11d1316d55245ee08acdbe2e552cfca730",
+      "2026-08:c55c8023ceda7e41c7a850b90051bce83ba7917e93edf0ec71f8df052cab3629",
+      "2026-09:53fe29b15d35693f51bc626f8d815432935a707c9c74c0f49ea7d6062700951c",
+      "2026-10:663d00cb0f3a71d7148937692dd581d3540c57fa4e1abe72ed95e8d79de51f8e",
+      "2026-11:57740e5ee4307b22af02df971f126d00f7e495f1b989a2a7f61eb7fe55ffdc87"
+    ],
+    "manifest_sha256": "6189d7676e84834d1fda1f4bf565b749283e3b087a2d0bdc3671f0f5a38eab56"
+  },
+  {
+    "symbol": "ETHUSDT",
+    "interval": "1h",
+    "source": "indexPriceKlines",
+    "rows": 3672,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:46eb5d6570f395c2620df49dcca972ed9361dd90cbf6c7a90dfbe63e89777e0a",
+      "2026-08:3dff9f7463f2d91f580ad36843f1d2d560029ed5288912189073638545c50ff1",
+      "2026-09:83a5bef05bed2e183d1be477465497bc656d52320963a4a68523b4daa23d92f9",
+      "2026-10:500650e62d6016bb08465537976fb807e369c71445b9e8c44b129d9ac46666e1",
+      "2026-11:d8810f2d7a563527408deaa2b65ae63998d719d73d37c15f0161099bdef76389"
+    ],
+    "manifest_sha256": "e8256dbaca98daadbf72bc1a17dafe7ffaf458f036f77c44a02ad15d9936fc48"
+  },
+  {
+    "symbol": "ETHUSDT",
+    "interval": "4h",
+    "source": "indexPriceKlines",
+    "rows": 918,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:26068f406bcad09f66d719e5ff031096df14da4356447c5066ab0dbf5dfbc622",
+      "2026-08:466d6ffed82bf87876f86a756e462b0421497027c5271da970b1f123aad95d7c",
+      "2026-09:3cad77469ea3318bf869ea5099caa3918e3276ef1c70ae337e51d226117a9342",
+      "2026-10:f935111cfe370b23686c52ccc55eeec7cce76e421a75daf5a7de1451349cddfc",
+      "2026-11:a496d1e389eeb8a9917dd55102be20ffefa01d45a42d55c10591ed535136459b"
+    ],
+    "manifest_sha256": "8363a4f6141e9a1d1dde9b31ac535f964701a9ce4a43341fbe5e5dd8e6a87de0"
+  },
+  {
+    "symbol": "ETHUSDT",
+    "interval": "1d",
+    "source": "indexPriceKlines",
+    "rows": 456,
+    "first_open": "2025-09-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2025-09:830af6a34b167e6d1f432aaab3e827c751cb4cef746dfaa210df1fe68d7d1505",
+      "2025-10:e9b0938c1a45a5fc01e006336432dcbfa93734bd2fa40e04297f247914bf8643",
+      "2025-11:90bf1d543d5032205f7bd7ec3c581c23a96a0ae7406ea86d50e42b8d44839555",
+      "2025-12:d0330ef0173dc2e3ee8347f4ca56db46a41723203c7c3b3a8bbefa3dbd8ba8cf",
+      "2026-01:90c303327cc189bb79729813df477ce69d1cd059ae732d000dcea44788291fa0",
+      "2026-02:8d25103595e9fd4378338d48c90a9d645ea65cc2d0e5b0f8a98ce22c5a29de31",
+      "2026-03:69b7b2cc28e9df72b6055146c05be1574568aa44280c68a40a6af868b121c5e9",
+      "2026-04:b58cfb9ac6a36b8d32226151882cac83d827f881994a188fbe22262d5de283ba",
+      "2026-05:f53696c9a9fb1ed3e02688c19fc3302ad204e4d79db74e8e1d4d7ce166fa3dc6",
+      "2026-06:a426b7321ba509927d866cd360b8139adc27a170d78a1f3b947d09cd4c0f0d24",
+      "2026-07:42594049df13d18d16b97318e2bf8416dedcd54e153557e4317f6ebe5103ced2",
+      "2026-08:0db2dcb300a6c2ffa0e8e592cc0e7000c57776db168d3e3af32cb361ed8908d2",
+      "2026-09:f5a50c3b5fe1d4040d429e6687a0077400376f59bf7dc2ef4125fc92c7982b05",
+      "2026-10:e079b925f7bbd945f255cf2ca737096c92a1862511c8acc920dc02feb5265758",
+      "2026-11:a2d02c1b3f76bc02d527d5e4ab0f4e034f312a15121dad7b7936dab739010cdd",
+      "daily/2026-06-29:7250fa996244930b02418cb45cb355d6bec7581a13f735108e537baae52573e8"
+    ],
+    "manifest_sha256": "1990cc591386edc16b218a0101136b15a01de1e4c0c2ee1a5087cbcfd81f2573"
+  },
+  {
+    "symbol": "BTCUSDT",
+    "interval": "1m",
+    "source": "klines",
+    "rows": 220320,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:f18440bb58f0c7e1ff63cbb906132002877c4914540c8aebab920da6937cff73",
+      "2026-08:adfd0846ea580681aeb18a6bdf06660dcfcc1a7b6819ea2eecfc3c53240ec67a",
+      "2026-09:e1a821b5bf6b48d57da01c3e390b8a467a698155def5c18c2c63c0eb044a3247",
+      "2026-10:da3ed73cd4316854f48567321752ddc53f976cc37c9ef1fa57c1230eb0e17fec",
+      "2026-11:601a5e0db52ffa41f6738fce8e43c55bf9f2f7dc27b23f2ecc30f49a106c2aba"
+    ],
+    "manifest_sha256": "abd1109ac1e6fe1fca3c5ed7909a7e2534bbb9f3e3b0454a97b0fb0e877f99e8"
+  },
+  {
+    "symbol": "BTCUSDT",
+    "interval": "5m",
+    "source": "klines",
+    "rows": 44064,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:ec750f7aa69c8f842fa1464a90ad4aa92452cfa767df9e8d70dc484e466c8fc3",
+      "2026-08:14fd408e5d2902665c66b701e861b173568b66399e3fa462b94c766d209567d1",
+      "2026-09:3a2d163a2bd28ca614fa0840a92ecbcde0d9c4962b278dd619d5bf81a9918e26",
+      "2026-10:31dcc9c67516101f495ef9e290d271dd87b592d323dcb9aba50a5535c50d1d8d",
+      "2026-11:31f7e716ad098363e4ee8a16a62925e5832cc97d9e856a59149b79d96fccfca8"
+    ],
+    "manifest_sha256": "92f14f96ed9e36667ecf3c014886fc2e029dda3aed8f32e538443f9c495fb1c4"
+  },
+  {
+    "symbol": "BTCUSDT",
+    "interval": "15m",
+    "source": "klines",
+    "rows": 14688,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:10df439d8404a31fc55ed91fe0169b79db3fa3e7a8c83bc2eb704004eadea1c2",
+      "2026-08:0702d68a42de591fb39929d10327f1258ce1d59b9d81158c07e412029eb36306",
+      "2026-09:e879fa6903fd905201bd1f59e456773638cdf8c13848da79331cee89b0046964",
+      "2026-10:4c146566bbff66b73f4058120be7d2188d7cef4d2fd7c0deab8308233de80b85",
+      "2026-11:d90179e3b841e91700c1ff755417895982d927784e40aee171a867f4d5e2bc1c"
+    ],
+    "manifest_sha256": "f1c3ec8d1244c982a0434b16e50b37608ceb187d017f5a218d8de4cfba390106"
+  },
+  {
+    "symbol": "BTCUSDT",
+    "interval": "1h",
+    "source": "klines",
+    "rows": 3672,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:a09f135066ace6925ce051ddbbdd4345c103423fbe35d32b568942de978dcc7c",
+      "2026-08:b594301740cbb39818ba60f2835e4636aa06ad53308e25b1b312f1443fe0ccfe",
+      "2026-09:07ab960882feb6d3120673a851f2a654c4c3f31f3a74d1f3fc4b0351a8ee1483",
+      "2026-10:da0ec480b8857600067635308423022972e994d9dffe8b0251f0b7813018e2c8",
+      "2026-11:bff684195a3c84ca028e84066ed5557bdc603546058e3ae449a09dbce296a758"
+    ],
+    "manifest_sha256": "34d0ebb4f85e3657919c16bd630c63d0f8a89bd957c11810fe239895bc6e4bd6"
+  },
+  {
+    "symbol": "ETHUSDT",
+    "interval": "1m",
+    "source": "klines",
+    "rows": 220320,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:5c98ad0cfa152fbe08df59838ead7c8bbfa433af943bbfb4d082626ebee2d83e",
+      "2026-08:038b412935c3349e95b4abe3e9cec8a7fd521d16ce73fff3c2f92d605b252b9e",
+      "2026-09:c85c7ec631fa7fe3a90c30e4ef6a76aeac0b88be895872388d87a6a8fd3d2892",
+      "2026-10:41cd347fd1ed1875a3ba78e245e377626dcd68528f742ba7a72694158967e26f",
+      "2026-11:5eb887fc976aefa7bdffbe2696e31529287ec06e0cf73ea15472c10cac4ea075"
+    ],
+    "manifest_sha256": "fcd636c21e21b55d8c4826be755cbce5abd853017c7be0a6920e60461f7c5020"
+  },
+  {
+    "symbol": "ETHUSDT",
+    "interval": "5m",
+    "source": "klines",
+    "rows": 44064,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:2e9ba157f21fbcb97f108dd263d572cd0b4d6cc1db7cd54446f762f4ce3e6dda",
+      "2026-08:c7ac44cb1ac58dd231b1a94c9d68907e2b3a8079dbf2dd8a5e744a6234766d47",
+      "2026-09:143312487ffcc01c174156343fbf05ea48cbfa4e4602937caafb3e0ad3dbca9a",
+      "2026-10:10d747c6a14da77843520e78bbce65f9c2b685f6512cb8cea7fb2de5d3cc3908",
+      "2026-11:2802f233c1be3ccdb5535d72637dfb0bbe70d307d4f36d521829652ca07bed6d"
+    ],
+    "manifest_sha256": "075c361b003a18f3f58d3c3a859fb66a12a9469d30efc2d5bff76e528c5e7ae7"
+  },
+  {
+    "symbol": "ETHUSDT",
+    "interval": "15m",
+    "source": "klines",
+    "rows": 14688,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:6d35d18663150fc242eec9fb2f4d3ed220081c849994020f728e93556f7a9f50",
+      "2026-08:468f78cf3a11df085e538ae44edfe73ad9bf69ba8ab7bed83788aad26ad538bb",
+      "2026-09:1dc572ea53979b37c55d950b2a8ad337eb3846cdcfd85864a609c70c526d934a",
+      "2026-10:364819225740c57472bace9e2199ad02a581c9dad815994efaac1df10cfe19d2",
+      "2026-11:728a097b83370d36c3c286e3d8f8211e791b79c9939bfcce780adfe41bbe95fb"
+    ],
+    "manifest_sha256": "3c3c5579b97d607cef8cb66bfd3462c6727f22b64f7dc4237b1247b2795a2708"
+  },
+  {
+    "symbol": "ETHUSDT",
+    "interval": "1h",
+    "source": "klines",
+    "rows": 3672,
+    "first_open": "2026-07-01T00:00:00+00:00",
+    "last_close": "2026-12-01T00:00:00+00:00",
+    "internal_missing": 0,
+    "archives": [
+      "2026-07:2036043c65c50a1d9c817db4c93db0c97366851d7cc972efb8c5e951cb3b5cdd",
+      "2026-08:52ede96e424bdc696b4b7a30aa4f2f56cd32e58c6598400f25f7b3a8dc6cf50a",
+      "2026-09:f4331baae4c38dea1c123836808f3353473cc28e6c434ef38669698ae79599fc",
+      "2026-10:ead58fea8a5e4a3f173818428b7e32f0bacfda035896b96fd13a25f0823d5ff5",
+      "2026-11:6db354560bd588097a94b01c3053e9f51c90f1ee65d766d3ec7127ea25ae3f22"
+    ],
+    "manifest_sha256": "b0e041bf92114478c7cd4d3e94796ae575e70b59d0283955dd32519049aa3334"
+  }
+]
