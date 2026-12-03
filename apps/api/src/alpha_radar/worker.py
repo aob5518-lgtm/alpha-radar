@@ -32,21 +32,25 @@ app.conf.update(  # pyright: ignore[reportUnknownMemberType]
         "market-data-quotes-every-45-seconds": {
             "task": "alpha_radar.market_data.fetch_quotes",
             "schedule": 45.0,
+            "options": {"expires": 40},
         },
         "market-data-candles-1m": {
             "task": "alpha_radar.market_data.fetch_candles",
             "schedule": crontab(minute="*"),
             "args": ["1m", 3],
+            "options": {"expires": 40},
         },
         "market-data-candles-5m": {
             "task": "alpha_radar.market_data.fetch_candles",
             "schedule": crontab(minute="*/5"),
             "args": ["5m", 3],
+            "options": {"countdown": 6, "expires": 45},
         },
         "market-data-candles-15m": {
             "task": "alpha_radar.market_data.fetch_candles",
             "schedule": crontab(minute="*/15"),
             "args": ["15m", 3],
+            "options": {"countdown": 12, "expires": 50},
         },
         "market-data-candles-1h": {
             "task": "alpha_radar.market_data.fetch_candles",
