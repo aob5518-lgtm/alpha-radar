@@ -1,0 +1,997 @@
+{
+  "version": "event-precision-core.predeclared.1",
+  "rules_commit": "c79f66f27e4cb07acf92f368ae6d1e009eeb2a07",
+  "price_fidelity": "binance-usdm-index-minute-open-proxy",
+  "price_grade": "C",
+  "windows": [
+    {
+      "name": "development",
+      "start": 1764547200000,
+      "end": 1782864000000
+    },
+    {
+      "name": "selection",
+      "start": 1782864000000,
+      "end": 1788220800000
+    },
+    {
+      "name": "holdout",
+      "start": 1788220800000,
+      "end": 1796083200000
+    }
+  ],
+  "archive_market": "Binance USD-M BTCUSDT indexPriceKlines",
+  "warmup_start": "2025-11-01",
+  "complete_window_inputs": true,
+  "assessment": "historical_exploration",
+  "inputs": {
+    "5m": {
+      "expected": 113760,
+      "missing": 0,
+      "archives": [
+        {
+          "path": "indexPriceKlines/BTCUSDT/5m/BTCUSDT-5m-2025-11.zip",
+          "sha256": "650aac23a4e22bfe61547df2177b9f6e764d946f3ca6095e676af90f71c1af22",
+          "rows": 8640
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/5m/BTCUSDT-5m-2025-12.zip",
+          "sha256": "8e0ba47662ad8931d878b4a81d7349ac5dbf48f40acaab2917b2e087b9dc24d4",
+          "rows": 8928
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/5m/BTCUSDT-5m-2026-01.zip",
+          "sha256": "0fea1e6f80e718d04ba8d85f6143397be474115867044fbbf0d62e99bbfb87f1",
+          "rows": 8928
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/5m/BTCUSDT-5m-2026-02.zip",
+          "sha256": "e73dd763f5238252862093ab6cf6bc1760eab7a9cd3fb847f9857dace151ed07",
+          "rows": 8064
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/5m/BTCUSDT-5m-2026-03.zip",
+          "sha256": "58421fb5ec3ead180ef75b82abb75a00e5506cee1d93e074f5907869252e6f52",
+          "rows": 8928
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/5m/BTCUSDT-5m-2026-04.zip",
+          "sha256": "ee624d89082f4c180d1bc7eb9ae5b92e43b7fba9fe37174387104cf886943690",
+          "rows": 8640
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/5m/BTCUSDT-5m-2026-05.zip",
+          "sha256": "82a7ae47b49e0d7ee9cf7af619d40bcf59fcf4ebcaeec3448f4804f3e139b075",
+          "rows": 8928
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/5m/BTCUSDT-5m-2026-06.zip",
+          "sha256": "5960d455925651ff325d1f611e0584e2e0c0bc157a0c29ee91bb2efae736cff5",
+          "rows": 8352
+        },
+        {
+          "path": "daily/indexPriceKlines/BTCUSDT/5m/BTCUSDT-5m-2026-06-29.zip",
+          "sha256": "3e013d9db506e6327a8d0f40504517ede0303d8c46618665d727f6f82559de1a",
+          "rows": 288
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/5m/BTCUSDT-5m-2026-07.zip",
+          "sha256": "e834ec3d4883e8cb6c9a5c32ab8d960a2361b79ab1ca60c3a6464a5ec088e38d",
+          "rows": 8928
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/5m/BTCUSDT-5m-2026-08.zip",
+          "sha256": "318a755df10064a3c0fc433c41b04527ae0aac5bc572fda6316d0edb632d88c5",
+          "rows": 8928
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/5m/BTCUSDT-5m-2026-09.zip",
+          "sha256": "87a939148e4279c4f49929cb5b35dc17b1d52798c81a93067965a8650663e84a",
+          "rows": 8640
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/5m/BTCUSDT-5m-2026-10.zip",
+          "sha256": "c31c55be9701f400ebf98c1424bb6b43f12f25d1d1d6683a62194a69183ff310",
+          "rows": 8928
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/5m/BTCUSDT-5m-2026-11.zip",
+          "sha256": "dd3e15a718b1a4a35b0579ada7d4dc375f4b1bcd456e869d6751f6fba5806170",
+          "rows": 8640
+        }
+      ]
+    },
+    "1m": {
+      "expected": 525600,
+      "missing": 0,
+      "archives": [
+        {
+          "path": "indexPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2025-12.zip",
+          "sha256": "e2f0227c3b13ad81b3bce08209d71adddbe81f34543bab65a046598851687ff7",
+          "rows": 44640
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2026-01.zip",
+          "sha256": "e37eda30eea8714c1ee2f471d05c10f80baf41472733417552008b55e357e634",
+          "rows": 44640
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2026-02.zip",
+          "sha256": "cc5ceb6a4a32dd5bb3640776f6b4666e5a1e5daf102a10a575787a6f86be9c05",
+          "rows": 40320
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2026-03.zip",
+          "sha256": "0071e8c157b33c4f8e5f6add13685ad810138f48db279feceedee93e245136ca",
+          "rows": 44640
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2026-04.zip",
+          "sha256": "5c2d4d35c93e6f8dbecd93c0717b1eb1ee97ff9dd6423f450c536714c95cd07c",
+          "rows": 43200
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2026-05.zip",
+          "sha256": "f906f26715247ac0499532117fff07ff9c1912fc8175c2559b5c96fb00fd6df9",
+          "rows": 44640
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2026-06.zip",
+          "sha256": "151f9b2f9bf020fd2f5374bb3d3281b2809e59d57a58a66090fd2a419f3beb85",
+          "rows": 41760
+        },
+        {
+          "path": "daily/indexPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2026-06-29.zip",
+          "sha256": "dbdacedccd49d5dcdcf5a717266b1f71e00fe91773cf3db83c70e9523c16f2a1",
+          "rows": 1440
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2026-07.zip",
+          "sha256": "80f701b6e752ee9a04e9069472d6eb1165c4f379ee9cfd4c7bc11eb98a4a8175",
+          "rows": 44640
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2026-08.zip",
+          "sha256": "fecca0dd7c26a7476e69e501900da13fab1949b5e2c525bf6cafa15b28eb1d8a",
+          "rows": 44640
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2026-09.zip",
+          "sha256": "9cab5723088f92a2c6889ea8ae336806827e7c074e697a274da665c5ed3b8d24",
+          "rows": 43200
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2026-10.zip",
+          "sha256": "6ef7a52ecacafa300805de7d02e3a6729f2bdb8ad5926760cee5e983a8464c30",
+          "rows": 44640
+        },
+        {
+          "path": "indexPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2026-11.zip",
+          "sha256": "70e35219e62c8fa4a63abfc502f532151f5ee85681f7372879c0df111f5fb97d",
+          "rows": 43200
+        }
+      ]
+    }
+  },
+  "all": {
+    "raw": 2705,
+    "accepted": 76,
+    "not_in_result_cohort": 2629,
+    "participation": 0.02809611829944547,
+    "win": 49,
+    "loss": 27,
+    "tie": 0,
+    "unverified": 0,
+    "settled": 76,
+    "hit": 0.6447368421052632,
+    "settlement_coverage": 1.0,
+    "effective_coverage": 0.02809611829944547,
+    "tie_rate": 0.0,
+    "unverified_rate": 0.0,
+    "wilson": [
+      0.5325638551414964,
+      0.7429822123396488
+    ],
+    "weekly_bootstrap": [
+      0.5384615384615384,
+      0.76
+    ],
+    "roi": {
+      "1.70": "0.09605263157894736842105263158",
+      "1.75": "0.1282894736842105263157894737",
+      "1.80": "0.1605263157894736842105263158",
+      "1.85": "0.1927631578947368421052631579",
+      "1.90": "0.225"
+    },
+    "profit_factor": "1.451851851851851851851851852",
+    "longest_losses": 5,
+    "max_drawdown": "0.0004994805402381523215855510269",
+    "proxy_at_or_after_reference_expiry": 0,
+    "request_at_or_after_reference_expiry": 0,
+    "qualified_before_labels": 76,
+    "effective_directional": 76,
+    "minimum_sample_met": false,
+    "overlapping_eligible": 0,
+    "raw_qualification": {
+      "regime_rejected": 2629,
+      "eligible": 76
+    },
+    "raw_label_status": {
+      "loss": 1285,
+      "win": 1419,
+      "window_end_censored": 1
+    },
+    "eligible_label_status": {
+      "win": 49,
+      "loss": 27
+    }
+  },
+  "splits": {
+    "development": {
+      "raw": 1556,
+      "accepted": 50,
+      "not_in_result_cohort": 1506,
+      "participation": 0.032133676092544985,
+      "win": 32,
+      "loss": 18,
+      "tie": 0,
+      "unverified": 0,
+      "settled": 50,
+      "hit": 0.64,
+      "settlement_coverage": 1.0,
+      "effective_coverage": 0.032133676092544985,
+      "tie_rate": 0.0,
+      "unverified_rate": 0.0,
+      "wilson": [
+        0.5014101687611308,
+        0.7586125034815299
+      ],
+      "weekly_bootstrap": [
+        0.5,
+        0.7796610169491526
+      ],
+      "roi": {
+        "1.70": "0.088",
+        "1.75": "0.12",
+        "1.80": "0.152",
+        "1.85": "0.184",
+        "1.90": "0.216"
+      },
+      "profit_factor": "1.422222222222222222222222222",
+      "longest_losses": 5,
+      "max_drawdown": "0.0004994805402381523215855510269",
+      "proxy_at_or_after_reference_expiry": 0,
+      "request_at_or_after_reference_expiry": 0,
+      "qualified_before_labels": 50,
+      "effective_directional": 50,
+      "minimum_sample_met": false,
+      "overlapping_eligible": 0,
+      "raw_qualification": {
+        "regime_rejected": 1506,
+        "eligible": 50
+      },
+      "raw_label_status": {
+        "loss": 753,
+        "win": 803
+      },
+      "eligible_label_status": {
+        "win": 32,
+        "loss": 18
+      }
+    },
+    "selection": {
+      "raw": 466,
+      "accepted": 11,
+      "not_in_result_cohort": 455,
+      "participation": 0.023605150214592276,
+      "win": 7,
+      "loss": 4,
+      "tie": 0,
+      "unverified": 0,
+      "settled": 11,
+      "hit": 0.6363636363636364,
+      "settlement_coverage": 1.0,
+      "effective_coverage": 0.023605150214592276,
+      "tie_rate": 0.0,
+      "unverified_rate": 0.0,
+      "wilson": [
+        0.3538011745078556,
+        0.8483352890463207
+      ],
+      "weekly_bootstrap": [
+        0.3333333333333333,
+        0.9166666666666666
+      ],
+      "roi": {
+        "1.70": "0.08181818181818181818181818182",
+        "1.75": "0.1136363636363636363636363636",
+        "1.80": "0.1454545454545454545454545455",
+        "1.85": "0.1772727272727272727272727273",
+        "1.90": "0.2090909090909090909090909091"
+      },
+      "profit_factor": "1.40",
+      "longest_losses": 2,
+      "max_drawdown": "0.0002399040383846461415433826469",
+      "proxy_at_or_after_reference_expiry": 0,
+      "request_at_or_after_reference_expiry": 0,
+      "qualified_before_labels": 11,
+      "effective_directional": 11,
+      "minimum_sample_met": false,
+      "overlapping_eligible": 0,
+      "raw_qualification": {
+        "regime_rejected": 455,
+        "eligible": 11
+      },
+      "raw_label_status": {
+        "win": 247,
+        "loss": 219
+      },
+      "eligible_label_status": {
+        "win": 7,
+        "loss": 4
+      }
+    },
+    "holdout": {
+      "raw": 683,
+      "accepted": 15,
+      "not_in_result_cohort": 668,
+      "participation": 0.021961932650073207,
+      "win": 10,
+      "loss": 5,
+      "tie": 0,
+      "unverified": 0,
+      "settled": 15,
+      "hit": 0.6666666666666666,
+      "settlement_coverage": 1.0,
+      "effective_coverage": 0.021961932650073207,
+      "tie_rate": 0.0,
+      "unverified_rate": 0.0,
+      "wilson": [
+        0.41713547738520396,
+        0.8482367556028493
+      ],
+      "weekly_bootstrap": [
+        0.46153846153846156,
+        0.8666666666666667
+      ],
+      "roi": {
+        "1.70": "0.1333333333333333333333333333",
+        "1.75": "0.1666666666666666666666666667",
+        "1.80": "0.20",
+        "1.85": "0.2333333333333333333333333333",
+        "1.90": "0.2666666666666666666666666667"
+      },
+      "profit_factor": "1.60",
+      "longest_losses": 2,
+      "max_drawdown": "0.0002198856594570823171950585695",
+      "proxy_at_or_after_reference_expiry": 0,
+      "request_at_or_after_reference_expiry": 0,
+      "qualified_before_labels": 15,
+      "effective_directional": 15,
+      "minimum_sample_met": false,
+      "overlapping_eligible": 0,
+      "raw_qualification": {
+        "regime_rejected": 668,
+        "eligible": 15
+      },
+      "raw_label_status": {
+        "win": 369,
+        "loss": 313,
+        "window_end_censored": 1
+      },
+      "eligible_label_status": {
+        "win": 10,
+        "loss": 5
+      }
+    }
+  },
+  "months": {
+    "2025-12": {
+      "raw": 229,
+      "accepted": 9,
+      "not_in_result_cohort": 220,
+      "participation": 0.039301310043668124,
+      "win": 6,
+      "loss": 3,
+      "tie": 0,
+      "unverified": 0,
+      "settled": 9,
+      "hit": 0.6666666666666666,
+      "settlement_coverage": 1.0,
+      "effective_coverage": 0.039301310043668124,
+      "tie_rate": 0.0,
+      "unverified_rate": 0.0,
+      "wilson": [
+        0.3542021355804034,
+        0.8794161816130857
+      ],
+      "weekly_bootstrap": [
+        0.4166666666666667,
+        1.0
+      ],
+      "roi": {
+        "1.70": "0.1333333333333333333333333333",
+        "1.75": "0.1666666666666666666666666667",
+        "1.80": "0.20",
+        "1.85": "0.2333333333333333333333333333",
+        "1.90": "0.2666666666666666666666666667"
+      },
+      "profit_factor": "1.60",
+      "longest_losses": 2,
+      "max_drawdown": "0.0001999840012798976081913446924",
+      "proxy_at_or_after_reference_expiry": 0,
+      "request_at_or_after_reference_expiry": 0,
+      "qualified_before_labels": 9,
+      "effective_directional": 9,
+      "minimum_sample_met": false,
+      "overlapping_eligible": 0,
+      "raw_qualification": {
+        "regime_rejected": 220,
+        "eligible": 9
+      },
+      "raw_label_status": {
+        "loss": 108,
+        "win": 121
+      },
+      "eligible_label_status": {
+        "win": 6,
+        "loss": 3
+      }
+    },
+    "2026-01": {
+      "raw": 228,
+      "accepted": 14,
+      "not_in_result_cohort": 214,
+      "participation": 0.06140350877192982,
+      "win": 10,
+      "loss": 4,
+      "tie": 0,
+      "unverified": 0,
+      "settled": 14,
+      "hit": 0.7142857142857143,
+      "settlement_coverage": 1.0,
+      "effective_coverage": 0.06140350877192982,
+      "tie_rate": 0.0,
+      "unverified_rate": 0.0,
+      "wilson": [
+        0.453509156701075,
+        0.8827862135542279
+      ],
+      "weekly_bootstrap": [
+        0.42857142857142855,
+        1.0
+      ],
+      "roi": {
+        "1.70": "0.2142857142857142857142857143",
+        "1.75": "0.25",
+        "1.80": "0.2857142857142857142857142857",
+        "1.85": "0.3214285714285714285714285714",
+        "1.90": "0.3571428571428571428571428571"
+      },
+      "profit_factor": "2.00",
+      "longest_losses": 2,
+      "max_drawdown": "0.0002",
+      "proxy_at_or_after_reference_expiry": 0,
+      "request_at_or_after_reference_expiry": 0,
+      "qualified_before_labels": 14,
+      "effective_directional": 14,
+      "minimum_sample_met": false,
+      "overlapping_eligible": 0,
+      "raw_qualification": {
+        "regime_rejected": 214,
+        "eligible": 14
+      },
+      "raw_label_status": {
+        "loss": 114,
+        "win": 114
+      },
+      "eligible_label_status": {
+        "loss": 4,
+        "win": 10
+      }
+    },
+    "2026-02": {
+      "raw": 185,
+      "accepted": 5,
+      "not_in_result_cohort": 180,
+      "participation": 0.02702702702702703,
+      "win": 4,
+      "loss": 1,
+      "tie": 0,
+      "unverified": 0,
+      "settled": 5,
+      "hit": 0.8,
+      "settlement_coverage": 1.0,
+      "effective_coverage": 0.02702702702702703,
+      "tie_rate": 0.0,
+      "unverified_rate": 0.0,
+      "wilson": [
+        0.3755346297625348,
+        0.9637758913675682
+      ],
+      "weekly_bootstrap": null,
+      "roi": {
+        "1.70": "0.36",
+        "1.75": "0.40",
+        "1.80": "0.44",
+        "1.85": "0.48",
+        "1.90": "0.52"
+      },
+      "profit_factor": "3.20",
+      "longest_losses": 1,
+      "max_drawdown": "0.00009998400255959046552551591745",
+      "proxy_at_or_after_reference_expiry": 0,
+      "request_at_or_after_reference_expiry": 0,
+      "qualified_before_labels": 5,
+      "effective_directional": 5,
+      "minimum_sample_met": false,
+      "overlapping_eligible": 0,
+      "raw_qualification": {
+        "regime_rejected": 180,
+        "eligible": 5
+      },
+      "raw_label_status": {
+        "win": 90,
+        "loss": 95
+      },
+      "eligible_label_status": {
+        "win": 4,
+        "loss": 1
+      }
+    },
+    "2026-03": {
+      "raw": 228,
+      "accepted": 3,
+      "not_in_result_cohort": 225,
+      "participation": 0.013157894736842105,
+      "win": 2,
+      "loss": 1,
+      "tie": 0,
+      "unverified": 0,
+      "settled": 3,
+      "hit": 0.6666666666666666,
+      "settlement_coverage": 1.0,
+      "effective_coverage": 0.013157894736842105,
+      "tie_rate": 0.0,
+      "unverified_rate": 0.0,
+      "wilson": [
+        0.20765960080205476,
+        0.9385080552796012
+      ],
+      "weekly_bootstrap": null,
+      "roi": {
+        "1.70": "0.1333333333333333333333333333",
+        "1.75": "0.1666666666666666666666666667",
+        "1.80": "0.20",
+        "1.85": "0.2333333333333333333333333333",
+        "1.90": "0.2666666666666666666666666667"
+      },
+      "profit_factor": "1.60",
+      "longest_losses": 1,
+      "max_drawdown": "0.0001",
+      "proxy_at_or_after_reference_expiry": 0,
+      "request_at_or_after_reference_expiry": 0,
+      "qualified_before_labels": 3,
+      "effective_directional": 3,
+      "minimum_sample_met": false,
+      "overlapping_eligible": 0,
+      "raw_qualification": {
+        "regime_rejected": 225,
+        "eligible": 3
+      },
+      "raw_label_status": {
+        "loss": 121,
+        "win": 107
+      },
+      "eligible_label_status": {
+        "loss": 1,
+        "win": 2
+      }
+    },
+    "2026-04": {
+      "raw": 228,
+      "accepted": 7,
+      "not_in_result_cohort": 221,
+      "participation": 0.03070175438596491,
+      "win": 4,
+      "loss": 3,
+      "tie": 0,
+      "unverified": 0,
+      "settled": 7,
+      "hit": 0.5714285714285714,
+      "settlement_coverage": 1.0,
+      "effective_coverage": 0.03070175438596491,
+      "tie_rate": 0.0,
+      "unverified_rate": 0.0,
+      "wilson": [
+        0.2504583645276634,
+        0.8417801447485258
+      ],
+      "weekly_bootstrap": [
+        0.25,
+        1.0
+      ],
+      "roi": {
+        "1.70": "-0.02857142857142857142857142857",
+        "1.75": "0.00",
+        "1.80": "0.02857142857142857142857142857",
+        "1.85": "0.05714285714285714285714285714",
+        "1.90": "0.08571428571428571428571428571"
+      },
+      "profit_factor": "1.066666666666666666666666667",
+      "longest_losses": 2,
+      "max_drawdown": "0.0002",
+      "proxy_at_or_after_reference_expiry": 0,
+      "request_at_or_after_reference_expiry": 0,
+      "qualified_before_labels": 7,
+      "effective_directional": 7,
+      "minimum_sample_met": false,
+      "overlapping_eligible": 0,
+      "raw_qualification": {
+        "regime_rejected": 221,
+        "eligible": 7
+      },
+      "raw_label_status": {
+        "win": 127,
+        "loss": 101
+      },
+      "eligible_label_status": {
+        "loss": 3,
+        "win": 4
+      }
+    },
+    "2026-05": {
+      "raw": 244,
+      "accepted": 6,
+      "not_in_result_cohort": 238,
+      "participation": 0.02459016393442623,
+      "win": 2,
+      "loss": 4,
+      "tie": 0,
+      "unverified": 0,
+      "settled": 6,
+      "hit": 0.3333333333333333,
+      "settlement_coverage": 1.0,
+      "effective_coverage": 0.02459016393442623,
+      "tie_rate": 0.0,
+      "unverified_rate": 0.0,
+      "wilson": [
+        0.09677141110578363,
+        0.7000066848616004
+      ],
+      "weekly_bootstrap": null,
+      "roi": {
+        "1.70": "-0.4333333333333333333333333333",
+        "1.75": "-0.4166666666666666666666666667",
+        "1.80": "-0.40",
+        "1.85": "-0.3833333333333333333333333333",
+        "1.90": "-0.3666666666666666666666666667"
+      },
+      "profit_factor": "0.40",
+      "longest_losses": 4,
+      "max_drawdown": "0.0003999360102383618621020636698",
+      "proxy_at_or_after_reference_expiry": 0,
+      "request_at_or_after_reference_expiry": 0,
+      "qualified_before_labels": 6,
+      "effective_directional": 6,
+      "minimum_sample_met": false,
+      "overlapping_eligible": 0,
+      "raw_qualification": {
+        "regime_rejected": 238,
+        "eligible": 6
+      },
+      "raw_label_status": {
+        "win": 127,
+        "loss": 117
+      },
+      "eligible_label_status": {
+        "win": 2,
+        "loss": 4
+      }
+    },
+    "2026-06": {
+      "raw": 214,
+      "accepted": 6,
+      "not_in_result_cohort": 208,
+      "participation": 0.028037383177570093,
+      "win": 4,
+      "loss": 2,
+      "tie": 0,
+      "unverified": 0,
+      "settled": 6,
+      "hit": 0.6666666666666666,
+      "settlement_coverage": 1.0,
+      "effective_coverage": 0.028037383177570093,
+      "tie_rate": 0.0,
+      "unverified_rate": 0.0,
+      "wilson": [
+        0.29999331513839955,
+        0.9032285888942164
+      ],
+      "weekly_bootstrap": null,
+      "roi": {
+        "1.70": "0.1333333333333333333333333333",
+        "1.75": "0.1666666666666666666666666667",
+        "1.80": "0.20",
+        "1.85": "0.2333333333333333333333333333",
+        "1.90": "0.2666666666666666666666666667"
+      },
+      "profit_factor": "1.60",
+      "longest_losses": 1,
+      "max_drawdown": "0.0001",
+      "proxy_at_or_after_reference_expiry": 0,
+      "request_at_or_after_reference_expiry": 0,
+      "qualified_before_labels": 6,
+      "effective_directional": 6,
+      "minimum_sample_met": false,
+      "overlapping_eligible": 0,
+      "raw_qualification": {
+        "regime_rejected": 208,
+        "eligible": 6
+      },
+      "raw_label_status": {
+        "win": 117,
+        "loss": 97
+      },
+      "eligible_label_status": {
+        "loss": 2,
+        "win": 4
+      }
+    },
+    "2026-07": {
+      "raw": 230,
+      "accepted": 6,
+      "not_in_result_cohort": 224,
+      "participation": 0.02608695652173913,
+      "win": 5,
+      "loss": 1,
+      "tie": 0,
+      "unverified": 0,
+      "settled": 6,
+      "hit": 0.8333333333333334,
+      "settlement_coverage": 1.0,
+      "effective_coverage": 0.02608695652173913,
+      "tie_rate": 0.0,
+      "unverified_rate": 0.0,
+      "wilson": [
+        0.43649717781353975,
+        0.9699466302516921
+      ],
+      "weekly_bootstrap": null,
+      "roi": {
+        "1.70": "0.4166666666666666666666666667",
+        "1.75": "0.4583333333333333333333333333",
+        "1.80": "0.50",
+        "1.85": "0.5416666666666666666666666667",
+        "1.90": "0.5833333333333333333333333333"
+      },
+      "profit_factor": "4.00",
+      "longest_losses": 1,
+      "max_drawdown": "0.00009996001599360255897640943623",
+      "proxy_at_or_after_reference_expiry": 0,
+      "request_at_or_after_reference_expiry": 0,
+      "qualified_before_labels": 6,
+      "effective_directional": 6,
+      "minimum_sample_met": false,
+      "overlapping_eligible": 0,
+      "raw_qualification": {
+        "regime_rejected": 224,
+        "eligible": 6
+      },
+      "raw_label_status": {
+        "win": 114,
+        "loss": 116
+      },
+      "eligible_label_status": {
+        "win": 5,
+        "loss": 1
+      }
+    },
+    "2026-08": {
+      "raw": 236,
+      "accepted": 5,
+      "not_in_result_cohort": 231,
+      "participation": 0.0211864406779661,
+      "win": 2,
+      "loss": 3,
+      "tie": 0,
+      "unverified": 0,
+      "settled": 5,
+      "hit": 0.4,
+      "settlement_coverage": 1.0,
+      "effective_coverage": 0.0211864406779661,
+      "tie_rate": 0.0,
+      "unverified_rate": 0.0,
+      "wilson": [
+        0.11762077423265177,
+        0.7692757187239805
+      ],
+      "weekly_bootstrap": [
+        0.0,
+        0.75
+      ],
+      "roi": {
+        "1.70": "-0.32",
+        "1.75": "-0.30",
+        "1.80": "-0.28",
+        "1.85": "-0.26",
+        "1.90": "-0.24"
+      },
+      "profit_factor": "0.5333333333333333333333333333",
+      "longest_losses": 2,
+      "max_drawdown": "0.0001999880007199568025918444893",
+      "proxy_at_or_after_reference_expiry": 0,
+      "request_at_or_after_reference_expiry": 0,
+      "qualified_before_labels": 5,
+      "effective_directional": 5,
+      "minimum_sample_met": false,
+      "overlapping_eligible": 0,
+      "raw_qualification": {
+        "regime_rejected": 231,
+        "eligible": 5
+      },
+      "raw_label_status": {
+        "win": 133,
+        "loss": 103
+      },
+      "eligible_label_status": {
+        "loss": 3,
+        "win": 2
+      }
+    },
+    "2026-09": {
+      "raw": 225,
+      "accepted": 5,
+      "not_in_result_cohort": 220,
+      "participation": 0.022222222222222223,
+      "win": 4,
+      "loss": 1,
+      "tie": 0,
+      "unverified": 0,
+      "settled": 5,
+      "hit": 0.8,
+      "settlement_coverage": 1.0,
+      "effective_coverage": 0.022222222222222223,
+      "tie_rate": 0.0,
+      "unverified_rate": 0.0,
+      "wilson": [
+        0.3755346297625348,
+        0.9637758913675682
+      ],
+      "weekly_bootstrap": [
+        0.5714285714285714,
+        1.0
+      ],
+      "roi": {
+        "1.70": "0.36",
+        "1.75": "0.40",
+        "1.80": "0.44",
+        "1.85": "0.48",
+        "1.90": "0.52"
+      },
+      "profit_factor": "3.20",
+      "longest_losses": 1,
+      "max_drawdown": "0.00009999200063994880409567234621",
+      "proxy_at_or_after_reference_expiry": 0,
+      "request_at_or_after_reference_expiry": 0,
+      "qualified_before_labels": 5,
+      "effective_directional": 5,
+      "minimum_sample_met": false,
+      "overlapping_eligible": 0,
+      "raw_qualification": {
+        "regime_rejected": 220,
+        "eligible": 5
+      },
+      "raw_label_status": {
+        "win": 121,
+        "loss": 104
+      },
+      "eligible_label_status": {
+        "win": 4,
+        "loss": 1
+      }
+    },
+    "2026-10": {
+      "raw": 221,
+      "accepted": 3,
+      "not_in_result_cohort": 218,
+      "participation": 0.013574660633484163,
+      "win": 2,
+      "loss": 1,
+      "tie": 0,
+      "unverified": 0,
+      "settled": 3,
+      "hit": 0.6666666666666666,
+      "settlement_coverage": 1.0,
+      "effective_coverage": 0.013574660633484163,
+      "tie_rate": 0.0,
+      "unverified_rate": 0.0,
+      "wilson": [
+        0.20765960080205476,
+        0.9385080552796012
+      ],
+      "weekly_bootstrap": null,
+      "roi": {
+        "1.70": "0.1333333333333333333333333333",
+        "1.75": "0.1666666666666666666666666667",
+        "1.80": "0.20",
+        "1.85": "0.2333333333333333333333333333",
+        "1.90": "0.2666666666666666666666666667"
+      },
+      "profit_factor": "1.60",
+      "longest_losses": 1,
+      "max_drawdown": "0.00009998400255959046552551591745",
+      "proxy_at_or_after_reference_expiry": 0,
+      "request_at_or_after_reference_expiry": 0,
+      "qualified_before_labels": 3,
+      "effective_directional": 3,
+      "minimum_sample_met": false,
+      "overlapping_eligible": 0,
+      "raw_qualification": {
+        "regime_rejected": 218,
+        "eligible": 3
+      },
+      "raw_label_status": {
+        "loss": 107,
+        "win": 114
+      },
+      "eligible_label_status": {
+        "win": 2,
+        "loss": 1
+      }
+    },
+    "2026-11": {
+      "raw": 237,
+      "accepted": 7,
+      "not_in_result_cohort": 230,
+      "participation": 0.029535864978902954,
+      "win": 4,
+      "loss": 3,
+      "tie": 0,
+      "unverified": 0,
+      "settled": 7,
+      "hit": 0.5714285714285714,
+      "settlement_coverage": 1.0,
+      "effective_coverage": 0.029535864978902954,
+      "tie_rate": 0.0,
+      "unverified_rate": 0.0,
+      "wilson": [
+        0.2504583645276634,
+        0.8417801447485258
+      ],
+      "weekly_bootstrap": [
+        0.16666666666666666,
+        0.875
+      ],
+      "roi": {
+        "1.70": "-0.02857142857142857142857142857",
+        "1.75": "0.00",
+        "1.80": "0.02857142857142857142857142857",
+        "1.85": "0.05714285714285714285714285714",
+        "1.90": "0.08571428571428571428571428571"
+      },
+      "profit_factor": "1.066666666666666666666666667",
+      "longest_losses": 2,
+      "max_drawdown": "0.0002199472126689594497320643046",
+      "proxy_at_or_after_reference_expiry": 0,
+      "request_at_or_after_reference_expiry": 0,
+      "qualified_before_labels": 7,
+      "effective_directional": 7,
+      "minimum_sample_met": false,
+      "overlapping_eligible": 0,
+      "raw_qualification": {
+        "regime_rejected": 230,
+        "eligible": 7
+      },
+      "raw_label_status": {
+        "loss": 102,
+        "win": 134,
+        "window_end_censored": 1
+      },
+      "eligible_label_status": {
+        "win": 4,
+        "loss": 3
+      }
+    }
+  }
+}
