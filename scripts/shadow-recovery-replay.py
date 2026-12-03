@@ -166,7 +166,11 @@ def replay(
                     risk_count += 1
                     if risk_count >= (losses or cfg["max_consecutive_losses"]):
                         if shadow_wins and current_episode is None:
-                            current_episode = {"trigger_at": at, "ended_at": None}
+                            current_episode = {
+                                "trigger_at": at,
+                                "shadow_started_at": None,
+                                "ended_at": None,
+                            }
                             episodes.append(current_episode)
                             success_count = 0
                         elif not shadow_wins:
@@ -179,6 +183,8 @@ def replay(
         normal = {
             key: item for key, item in active.items() if item["reason"] == "opened"
         }
+        if current_episode and not normal and current_episode["shadow_started_at"] is None:
+            current_episode["shadow_started_at"] = at
         if exposed_at and not normal:
             exposure.append((exposed_at, at))
             exposed_at = None
@@ -250,14 +256,17 @@ def replay(
                 reason = "max_active_bets"
             elif stake < CENT or stake > balance - reserved:
                 reason = "insufficient_bankroll"
-            elif current_episode:
-                reason = (
-                    "draining" if normal else "shadow_busy" if shadow_key else "shadow"
-                )
             elif (
                 shadow_wins and recovered_at and signal["generated_at"] <= recovered_at
             ):
                 reason = "predates_recovery"
+            elif current_episode:
+                if normal:
+                    reason = "draining"
+                elif signal["generated_at"] <= current_episode["shadow_started_at"]:
+                    reason = "before_shadow"
+                else:
+                    reason = "shadow_busy" if shadow_key else "shadow"
             elif one_direction and same_direction:
                 reason = "same_direction"
             elif budget < stake + reserved:

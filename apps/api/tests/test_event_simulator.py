@@ -180,7 +180,9 @@ def test_shadow_daily_limit_and_post_recovery_freshness() -> None:
     current = run(settings)
     current.current_bankroll = Decimal(9500)
     switch = RecoverySwitch(activated_at=AT - timedelta(minutes=5))
-    episode = RecoveryEpisode(triggered_at=AT - timedelta(minutes=4))
+    episode = RecoveryEpisode(
+        triggered_at=AT - timedelta(minutes=4), shadow_started_at=AT - timedelta(minutes=1)
+    )
     row, assessment = signal()
     assert decision(current, settings, row, assessment, [], AT, switch, episode, False) == (
         "shadow_opened"

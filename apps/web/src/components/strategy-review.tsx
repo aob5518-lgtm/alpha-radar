@@ -285,12 +285,29 @@ function Details({
                 f.amount(r.recovery.shadow.hypothetical_pnl),
               ],
               [
-                t("恢复首笔 胜／负", "First after recovery W / L"),
-                `${r.recovery.first.wins} / ${r.recovery.first.losses} · ${f.amount(r.recovery.first.net_pnl)}`,
+                t(
+                  "恢复首笔 胜／负／作废／待结",
+                  "First after recovery W / L / Void / Pending",
+                ),
+                r.recovery.first.samples
+                  ? `${r.recovery.first.wins} / ${r.recovery.first.losses} / ${r.recovery.first.voids} / ${r.recovery.first.pending} · n=${r.recovery.first.samples} · ${f.amount(r.recovery.first.net_pnl)}`
+                  : "—",
               ],
               [
-                t("恢复前三笔 胜／负", "First three after recovery W / L"),
-                `${r.recovery.first_three.wins} / ${r.recovery.first_three.losses} · ${f.amount(r.recovery.first_three.net_pnl)}`,
+                t(
+                  "恢复前三笔 胜／负／作废／待结",
+                  "First three after recovery W / L / Void / Pending",
+                ),
+                r.recovery.first_three.samples
+                  ? `${r.recovery.first_three.wins} / ${r.recovery.first_three.losses} / ${r.recovery.first_three.voids} / ${r.recovery.first_three.pending} · n=${r.recovery.first_three.samples} · ${f.amount(r.recovery.first_three.net_pnl)}`
+                  : "—",
+              ],
+              [
+                t(
+                  "恢复后无订单／不足三笔",
+                  "Recoveries with no orders / fewer than three",
+                ),
+                `${r.recovery.recoveries_without_orders} / ${r.recovery.recoveries_with_fewer_than_three}`,
               ],
               ...Object.entries(r.recovery.normal_orders_by_version).map(
                 ([version, count]): [string, number] => [version, count],
@@ -299,9 +316,11 @@ function Details({
           />
           <p className="text-xs text-[var(--muted)]">
             {t(
-              "影子结果来自独立验证单，正常资金曲线只包含正常模拟订单。",
-              "Shadow results come from separate verification orders. Equity uses only normal paper orders.",
-            )}
+              "影子单按创建时间归入本周期，结果取周期资金截止时点。后续表现按本周期的恢复事件归组，可跨周期观察。",
+              "Shadow orders belong to the period of creation, with outcomes as of the funds cutoff. Follow-up groups by recovery time and can span periods.",
+            )}{" "}
+            {t("后续观察截止", "Follow-up observed through")}{" "}
+            {f.time(r.recovery.follow_up_observed_through)}
           </p>
         </details>
       )}

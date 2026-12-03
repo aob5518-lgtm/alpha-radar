@@ -42,6 +42,7 @@ async def new_run(
             status_code=409, code="stale_simulation", message="Reload the current simulation."
         )
     if current:
+        await recovery.require_reconciled(session, current.id)
         current.status = "archived"
         current.stopped_at = current.stopped_at or now
         episode = await recovery.active_episode(session, current.id)
@@ -92,6 +93,7 @@ async def control_run(
             status_code=409, code="stale_simulation", message="Reload the current simulation."
         )
     if running and current.status == "paused":
+        await recovery.require_reconciled(session, current.id)
         current.status = "running"
         current.stopped_at = None
         current.accept_after = now
@@ -191,6 +193,10 @@ async def process_tick(session: AsyncSession, *, at: datetime | None = None) -> 
     settled = opened = skipped = shadow_opened = 0
     current = await repo.current()
     switch = await session.get(RecoverySwitch, current.id) if current else None
+    if switch and switch.rollback_checkpoint is not None:
+        # Freeze the checkpoint until the old worker's settlements are reconciled.
+        await session.commit()
+        return {"opened": 0, "settled": 0, "skipped": 0, "shadow_opened": 0, "shadow_settled": 0}
     episode = (
         await recovery.active_episode(session, switch.simulation_session_id) if switch else None
     )

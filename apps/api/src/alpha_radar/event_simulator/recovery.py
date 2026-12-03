@@ -112,6 +112,83 @@ async def activate(
     return switch
 
 
+def reconciliation_required() -> AppError:
+    return AppError(
+        status_code=409,
+        code="recovery_reconciliation_required",
+        message="Keep paper simulation paused and reconcile the rollback settlements first.",
+    )
+
+
+async def require_reconciled(db: AsyncSession, run_id: UUID) -> None:
+    switch = await db.get(RecoverySwitch, run_id)
+    if switch and switch.rollback_checkpoint is not None:
+        raise reconciliation_required()
+
+
+async def rollback(
+    db: AsyncSession, expected: UUID, *, reconcile: bool, at: datetime | None = None
+) -> None:
+    repo = SimulatorRepository(db)
+    await repo.lock()
+    now = at or datetime.now(UTC)
+    run = await repo.current()
+    if run is None or run.id != expected:
+        raise AppError(
+            status_code=409, code="stale_simulation", message="Reload the current simulation."
+        )
+    switch = await db.get(RecoverySwitch, run.id)
+    if reconcile:
+        if run.status != "paused":
+            raise reconciliation_required()
+        if switch and switch.rollback_checkpoint is not None:
+            await reconcile_settlements(db, run, switch)
+    else:
+        run.status = "paused"
+        run.stopped_at = run.stopped_at or now
+        if switch and switch.rollback_checkpoint is None:
+            switch.rollback_checkpoint = {
+                "settled": run.settled_bets,
+                "opened": run.total_bets,
+                "losses": run.risk_loss_count,
+            }
+    await db.commit()
+
+
+async def reconcile_settlements(
+    db: AsyncSession, run: SimulationSession, switch: RecoverySwitch
+) -> None:
+    checkpoint = switch.rollback_checkpoint
+    assert checkpoint is not None
+    if run.total_bets != checkpoint["opened"] or run.settled_bets < checkpoint["settled"]:
+        raise reconciliation_required()
+    rows = await db.scalars(
+        select(SimulationBet)
+        .where(
+            SimulationBet.simulation_session_id == run.id,
+            SimulationBet.settlement_sequence > checkpoint["settled"],
+        )
+        .order_by(SimulationBet.settlement_sequence)
+    )
+    settlements = list(rows)
+    expected = range(checkpoint["settled"] + 1, run.settled_bets + 1)
+    if [bet.settlement_sequence for bet in settlements] != list(expected):
+        raise reconciliation_required()
+    episode = await active_episode(db, run.id)
+    run.risk_loss_count = checkpoint["losses"]
+    for bet in settlements:
+        if bet.settled_at is None or bet.status not in ("win", "loss", "void"):
+            raise reconciliation_required()
+        if bet.status == "win":
+            run.risk_loss_count = 0
+        elif bet.status == "loss":
+            run.risk_loss_count += 1
+            if episode is None and run.risk_loss_count >= LOSS_LIMIT:
+                episode = trigger(db, run, utc(bet.settled_at), "loss_streak", bet.id)
+    run.cooldown_until = None
+    switch.rollback_checkpoint = None
+
+
 def decision(
     run: SimulationSession,
     settings: SimulationSettings,
@@ -131,8 +208,10 @@ def decision(
         return "before_recovery"
     if episode is None:
         return "opened"
-    if active:
+    if active or episode.shadow_started_at is None:
         return "recovery_draining"
+    if utc(signal.generated_at) <= utc(episode.shadow_started_at):
+        return "before_shadow"
     return "recovery_pending" if pending else "shadow_opened"
 
 

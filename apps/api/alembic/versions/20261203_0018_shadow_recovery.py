@@ -34,6 +34,7 @@ def upgrade() -> None:
         sa.Column("opening_loss_count", sa.Integer(), nullable=False),
         sa.Column("opening_cooldown_until", sa.DateTime(timezone=True)),
         sa.Column("recovered_at", sa.DateTime(timezone=True)),
+        sa.Column("rollback_checkpoint", JSONB()),
     )
     op.create_table(
         "event_shadow_recovery_episodes",

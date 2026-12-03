@@ -6,7 +6,7 @@ export type SimulatorDecision =
   | "signal_expired" | "signal_not_strong" | "score_below_threshold" | "existing_active_bet"
   | "daily_loss_limit" | "cooldown" | "market_disabled" | "horizon_disabled"
   | "simulation_paused" | "duplicate_signal" | "max_active_bets" | "insufficient_bankroll"
-  | "recovery_draining" | "recovery_pending" | "shadow_opened" | "before_recovery";
+  | "recovery_draining" | "recovery_pending" | "shadow_opened" | "before_recovery" | "before_shadow";
 
 export interface SimulationSettings {
   starting_bankroll: string;

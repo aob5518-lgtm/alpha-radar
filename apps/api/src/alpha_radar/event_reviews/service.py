@@ -30,7 +30,7 @@ def fingerprint(report: Review) -> str:
             "fingerprint": True,
             "equity": True,
             "comparison": {"cutoff"},
-            "recovery": {"blocked_seconds"},
+            "recovery": {"blocked_seconds", "follow_up_observed_through"},
         },
     )
     return hashlib.sha256(
@@ -124,7 +124,7 @@ async def compute(
             truncated_by_archive=archived_at is not None and archived_at <= now,
         ),
         alerts=studies.alert_stats(queued, deliveries),
-        recovery=await recovery.summarize(db, run.id, bounds),
+        recovery=await recovery.summarize(db, run.id, bounds, now),
         sample_level=(
             "insufficient"
             if valid < 30

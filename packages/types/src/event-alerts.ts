@@ -14,7 +14,7 @@ export type SignalAlert = {
 export type SignalFeed = {
   server_now: string;
   signals: SignalAlert[];
-  simulator_recovery?: "normal" | "draining" | "shadow" | "paused" | null;
+  simulator_recovery?: "normal" | "draining" | "shadow" | "paused" | "unavailable" | null;
   simulator_decisions?: Record<string, SimulatorDecision>;
 };
 export type SignalDetail = { server_now: string; signal: SignalAlert | null };

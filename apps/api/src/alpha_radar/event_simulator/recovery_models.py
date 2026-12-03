@@ -42,6 +42,7 @@ class RecoverySwitch(Base):
     opening_loss_count: Mapped[int]
     opening_cooldown_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     recovered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rollback_checkpoint: Mapped[dict[str, int] | None] = mapped_column(json_type)
 
 
 class RecoveryEpisode(Base):

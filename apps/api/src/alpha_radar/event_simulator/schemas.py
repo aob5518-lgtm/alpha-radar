@@ -34,6 +34,7 @@ DecisionReason = Literal[
     "recovery_pending",
     "shadow_opened",
     "before_recovery",
+    "before_shadow",
 ]
 
 VERSION = "event-paper-simulator-v1"

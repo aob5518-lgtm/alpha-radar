@@ -13,6 +13,12 @@ from alpha_radar.event_reviews.periods import Period, midnight
 from alpha_radar.event_reviews.service import review
 from alpha_radar.event_simulator.integration_verify import freeze
 from alpha_radar.event_simulator.models import SimulationSession
+from alpha_radar.event_simulator.recovery_models import (
+    FIXED_COOLDOWN,
+    SHADOW_RECOVERY,
+    RecoveryEpisode,
+    RecoverySwitch,
+)
 from alpha_radar.event_simulator.repository import SimulatorRepository
 from alpha_radar.event_simulator.rules import SimulationStats, frozen_assessment
 from alpha_radar.event_simulator.schemas import VERSION as PAPER_VERSION
@@ -110,6 +116,89 @@ async def verify() -> None:
                 assert before.warnings.truncated == 1 and before.warnings.observing == 0
                 assert before.warnings.unconverted == 0 and before.warnings.conversion_rate is None
                 assert after.warnings.count is None
+            recovered = boundary - timedelta(minutes=2)
+            run.stopped_at = boundary + timedelta(minutes=30)
+            recovery = RecoverySwitch(
+                simulation_session_id=run.id,
+                activated_at=started,
+                previous_version=FIXED_COOLDOWN,
+                version=SHADOW_RECOVERY,
+                opening_bankroll=Decimal(10000),
+                opening_bet_count=0,
+                opening_active_bets=[],
+                opening_loss_count=0,
+            )
+            db.add(recovery)
+            await db.flush()
+            db.add_all(
+                [
+                    RecoveryEpisode(
+                        simulation_session_id=run.id,
+                        version=SHADOW_RECOVERY,
+                        triggered_at=recovered - timedelta(minutes=12),
+                        trigger_reason="loss_streak",
+                        trigger_loss_count=2,
+                        ended_at=recovered - timedelta(minutes=10),
+                        end_reason="shadow_win",
+                    ),
+                    RecoveryEpisode(
+                        simulation_session_id=run.id,
+                        version=SHADOW_RECOVERY,
+                        triggered_at=recovered - timedelta(minutes=1),
+                        trigger_reason="loss_streak",
+                        trigger_loss_count=2,
+                        ended_at=recovered,
+                        end_reason="shadow_win",
+                    ),
+                ],
+            )
+            for index in range(3):
+                at = boundary + timedelta(minutes=1 + index * 12)
+                later_signal = await freeze(
+                    db, "ETHUSDT" if index == 2 else "BTCUSDT", 10, "higher", at
+                )
+                later_assessment = frozen_assessment(later_signal)
+                assert later_assessment is not None
+                later_bet = open_bet(run, paper, later_signal, later_assessment, at)
+                later_bet.risk_version = SHADOW_RECOVERY
+                db.add(later_bet)
+                if index == 0:
+                    expiry = at + timedelta(minutes=10)
+                    later_signal.result, later_signal.settled_at = "win", expiry
+                    later_signal.settled_price = Decimal(101)
+                    assert settle_bet(run, later_bet, later_signal, expiry)
+            db.add(
+                RecoveryEpisode(
+                    simulation_session_id=run.id,
+                    version=SHADOW_RECOVERY,
+                    triggered_at=boundary + timedelta(minutes=20),
+                    trigger_reason="loss_streak",
+                    trigger_loss_count=2,
+                )
+            )
+            await db.flush()
+            for period in periods:
+                anchor = date(2026, 5, 31)
+                early, _ = await review(db, run.id, period, anchor, at=boundary)
+                assert early.recovery and early.recovery.first.net_pnl is None
+                assert early.recovery.recoveries_without_orders == 2
+                pending_at = boundary + timedelta(minutes=2)
+                pending, _ = await review(db, run.id, period, anchor, at=pending_at)
+                assert pending.recovery and pending.recovery.first.pending == 1
+                assert pending.recovery.first.net_pnl is None
+                follow_at = boundary + timedelta(minutes=40)
+                report, _ = await review(db, run.id, period, anchor, at=follow_at)
+                follow = report.recovery
+                assert follow and follow.follow_up_observed_through == follow_at
+                assert (follow.recovered, follow.recoveries_without_orders) == (2, 1)
+                assert follow.recoveries_with_fewer_than_three == 2
+                assert (follow.first.samples, follow.first.wins, follow.first.net_pnl) == (
+                    1,
+                    1,
+                    Decimal("80.64"),
+                ), follow.first
+                assert (follow.first_three.samples, follow.first_three.pending) == (2, 1)
+                assert report.performance.net_pnl == 0 and report.performance.pending == 1
             await db.rollback()
         print("Day, Monday and month boundaries preserve opening, pending and settlement identity.")
     finally:

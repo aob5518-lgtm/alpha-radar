@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Run on the production Docker host for rehearsal only. All writes target the
-# private clone created below. The migration is passed as stdin.
+# private clone created below. Pass the relocated candidate source tree as argument.
 set -euo pipefail
 umask 077
 test "$(readlink -f /opt/alpha-radar/current)" = /opt/alpha-radar/releases/9bcdf83
 test "$(df --output=avail /var/lib/docker | tail -1)" -gt 4000000
-migration=$(cat)
-test -n "$migration"
+source_root=$(realpath "${1:?pass the candidate source tree}")
+test -f "$source_root/apps/api/alembic/versions/20261203_0018_shadow_recovery.py"
+test -f "$source_root/scripts/shadow-recovery-rollback-fixture.py"
 work=$(mktemp -d /tmp/radar-recovery-rehearsal.XXXXXXXX)
 prefix="recovery-${work##*.}"
 prefix=${prefix,,}
@@ -31,10 +32,11 @@ password=$(openssl rand -hex 24)
 printf 'POSTGRES_USER=radar_verify\nPOSTGRES_DB=radar_verify\nPOSTGRES_PASSWORD=%s\n' "$password" > "$work/db.env"
 {
   printf 'DATABASE_URL=postgresql+asyncpg://radar_verify:%s@pg/radar_verify\n' "$password"
-  printf '%s\n' 'APP_ENV=development' 'REDIS_URL=redis://cache:6379/0' \
+  printf '%s\n' 'APP_ENV=test' 'REDIS_URL=redis://cache:6379/0' \
     'CELERY_BROKER_URL=redis://cache:6379/1' 'CELERY_RESULT_BACKEND=redis://cache:6379/2' \
     'MARKET_DATA_PROVIDER=bybit' 'MARKET_DATA_INGESTION_ENABLED=false' \
-    'EVENT_SIGNAL_SHADOW_ENABLED=true' 'EVENT_SIMULATOR_ENABLED=true' 'EVENT_ALERTS_ENABLED=true'
+    'EVENT_SIGNAL_SHADOW_ENABLED=true' 'EVENT_SIMULATOR_ENABLED=true' 'EVENT_ALERTS_ENABLED=true' \
+    'EVENT_SIMULATOR_ADMIN_TOKEN='
 } > "$work/app.env"
 archive=${RADAR_RECOVERY_BACKUP:-$work/database.dump}
 if [[ -z ${RADAR_RECOVERY_BACKUP:-} ]]; then
@@ -56,26 +58,12 @@ sql -c 'SELECT timescaledb_post_restore();' >/dev/null
 test "$(sql -c 'SELECT version_num FROM alembic_version')" = 20261202_0017
 snapshot="SELECT json_build_array((SELECT count(*) FROM event_paper_bets),(SELECT count(*) FROM event_simulation_sessions),(SELECT current_bankroll FROM event_simulation_sessions WHERE status <> 'archived'),(SELECT count(*) FROM event_push_devices),(SELECT count(*) FROM event_early_warning_facts),(SELECT count(*) FROM event_signal_alerts));"
 sql -c "$snapshot" > "$work/before.json"
-printf '%s\n' "$migration" | docker run -i --rm --network "$network" --env-file "$work/app.env" alpha-radar/api:9bcdf83 python -c '
-import asyncio, sys
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
-from sqlalchemy import text
-from alpha_radar.db.session import engine
-revision = {}
-exec(sys.stdin.read(), revision)
-def upgrade(connection):
-    context = MigrationContext.configure(connection)
-    assert context.get_current_revision() == revision["down_revision"]
-    with Operations.context(context):
-        revision["upgrade"]()
-    connection.execute(text("UPDATE alembic_version SET version_num=:version"), {"version": revision["revision"]})
-async def main():
-    async with engine.begin() as db:
-        await db.run_sync(upgrade)
-    await engine.dispose()
-asyncio.run(main())
-'
+candidate() {
+  docker run --rm --network "$network" --env-file "$work/app.env" --memory 210m \
+    -v "$source_root:/candidate:ro" -w /candidate/apps/api -e PYTHONPATH=/candidate/apps/api/src \
+    alpha-radar/api:9bcdf83 "$@"
+}
+candidate alembic upgrade head
 test "$(sql -c 'SELECT version_num FROM alembic_version')" = 20261203_0018
 test "$(sql -c "SELECT to_regclass('public.event_recovery_shadow_bets')")" = event_recovery_shadow_bets
 sql -c "$snapshot" > "$work/after.json"
@@ -124,8 +112,44 @@ for root, path in (
             assert all(json.loads(body)["checks"].get(k) for k in ("database", "redis"))
         print(path, response.status)
 PY
-docker exec "$worker" celery --workdir /app/apps/worker -A main.app inspect ping --timeout=8 | grep pong
-docker exec "$worker" celery --workdir /app/apps/worker -A main.app call alpha_radar.event_simulator.tick >/dev/null
+for scenario in fixed activated draining shadow; do
+  run_id=$(candidate python /candidate/scripts/shadow-recovery-rollback-fixture.py prepare "$scenario")
+  docker exec -i "$api" python - "$run_id" <<'PY'
+import json
+import sys
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+run = sys.argv[1]
+for host in ("http://api:8000", "http://web:3000"):
+    url = host + "/api/v1/event-simulator"
+    for method, payload in (
+        ("PATCH", {"action": "start", "session_id": run}),
+        ("POST", {"settings": {}, "current_session_id": run}),
+    ):
+        request = Request(
+            url, method=method, data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json", "Authorization": "Bearer " + "x" * 40},
+        )
+        try:
+            urlopen(request, timeout=10)
+        except HTTPError as error:
+            assert error.code == 401, (url, method, error.code)
+        else:
+            raise AssertionError((url, method, "unexpected mutation success"))
+print("Old API and web proxy rejected resume and replacement")
+PY
+  test "$(sql -c "SELECT count(*) FROM event_simulation_sessions WHERE status='running'")" = 0
+  docker exec -i "$worker" python - "$scenario" <<'PY'
+import sys
+from alpha_radar.worker import app
+expected = 0 if sys.argv[1] == "shadow" else 1
+for count in (expected, 0):
+    result = app.send_task("alpha_radar.event_simulator.tick").get(timeout=25)
+    assert result["opened"] == 0 and result["settled"] == count, (sys.argv[1], result)
+    print("Old worker result", sys.argv[1], result)
+PY
+  candidate python /candidate/scripts/shadow-recovery-rollback-fixture.py verify "$scenario"
+done
 test "$(sql -c "SELECT count(*) FROM event_simulation_sessions WHERE status='running'")" = 0
 test "$(sql -c 'SELECT version_num FROM alembic_version')" = 20261203_0018
 test "$(readlink -f /opt/alpha-radar/current)" = /opt/alpha-radar/releases/9bcdf83

@@ -2,9 +2,11 @@
 
 import asyncio
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from unittest.mock import patch
+from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.config import get_settings
 from alpha_radar.db.session import async_session_factory, engine
@@ -12,6 +14,11 @@ from alpha_radar.event_alerts.models import PushDevice, SignalDelivery
 from alpha_radar.event_alerts.service import active_feed, enqueue, history
 from alpha_radar.event_simulator.integration_verify import freeze
 from alpha_radar.event_simulator.models import SimulationBet, SimulationSession
+
+
+async def fail_auxiliary_query(db: AsyncSession, _signal_ids: list[UUID]) -> None:
+    # PostgreSQL marks this statement's transaction failed until the savepoint rolls back.
+    await db.execute(text("SELECT 1 FROM disposable_missing_recovery_relation"))
 
 
 async def verify() -> None:
@@ -52,8 +59,12 @@ async def verify() -> None:
 
     assert sum(await asyncio.gather(worker(), worker())) == 2
     async with async_session_factory() as db:
-        active = await active_feed(db, target)
+        active = await active_feed(db, target, include_simulator=True)
         assert {row.signal_id for row in active.signals} == {first.id, second.id}
+        with patch("alpha_radar.event_alerts.service.live_status", fail_auxiliary_query):
+            degraded = await active_feed(db, target, include_simulator=True)
+        assert degraded.signals == active.signals
+        assert degraded.simulator_recovery == "unavailable" and not degraded.simulator_decisions
         assert await db.scalar(select(func.count()).select_from(SignalDelivery)) == 2
         assert not (await active_feed(db, target + timedelta(seconds=120))).signals
         assert all(row.expired for row in await history(db, target + timedelta(seconds=120)))

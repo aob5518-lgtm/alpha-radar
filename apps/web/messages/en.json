@@ -157,7 +157,8 @@
       "recovery_draining": "Waiting for existing paper orders",
       "recovery_pending": "Shadow order already open",
       "shadow_opened": "Accepted as a shadow order",
-      "before_recovery": "Signal predates the risk transition"
+      "before_recovery": "Signal predates the risk transition",
+      "before_shadow": "Signal predates shadow verification"
     }
   },
   "events": {

@@ -1,11 +1,12 @@
 import type { ShadowTotals, SimulationSettings } from "./event-simulator";
 
 type PostRecovery = {
+  samples: number;
   wins: number;
   losses: number;
   voids: number;
   pending: number;
-  net_pnl: string;
+  net_pnl: string | null;
 };
 
 export type ReviewPeriod = "daily" | "weekly" | "monthly";
@@ -152,6 +153,9 @@ export type StrategyReview = {
     shadow: ShadowTotals;
     shadow_candidates_skipped: number;
     normal_orders_by_version: Record<string, number>;
+    follow_up_observed_through: string;
+    recoveries_without_orders: number;
+    recoveries_with_fewer_than_three: number;
     first: PostRecovery;
     first_three: PostRecovery;
   } | null;

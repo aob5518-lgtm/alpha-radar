@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
+import structlog
 from pydantic import BaseModel
 from sqlalchemy import Select, select
 from sqlalchemy.dialects.postgresql import insert
@@ -20,6 +21,7 @@ MAX_DEVICES = 8
 WINDOWS = {10: 60, 30: 120}
 MAX_WINDOW = timedelta(seconds=max(WINDOWS.values()))
 ACTIVE_STATES = ("STRONG_HIGHER", "STRONG_LOWER")
+logger = structlog.get_logger(__name__)
 
 
 def alerts_enabled() -> bool:
@@ -122,7 +124,7 @@ class SignalView(BaseModel):
 class SignalFeed(BaseModel):
     server_now: datetime
     signals: list[SignalView]
-    simulator_recovery: LiveRecoveryMode | None = None
+    simulator_recovery: LiveRecoveryMode | Literal["unavailable"] | None = None
     simulator_decisions: dict[UUID, DecisionReason] = {}
 
 
@@ -162,9 +164,14 @@ async def active_feed(
     signals = [signal_view(alert, signal) for alert, signal in rows]
     feed = SignalFeed(server_now=now, signals=signals)
     if include_simulator and signals and get_settings().event_simulator_enabled:
-        feed.simulator_recovery, feed.simulator_decisions = await live_status(
-            db, [signal.signal_id for signal in signals]
-        )
+        try:
+            async with db.begin_nested():
+                mode, decisions = await live_status(db, [signal.signal_id for signal in signals])
+        except Exception as exc:
+            logger.warning("simulator_recovery_status_unavailable", error_type=type(exc).__name__)
+            feed.simulator_recovery = "unavailable"
+        else:
+            feed.simulator_recovery, feed.simulator_decisions = mode, decisions
     return feed
 
 

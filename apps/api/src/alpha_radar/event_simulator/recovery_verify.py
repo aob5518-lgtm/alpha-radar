@@ -73,13 +73,20 @@ async def verify_recovery(prior: UUID) -> None:
         assert (await live_status(db, [skipped])) == ("draining", {skipped: "recovery_draining"})
 
     drained = AT + timedelta(minutes=30)
+    queued = await frozen("BTCUSDT", 10, drained - timedelta(seconds=15))
+    on_boundary = await frozen("ETHUSDT", 10, drained)
     await result(long, "win", drained)
-    assert (await tick(drained))["settled"] == 1
+    transition = await tick(drained)
+    assert (transition["settled"], transition["shadow_opened"]) == (1, 0)
     async with async_session_factory() as db:
         run = await db.get(SimulationSession, run_id)
         assert run and run.risk_loss_count == 0
         episode = await recovery.active_episode(db, run_id)
         assert episode and episode.ended_at is None and episode.shadow_started_at == drained
+        assert await live_status(db, [skipped, queued, on_boundary]) == (
+            "shadow",
+            {skipped: "recovery_draining", queued: "before_shadow", on_boundary: "before_shadow"},
+        )
         balance, peak, drawdown = run.current_bankroll, run.max_bankroll, run.max_drawdown
         stats = run.stats
     assert balance == Decimal(9880)

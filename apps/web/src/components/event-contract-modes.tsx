@@ -174,6 +174,7 @@ function LiveSignals({
     draining: t("等待已有正常单结算", "Waiting for existing paper orders"),
     shadow: t("影子验证", "Shadow verification"),
     paused: t("手动暂停", "Manually paused"),
+    unavailable: t("暂不可用", "Unavailable"),
   };
   const ordered = [...active].sort(
     (first, second) =>
@@ -251,10 +252,14 @@ function LiveSignals({
                   <p className="text-xs text-[var(--muted)]">
                     {t("模拟风控", "Paper risk")} ·{" "}
                     {riskLabels[feed.simulator_recovery]}
-                    {" · "}
-                    {decision
-                      ? getMessages(locale).eventSimulator.decisions[decision]
-                      : t("尚无参与记录", "No participation decision yet")}
+                    {feed.simulator_recovery !== "unavailable" &&
+                      ` · ${
+                        decision
+                          ? getMessages(locale).eventSimulator.decisions[
+                              decision
+                            ]
+                          : t("尚无参与记录", "No participation decision yet")
+                      }`}
                   </p>
                 )}
                 <button
