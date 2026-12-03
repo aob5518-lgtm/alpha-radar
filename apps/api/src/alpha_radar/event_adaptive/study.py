@@ -360,7 +360,7 @@ def strata(items: list[Opportunity]) -> dict[str, dict[str, dict[str, int]]]:
     return {group: {key: dict(row) for key, row in data.items()} for group, data in counts.items()}
 
 
-def model_tests(groups: dict[str, list[Opportunity]]) -> dict[str, object]:
+def model_tests(groups: dict[str, list[Opportunity]]) -> dict[str, dict[str, object]]:
     tests: list[tuple[str, float]] = []
     measured: dict[str, dict[str, object]] = {}
     for name, items in groups.items():
