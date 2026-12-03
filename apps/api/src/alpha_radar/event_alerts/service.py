@@ -13,6 +13,8 @@ from alpha_radar.event_alerts.push import key_string
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_rules import STRONG_MIN, VERSION
 from alpha_radar.event_contracts.strategy import utc
+from alpha_radar.event_simulator.recovery_views import LiveRecoveryMode, live_status
+from alpha_radar.event_simulator.schemas import DecisionReason
 
 MAX_DEVICES = 8
 WINDOWS = {10: 60, 30: 120}
@@ -120,6 +122,8 @@ class SignalView(BaseModel):
 class SignalFeed(BaseModel):
     server_now: datetime
     signals: list[SignalView]
+    simulator_recovery: LiveRecoveryMode | None = None
+    simulator_decisions: dict[UUID, DecisionReason] = {}
 
 
 class SignalDetail(BaseModel):
@@ -145,7 +149,9 @@ def alert_query() -> Select[tuple[SignalAlert, EventShadowSignal]]:
     )
 
 
-async def active_feed(db: AsyncSession, now: datetime) -> SignalFeed:
+async def active_feed(
+    db: AsyncSession, now: datetime, *, include_simulator: bool = False
+) -> SignalFeed:
     rows = (
         await db.execute(
             alert_query()
@@ -153,9 +159,13 @@ async def active_feed(db: AsyncSession, now: datetime) -> SignalFeed:
             .order_by(EventShadowSignal.generated_at.desc(), SignalAlert.signal_id)
         )
     ).tuples()
-    return SignalFeed(
-        server_now=now, signals=[signal_view(alert, signal) for alert, signal in rows]
-    )
+    signals = [signal_view(alert, signal) for alert, signal in rows]
+    feed = SignalFeed(server_now=now, signals=signals)
+    if include_simulator and signals and get_settings().event_simulator_enabled:
+        feed.simulator_recovery, feed.simulator_decisions = await live_status(
+            db, [signal.signal_id for signal in signals]
+        )
+    return feed
 
 
 async def detail(db: AsyncSession, signal_id: UUID, now: datetime) -> SignalDetail:

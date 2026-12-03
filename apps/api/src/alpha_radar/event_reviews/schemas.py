@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from alpha_radar.event_reviews.periods import Period
+from alpha_radar.event_reviews.recovery import RecoveryReview
 from alpha_radar.event_simulator.schemas import SimulationSettings
 
 
@@ -162,6 +163,7 @@ class Review(BaseModel):
     signal_quality: SignalQuality
     warnings: Warnings
     alerts: Alerts
+    recovery: RecoveryReview | None = None
     comparison: Comparison | None
     sample_level: Literal["insufficient", "initial", "research", "extended"]
     fingerprint: str = ""

@@ -245,6 +245,66 @@ function Details({
     `${f.number(data.median_seconds)} / ${f.number(data.p90_seconds)} / ${f.number(data.max_seconds)} ${t("秒", "s")} · n=${data.samples}`;
   return (
     <>
+      {r.recovery && (
+        <details className="space-y-3 rounded border p-2.5">
+          <summary className="cursor-pointer text-sm font-medium">
+            {t("动态风控与影子恢复", "Dynamic risk and shadow recovery")}
+          </summary>
+          <p className="text-xs break-words">
+            {r.recovery.previous_version} → {r.recovery.version}
+          </p>
+          <Metrics
+            values={[
+              [
+                t("触发／恢复／未结束", "Entered / recovered / ongoing"),
+                `${r.recovery.entered} / ${r.recovery.recovered} / ${r.recovery.ongoing}`,
+              ],
+              [
+                t("阻断分钟", "Blocked minutes"),
+                f.number(r.recovery.blocked_seconds / 60),
+              ],
+              [
+                t("转入影子／跳过", "Shadowed / skipped"),
+                `${r.recovery.shadow.wins + r.recovery.shadow.losses + r.recovery.shadow.voids + r.recovery.shadow.pending} / ${r.recovery.shadow_candidates_skipped}`,
+              ],
+              [
+                t(
+                  "影子命中／未命中／作废／待结算",
+                  "Shadow hits / misses / voids / pending",
+                ),
+                `${r.recovery.shadow.wins} / ${r.recovery.shadow.losses} / ${r.recovery.shadow.voids} / ${r.recovery.shadow.pending}`,
+              ],
+              [
+                t("影子命中率", "Shadow hit rate"),
+                r.recovery.shadow.wins + r.recovery.shadow.losses
+                  ? `${((100 * r.recovery.shadow.wins) / (r.recovery.shadow.wins + r.recovery.shadow.losses)).toFixed(2)}%`
+                  : "—",
+              ],
+              [
+                t("影子假设净盈亏", "Hypothetical shadow P&L"),
+                f.amount(r.recovery.shadow.hypothetical_pnl),
+              ],
+              [
+                t("恢复首笔 胜／负", "First after recovery W / L"),
+                `${r.recovery.first.wins} / ${r.recovery.first.losses} · ${f.amount(r.recovery.first.net_pnl)}`,
+              ],
+              [
+                t("恢复前三笔 胜／负", "First three after recovery W / L"),
+                `${r.recovery.first_three.wins} / ${r.recovery.first_three.losses} · ${f.amount(r.recovery.first_three.net_pnl)}`,
+              ],
+              ...Object.entries(r.recovery.normal_orders_by_version).map(
+                ([version, count]): [string, number] => [version, count],
+              ),
+            ]}
+          />
+          <p className="text-xs text-[var(--muted)]">
+            {t(
+              "影子结果来自独立验证单，正常资金曲线只包含正常模拟订单。",
+              "Shadow results come from separate verification orders. Equity uses only normal paper orders.",
+            )}
+          </p>
+        </details>
+      )}
       <details className="space-y-3 rounded border p-2.5">
         <summary className="cursor-pointer text-sm font-medium">
           {t("资金、风险与分组分析", "Capital, risk and breakdowns")}

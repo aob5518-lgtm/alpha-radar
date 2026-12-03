@@ -9,17 +9,18 @@ from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_rules import SETTLEMENT_VERSION
 from alpha_radar.event_contracts.shadow_rules import VERSION as SIGNAL_VERSION
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment
-from alpha_radar.event_contracts.shadow_strategy import proxy_result
 from alpha_radar.event_contracts.strategy import utc
+from alpha_radar.event_simulator import recovery
 from alpha_radar.event_simulator.models import SimulationBet, SimulationDecision, SimulationSession
+from alpha_radar.event_simulator.recovery_models import LOSS_LIMIT, RecoverySwitch
 from alpha_radar.event_simulator.repository import SimulatorRepository
 from alpha_radar.event_simulator.rules import (
     RATIO,
     SimulationStats,
     cash_result,
-    eligibility,
     frozen_assessment,
     roll_day,
+    settled_outcome,
     stake_for,
 )
 from alpha_radar.event_simulator.schemas import PAYOUT_SOURCE, VERSION, SimulationSettings
@@ -43,6 +44,10 @@ async def new_run(
     if current:
         current.status = "archived"
         current.stopped_at = current.stopped_at or now
+        episode = await recovery.active_episode(session, current.id)
+        if episode:
+            episode.ended_at = now
+            episode.end_reason = "session_archived"
         await session.flush()
     amount = settings.starting_bankroll
     run = SimulationSession(
@@ -140,24 +145,13 @@ def settle_bet(
     bet: SimulationBet,
     signal: EventShadowSignal,
     now: datetime,
+    *,
+    dynamic: bool = False,
 ) -> bool:
-    if (
-        bet.status != "active"
-        or utc(bet.expiry_at) > now
-        or signal.settled_at is None
-        or utc(signal.settled_at) < utc(bet.expiry_at)
-        or utc(signal.settled_at) > now
-    ):
+    if bet.status != "active":
         return False
-    price = signal.settled_price
-    if signal.result == "missing" and price is None:
-        result = "void"
-    elif signal.result in ("win", "loss") and price is not None and price > 0:
-        outcome = proxy_result(bet.direction, bet.reference_price, price)
-        if outcome not in ("win", "loss"):
-            return False
-        result = outcome
-    else:
+    result = settled_outcome(bet.direction, bet.reference_price, bet.expiry_at, signal, now)
+    if result is None:
         return False
 
     settings = SimulationSettings.model_validate(bet.settings_snapshot)
@@ -173,13 +167,15 @@ def settle_bet(
     )
     if result == "win":
         run.risk_loss_count = 0
+    elif result == "loss" and dynamic:
+        run.risk_loss_count += 1
     elif result == "loss" and not (run.cooldown_until and now < utc(run.cooldown_until)):
         run.risk_loss_count += 1
         if run.risk_loss_count >= settings.max_consecutive_losses:
             run.cooldown_until = now + timedelta(minutes=settings.cooldown_minutes)
             run.risk_loss_count = 0
     run.settled_bets += 1
-    bet.status, bet.settlement_price, bet.settled_at = result, price, now
+    bet.status, bet.settlement_price, bet.settled_at = result, signal.settled_price, now
     bet.settlement_sequence = run.settled_bets
     bet.gross_return, bet.net_pnl = gross, pnl
     stats = SimulationStats.model_validate(run.stats)
@@ -192,33 +188,58 @@ async def process_tick(session: AsyncSession, *, at: datetime | None = None) -> 
     repo = SimulatorRepository(session)
     await repo.lock()
     now = at or datetime.now(UTC)
-    settled = opened = skipped = 0
+    settled = opened = skipped = shadow_opened = 0
+    current = await repo.current()
+    switch = await session.get(RecoverySwitch, current.id) if current else None
+    episode = (
+        await recovery.active_episode(session, switch.simulation_session_id) if switch else None
+    )
     for bet, signal in await repo.due(now):
         owner = await session.get(SimulationSession, bet.simulation_session_id)
-        if owner is not None and settle_bet(owner, bet, signal, now):
+        if owner is None:
+            continue
+        dynamic = switch is not None and owner.id == switch.simulation_session_id
+        if settle_bet(owner, bet, signal, now, dynamic=dynamic):
             settled += 1
-    run = await repo.current()
+            if dynamic and episode is None and owner.risk_loss_count >= LOSS_LIMIT:
+                episode = recovery.trigger(session, owner, now, "loss_streak", bet.id)
+    shadow_settled = await recovery.settle_shadows(session, now)
+    await session.flush()
+    run = current
     if run is not None:
         roll_day(run, now)
         settings = SimulationSettings.model_validate(run.settings_snapshot)
         stats = SimulationStats.model_validate(run.stats)
         active = await repo.active(run.id)
+        if episode and episode.ended_at is not None:
+            episode = None
+        if episode and not active and episode.shadow_started_at is None:
+            episode.shadow_started_at = now
+        pending_shadow = bool(episode and await recovery.pending_shadow(session, run.id))
         for signal in await repo.undecided(run, now):
             assessment = frozen_assessment(signal)
             reason = (
-                eligibility(run, settings, signal, assessment, active, now)
+                recovery.decision(
+                    run, settings, signal, assessment, active, now, switch, episode, pending_shadow
+                )
                 if assessment
                 else "invalid_signal"
             )
-            if reason == "opened" and not await repo.has_closed_trigger(signal):
+            if reason in ("opened", "shadow_opened") and not await repo.has_closed_trigger(signal):
                 reason = "invalid_signal"
             if reason == "opened" and assessment:
                 bet = open_bet(run, settings, signal, assessment, now)
+                if switch:
+                    bet.risk_version = switch.version
                 session.add(bet)
                 active.append(bet)
                 run.total_bets += 1
                 stats.opened(bet)
                 opened += 1
+            elif reason == "shadow_opened" and episode is not None:
+                session.add(recovery.open_shadow(run, settings, episode, signal, now))
+                pending_shadow = True
+                shadow_opened += 1
             else:
                 skipped += 1
             if signal.symbol in ("BTCUSDT", "ETHUSDT"):
@@ -234,4 +255,10 @@ async def process_tick(session: AsyncSession, *, at: datetime | None = None) -> 
                 )
         run.stats = stats.model_dump(mode="json")
     await session.commit()
-    return {"opened": opened, "settled": settled, "skipped": skipped}
+    return {
+        "opened": opened,
+        "settled": settled,
+        "skipped": skipped,
+        "shadow_opened": shadow_opened,
+        "shadow_settled": shadow_settled,
+    }

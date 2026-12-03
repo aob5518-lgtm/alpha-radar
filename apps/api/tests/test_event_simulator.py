@@ -17,6 +17,8 @@ from alpha_radar.event_contracts.shadow_rules import (
 )
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment
 from alpha_radar.event_simulator.models import SimulationSession
+from alpha_radar.event_simulator.recovery import decision
+from alpha_radar.event_simulator.recovery_models import RecoveryEpisode, RecoverySwitch
 from alpha_radar.event_simulator.rules import (
     SimulationStats,
     cash_result,
@@ -171,6 +173,37 @@ def test_daily_budget_and_loss_cooldown() -> None:
     later = expiry + timedelta(minutes=60)
     next_row, next_assessment = signal(cutoff=later)
     assert eligibility(current, settings, next_row, next_assessment, [], later) == "opened"
+
+
+def test_shadow_daily_limit_and_post_recovery_freshness() -> None:
+    settings = SimulationSettings(allow_regular_signals=True, minimum_score=75)
+    current = run(settings)
+    current.current_bankroll = Decimal(9500)
+    switch = RecoverySwitch(activated_at=AT - timedelta(minutes=5))
+    episode = RecoveryEpisode(triggered_at=AT - timedelta(minutes=4))
+    row, assessment = signal()
+    assert decision(current, settings, row, assessment, [], AT, switch, episode, False) == (
+        "shadow_opened"
+    )
+    regular, regular_assessment = signal(state="HIGHER", score=81)
+    assert decision(
+        current, settings, regular, regular_assessment, [], AT, switch, episode, False
+    ) == ("signal_not_strong")
+    assert decision(current, settings, row, assessment, [], AT, switch, None, False) == (
+        "daily_loss_limit"
+    )
+    current.current_bankroll = Decimal(9900)
+    switch.recovered_at = AT
+    assert decision(current, settings, row, assessment, [], AT, switch, None, False) == (
+        "before_recovery"
+    )
+    later = AT + timedelta(seconds=1)
+    row, assessment = signal(cutoff=later)
+    assert decision(current, settings, row, assessment, [], later, switch, None, False) == "opened"
+    current.status = "paused"
+    assert decision(current, settings, row, assessment, [], later, switch, episode, False) == (
+        "simulation_paused"
+    )
 
 
 def test_decimal_stakes_and_settings_bounds() -> None:

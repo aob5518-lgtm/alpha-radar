@@ -30,6 +30,10 @@ DecisionReason = Literal[
     "duplicate_signal",
     "max_active_bets",
     "insufficient_bankroll",
+    "recovery_draining",
+    "recovery_pending",
+    "shadow_opened",
+    "before_recovery",
 ]
 
 VERSION = "event-paper-simulator-v1"
@@ -131,6 +135,7 @@ class PaperBet(BaseModel):
     signal_state: State
     signal_score: int
     signal_version: str
+    risk_version: str
     signal_generated_at: datetime
     bet_created_at: datetime
     reference_price: Decimal
@@ -175,6 +180,44 @@ class EquityPoint(BaseModel):
     bankroll: Decimal
 
 
+class ShadowBetView(BaseModel):
+    id: UUID
+    event_signal_id: UUID
+    market_instrument_id: UUID
+    symbol: str
+    horizon_minutes: int
+    direction: str
+    score: int
+    reference_price: Decimal
+    created_at: datetime
+    expiry_at: datetime
+    status: BetStatus
+    hypothetical_stake: Decimal
+    hypothetical_pnl: Decimal | None
+
+
+class ShadowTotals(BaseModel):
+    wins: int = 0
+    losses: int = 0
+    voids: int = 0
+    pending: int = 0
+    hypothetical_pnl: Decimal = Decimal(0)
+
+
+class RecoveryView(BaseModel):
+    version: str
+    state: Literal["normal", "draining", "shadow", "archived"]
+    loss_count: int
+    loss_limit: int
+    triggered_at: datetime | None
+    trigger_reason: Literal["loss_streak", "legacy_cooldown"] | None
+    recovered_at: datetime | None
+    recovery_count: int
+    totals: ShadowTotals
+    active_bet: ShadowBetView | None
+    history: list[ShadowBetView]
+
+
 class SimulatorState(BaseModel):
     last_tick_at: datetime | None = None
     current_session_id: UUID | None
@@ -192,6 +235,7 @@ class SimulatorState(BaseModel):
     directions: dict[str, Performance]
     equity: list[EquityPoint]
     decisions: list[Decision]
+    recovery: RecoveryView | None = None
 
 
 class NewSimulation(BaseModel):

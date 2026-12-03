@@ -5,7 +5,8 @@ export type SimulatorDecision =
   | "opened" | "eligible" | "no_session" | "signal_unavailable" | "invalid_signal"
   | "signal_expired" | "signal_not_strong" | "score_below_threshold" | "existing_active_bet"
   | "daily_loss_limit" | "cooldown" | "market_disabled" | "horizon_disabled"
-  | "simulation_paused" | "duplicate_signal" | "max_active_bets" | "insufficient_bankroll";
+  | "simulation_paused" | "duplicate_signal" | "max_active_bets" | "insufficient_bankroll"
+  | "recovery_draining" | "recovery_pending" | "shadow_opened" | "before_recovery";
 
 export interface SimulationSettings {
   starting_bankroll: string;
@@ -64,6 +65,7 @@ export interface PaperBet {
   signal_state: EventSignalState;
   signal_score: number;
   signal_version: string;
+  risk_version?: string;
   signal_generated_at: string;
   bet_created_at: string;
   reference_price: string;
@@ -85,6 +87,44 @@ export interface PaperBet {
   bankroll_after: string | null;
 }
 
+export type ShadowOrder = {
+  id: string;
+  event_signal_id: string;
+  market_instrument_id: string;
+  symbol: string;
+  horizon_minutes: number;
+  direction: "higher" | "lower";
+  score: number;
+  reference_price: string;
+  created_at: string;
+  expiry_at: string;
+  status: PaperBet["status"];
+  hypothetical_stake: string;
+  hypothetical_pnl: string | null;
+};
+
+export type ShadowTotals = {
+  wins: number;
+  losses: number;
+  voids: number;
+  pending: number;
+  hypothetical_pnl: string;
+};
+
+export type Recovery = {
+  version: string;
+  state: "normal" | "draining" | "shadow" | "archived";
+  loss_count: number;
+  loss_limit: number;
+  triggered_at: string | null;
+  trigger_reason: "loss_streak" | "legacy_cooldown" | null;
+  recovered_at: string | null;
+  recovery_count: number;
+  totals: ShadowTotals;
+  active_bet: ShadowOrder | null;
+  history: ShadowOrder[];
+};
+
 export interface SimulatorPerformance {
   bets: number;
   wins: number;
@@ -101,6 +141,7 @@ export interface SimulatorPerformance {
 }
 
 export interface SimulatorState {
+  recovery?: Recovery | null;
   last_tick_at: string | null;
   current_session_id: string | null;
   session: SimulatorSession | null;
