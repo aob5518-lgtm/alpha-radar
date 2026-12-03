@@ -23,7 +23,7 @@ import {
   type SignalClock,
 } from "@/lib/event-alerts";
 import type { Locale } from "@/lib/i18n/config";
-import type { Messages } from "@/lib/i18n/messages";
+import { getMessages, type Messages } from "@/lib/i18n/messages";
 
 type ShadowCopy = Messages["chart"]["eventContracts"]["shadow"];
 
@@ -44,7 +44,7 @@ function LiveSignals({
   } | null>(null);
   const [monitoring, setMonitoring] = useState(false);
   const [error, setError] = useState(false);
-  const [feed, setFeed] = useState<SignalAlert[]>([]);
+  const [feed, setFeed] = useState<SignalFeed | null>(null);
   const [archived, setArchived] = useState<SignalAlert | null | undefined>(
     undefined,
   );
@@ -121,7 +121,7 @@ function LiveSignals({
         );
         if (!abort.signal.aborted) {
           setClock({ serverAt: Date.parse(incoming.server_now), requestedAt });
-          setFeed(incoming.signals);
+          setFeed(incoming);
           setTick(performance.now());
         }
       } catch {
@@ -165,9 +165,17 @@ function LiveSignals({
 
   const now = clock ? serverTime(clock, tick) : 0;
   const monitorNow = monitor ? serverTime(monitor.clock, tick) : 0;
+  const latestSignals = feed?.signals ?? [];
   const active = clock
-    ? activeAlerts(archived ? [...feed, archived] : feed, now)
+    ? activeAlerts(archived ? [...latestSignals, archived] : latestSignals, now)
     : [];
+  const riskLabels = {
+    normal: t("正常模拟", "Normal paper mode"),
+    draining: t("等待已有正常单结算", "Waiting for existing paper orders"),
+    shadow: t("影子验证", "Shadow verification"),
+    paused: t("手动暂停", "Manually paused"),
+    unavailable: t("暂不可用", "Unavailable"),
+  };
   const ordered = [...active].sort(
     (first, second) =>
       Number(second.signal_id === requestedSignal) -
@@ -231,25 +239,42 @@ function LiveSignals({
       )}
       {ordered.length > 0 ? (
         <div className="grid gap-2 sm:grid-cols-2">
-          {ordered.map((signal) => (
-            <EventSignalCard
-              key={signal.signal_id}
-              signal={signal}
-              now={now}
-              locale={locale}
-            >
-              <button
-                type="button"
-                className="min-h-11 rounded border px-4 text-sm disabled:opacity-60"
-                disabled={alerts.acknowledged.has(signal.signal_id)}
-                onClick={() => alerts.acknowledge(signal.signal_id)}
+          {ordered.map((signal) => {
+            const decision = feed?.simulator_decisions?.[signal.signal_id];
+            return (
+              <EventSignalCard
+                key={signal.signal_id}
+                signal={signal}
+                now={now}
+                locale={locale}
               >
-                {alerts.acknowledged.has(signal.signal_id)
-                  ? t("已知晓", "Acknowledged")
-                  : t("我已知晓", "Acknowledge")}
-              </button>
-            </EventSignalCard>
-          ))}
+                {feed?.simulator_recovery && (
+                  <p className="text-xs text-[var(--muted)]">
+                    {t("模拟风控", "Paper risk")} ·{" "}
+                    {riskLabels[feed.simulator_recovery]}
+                    {feed.simulator_recovery !== "unavailable" &&
+                      ` · ${
+                        decision
+                          ? getMessages(locale).eventSimulator.decisions[
+                              decision
+                            ]
+                          : t("尚无参与记录", "No participation decision yet")
+                      }`}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="min-h-11 rounded border px-4 text-sm disabled:opacity-60"
+                  disabled={alerts.acknowledged.has(signal.signal_id)}
+                  onClick={() => alerts.acknowledge(signal.signal_id)}
+                >
+                  {alerts.acknowledged.has(signal.signal_id)
+                    ? t("已知晓", "Acknowledged")
+                    : t("我已知晓", "Acknowledge")}
+                </button>
+              </EventSignalCard>
+            );
+          })}
         </div>
       ) : currentWarnings.length === 0 ? (
         <div className="rounded-lg border bg-[var(--panel)] px-4 py-7">

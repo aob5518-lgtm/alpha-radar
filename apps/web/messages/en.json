@@ -153,7 +153,12 @@
       "simulation_paused": "Simulation paused",
       "duplicate_signal": "Signal already used",
       "max_active_bets": "Active bet limit reached",
-      "insufficient_bankroll": "Insufficient available bankroll"
+      "insufficient_bankroll": "Insufficient available bankroll",
+      "recovery_draining": "Waiting for existing paper orders",
+      "recovery_pending": "Shadow order already open",
+      "shadow_opened": "Accepted as a shadow order",
+      "before_recovery": "Signal predates the risk transition",
+      "before_shadow": "Signal predates shadow verification"
     }
   },
   "events": {

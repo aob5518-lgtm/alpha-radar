@@ -95,6 +95,7 @@ class SimulationBet(Base):
     signal_state: Mapped[State] = mapped_column(String(16))
     signal_score: Mapped[int]
     signal_version: Mapped[str] = mapped_column(String(32))
+    risk_version: Mapped[str] = mapped_column(String(32), server_default="fixed-cooldown-v1")
     signal_generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     bet_created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     reference_price: Mapped[Decimal] = mapped_column(financial_numeric)

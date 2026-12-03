@@ -14,12 +14,14 @@ from alpha_radar.event_contracts.shadow_repository import ShadowRepository
 from alpha_radar.event_contracts.shadow_rules import HORIZONS, snapshot_key
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment, ShadowResponse
 from alpha_radar.event_contracts.strategy import Horizon, utc
+from alpha_radar.event_simulator import recovery
 from alpha_radar.event_simulator.models import SimulationBet, SimulationDecision, SimulationSession
+from alpha_radar.event_simulator.recovery_models import RecoveryEpisode, RecoverySwitch
+from alpha_radar.event_simulator.recovery_views import recovery_view
 from alpha_radar.event_simulator.repository import SimulatorRepository
 from alpha_radar.event_simulator.rules import (
     SimulationStats,
     day_budget,
-    eligibility,
     frozen_assessment,
     performance,
 )
@@ -49,6 +51,9 @@ async def snapshot(
     now: datetime,
     run: SimulationSession | None,
     active: list[SimulationBet],
+    switch: RecoverySwitch | None = None,
+    episode: RecoveryEpisode | None = None,
+    shadow_pending: bool = False,
 ) -> CurrentSignal:
     fallback = CurrentSignal(
         symbol=symbol,
@@ -90,15 +95,18 @@ async def snapshot(
             signal = await shadow.session.get(EventShadowSignal, sample.signal.id)
             assembly = frozen_assessment(signal) if signal else None
             if signal and assembly:
-                reason = eligibility(
+                reason = recovery.decision(
                     run,
                     SimulationSettings.model_validate(run.settings_snapshot),
                     signal,
                     assembly,
                     active,
                     now,
+                    switch,
+                    episode,
+                    shadow_pending,
                 )
-                if reason == "opened":
+                if reason in ("opened", "shadow_opened"):
                     reason = "eligible"
     return CurrentSignal(
         symbol=symbol,
@@ -170,9 +178,30 @@ async def state(
         else []
     )
     shadow = ShadowRepository(db)
+    current_switch = await db.get(RecoverySwitch, current.id) if current else None
+    episode = await recovery.active_episode(db, current.id) if current and current_switch else None
+    shadow_pending = bool(
+        episode and await recovery.pending_shadow(db, episode.simulation_session_id)
+    )
+    switch = (
+        current_switch
+        if run and current and current.id == run.id
+        else (await db.get(RecoverySwitch, run.id) if run else None)
+    )
     async with Redis.from_url(get_settings().redis_url, socket_timeout=1) as redis:  # pyright: ignore[reportUnknownMemberType]
         signals = [
-            await snapshot(redis, shadow, symbol, horizon, now, current, current_active)
+            await snapshot(
+                redis,
+                shadow,
+                symbol,
+                horizon,
+                now,
+                current,
+                current_active,
+                current_switch,
+                episode,
+                shadow_pending,
+            )
             for symbol in MARKETS
             for horizon in HORIZONS
         ]
@@ -209,4 +238,5 @@ async def state(
         },
         equity=equity,
         decisions=[Decision.model_validate(item) for item in decisions],
+        recovery=await recovery_view(db, run, switch) if run and switch else None,
     )

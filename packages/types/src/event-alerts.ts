@@ -1,4 +1,5 @@
 import type { EventContractHorizon, EventSignalShadow } from "./event-contracts";
+import type { SimulatorDecision } from "./event-simulator";
 
 export type SignalAlert = {
   signal_id: string;
@@ -10,7 +11,12 @@ export type SignalAlert = {
   expires_at: string;
 };
 
-export type SignalFeed = { server_now: string; signals: SignalAlert[] };
+export type SignalFeed = {
+  server_now: string;
+  signals: SignalAlert[];
+  simulator_recovery?: "normal" | "draining" | "shadow" | "paused" | "unavailable" | null;
+  simulator_decisions?: Record<string, SimulatorDecision>;
+};
 export type SignalDetail = { server_now: string; signal: SignalAlert | null };
 
 export type AlertHistory = SignalAlert & {

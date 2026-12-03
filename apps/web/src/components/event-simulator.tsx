@@ -18,6 +18,7 @@ import {
 import type { Locale } from "@/lib/i18n/config";
 import type { Messages } from "@/lib/i18n/messages";
 import { StrategyReviewPanel } from "@/components/strategy-review";
+import { EventRecoveryPanel } from "@/components/event-recovery-panel";
 
 type Copy = Messages["eventSimulator"];
 type Shadow = Messages["chart"]["eventContracts"]["shadow"];
@@ -653,6 +654,13 @@ export function EventSimulator({
               <p className="text-sm text-amber-200">
                 {copy.cooldown} · {format.time(session.cooldown_until)}
               </p>
+            )}
+            {session && result.recovery && (
+              <EventRecoveryPanel
+                recovery={result.recovery}
+                session={session}
+                locale={locale}
+              />
             )}
             <div className="flex flex-wrap items-end gap-2">
               <label className="block text-xs">

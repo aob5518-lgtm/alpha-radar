@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.config import get_settings
 from alpha_radar.errors import AppError
-from alpha_radar.event_reviews import ledger, repository, studies
+from alpha_radar.event_reviews import ledger, recovery, repository, studies
 from alpha_radar.event_reviews.periods import LOCAL, Period, Window, comparable, window
 from alpha_radar.event_reviews.schemas import Comparison, Review, Session
 from alpha_radar.event_simulator.schemas import SimulationSettings
@@ -30,6 +30,7 @@ def fingerprint(report: Review) -> str:
             "fingerprint": True,
             "equity": True,
             "comparison": {"cutoff"},
+            "recovery": {"blocked_seconds", "follow_up_observed_through"},
         },
     )
     return hashlib.sha256(
@@ -123,6 +124,7 @@ async def compute(
             truncated_by_archive=archived_at is not None and archived_at <= now,
         ),
         alerts=studies.alert_stats(queued, deliveries),
+        recovery=await recovery.summarize(db, run.id, bounds, now),
         sample_level=(
             "insufficient"
             if valid < 30
@@ -158,7 +160,7 @@ async def review(
             status_code=404, code="simulation_not_found", message="Simulation was not found."
         )
     key = (
-        f"alpha-radar:review:stats:v2:{run.id}:{period}:{bounds.date}:{int(now.timestamp()) // 10}"
+        f"alpha-radar:review:stats:v3:{run.id}:{period}:{bounds.date}:{int(now.timestamp()) // 10}"
     )
     if at is not None:
         return await compute(db, run, period, bounds, now), False

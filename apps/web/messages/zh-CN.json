@@ -153,7 +153,12 @@
       "simulation_paused": "模拟已暂停",
       "duplicate_signal": "该信号已使用",
       "max_active_bets": "进行中下注已达上限",
-      "insufficient_bankroll": "可用模拟余额不足"
+      "insufficient_bankroll": "可用模拟余额不足",
+      "recovery_draining": "等待已有正常单结算",
+      "recovery_pending": "已有影子单待结算",
+      "shadow_opened": "已接受为影子单",
+      "before_recovery": "风控切换前信号",
+      "before_shadow": "进入影子验证前的信号"
     }
   },
   "events": {

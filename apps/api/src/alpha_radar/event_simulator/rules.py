@@ -5,8 +5,15 @@ from typing import Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
-from alpha_radar.event_contracts.shadow_rules import FRESHNESS, PROXY, SETTLEMENT_VERSION, VERSION
+from alpha_radar.event_contracts.shadow_rules import (
+    FRESHNESS,
+    PROXY,
+    SETTLEMENT_VERSION,
+    STRONG_MIN,
+    VERSION,
+)
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment
+from alpha_radar.event_contracts.shadow_strategy import proxy_result
 from alpha_radar.event_contracts.strategy import utc
 from alpha_radar.event_simulator.models import SimulationBet, SimulationSession
 from alpha_radar.event_simulator.schemas import (
@@ -135,6 +142,8 @@ def eligibility(
     assessment: ShadowAssessment,
     active: list[SimulationBet],
     now: datetime,
+    *,
+    shadow: bool = False,
 ) -> DecisionReason:
     if run.status != "running" or utc(signal.confirmed_at) < utc(run.accept_after):
         return "simulation_paused"
@@ -149,10 +158,12 @@ def eligibility(
         return "horizon_disabled"
     if assessment.state == "WAIT" or (
         assessment.state not in ("STRONG_HIGHER", "STRONG_LOWER")
-        and not settings.allow_regular_signals
+        and (shadow or not settings.allow_regular_signals)
     ):
         return "signal_not_strong"
-    if signal.score < settings.minimum_score:
+    if signal.score < (
+        max(settings.minimum_score, STRONG_MIN) if shadow else settings.minimum_score
+    ):
         return "score_below_threshold"
     if run.cooldown_until and now < utc(run.cooldown_until):
         return "cooldown"
@@ -168,9 +179,32 @@ def eligibility(
     reserved = sum((bet.virtual_stake for bet in active), Decimal(0))
     if stake < CENT or stake > run.current_bankroll - reserved:
         return "insufficient_bankroll"
-    if day_budget(run, settings, now) < stake + reserved:
+    if not shadow and day_budget(run, settings, now) < stake + reserved:
         return "daily_loss_limit"
     return "opened"
+
+
+def settled_outcome(
+    direction: Literal["higher", "lower"],
+    reference: Decimal,
+    expiry_at: datetime,
+    signal: EventShadowSignal,
+    now: datetime,
+) -> Literal["win", "loss", "void"] | None:
+    if (
+        utc(expiry_at) > now
+        or signal.settled_at is None
+        or not utc(expiry_at) <= utc(signal.settled_at) <= now
+    ):
+        return None
+    price = signal.settled_price
+    if signal.result == "missing" and price is None:
+        return "void"
+    if signal.result in ("win", "loss") and price is not None and price > 0:
+        outcome = proxy_result(direction, reference, price)
+        if outcome in ("win", "loss"):
+            return outcome
+    return None
 
 
 def cash_result(

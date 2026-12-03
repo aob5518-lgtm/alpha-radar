@@ -163,7 +163,7 @@ async def monitor(db: Database) -> MonitorView:
 
 @router.get("/live", dependencies=alerts_only)
 async def live(db: Database) -> SignalFeed:
-    return await active_feed(db, datetime.now(UTC))
+    return await active_feed(db, datetime.now(UTC), include_simulator=True)
 
 
 @router.get("/signals/{signal_id}", dependencies=alerts_only)
