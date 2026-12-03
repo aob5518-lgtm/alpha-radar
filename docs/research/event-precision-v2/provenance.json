@@ -1,0 +1,22 @@
+{
+  "version": "event-precision-v2.predeclared.1",
+  "index_context_version": "event-precision-v2.index-context.1",
+  "input_v1_sha256": "b6515ac953f1a0f52d44182fbb093cd4920368d9cbb606ba8afe71d1e44a01e5",
+  "report_v1_sha256": "7d6d493a8b02132158d9fbc48dd132a2117fd69c61971d3502e93ea07b2d68d8",
+  "split_ms": {
+    "development": [
+      1764547200000,
+      1782864000000
+    ],
+    "selection": [
+      1782864000000,
+      1788220800000
+    ],
+    "holdout": [
+      1788220800000,
+      1796083200000
+    ]
+  },
+  "fidelity": "binance-usdm-index-minute-open-proxy",
+  "grade": "C"
+}
