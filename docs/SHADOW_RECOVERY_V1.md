@@ -4,7 +4,7 @@
 
 ## 源码核对
 
-从仓库根目录按路径排序，运行 `git ls-files DIRECTORY | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256`。Event Signal V1 全目录核对为 `f22f0f18a58589b753f66a6583225043045832991c5f17bddffbe48ec34510bd`。Paper Simulator 原目录为 `295e2f89324ff3f0eee4b0c2c879c14515147e10c074ecfb4e04f8111e1c0c4d`，本 PR 为 `9bd1d20863dcbd1bc11244d8898f29cbe60b2bd00627d9b130399ee01440db3a`。
+从仓库根目录按路径排序，运行 `git ls-files DIRECTORY | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256`。Event Signal V1 全目录核对为 `f22f0f18a58589b753f66a6583225043045832991c5f17bddffbe48ec34510bd`。Paper Simulator 原目录为 `295e2f89324ff3f0eee4b0c2c879c14515147e10c074ecfb4e04f8111e1c0c4d`，本 PR 为 `5b90c47557c1a9df5475273d3ee45e447a0974a17fdab13639cb5d5d548fd8d4`。
 
 模拟器目录中修改了 `models.py`、`rules.py`、`schemas.py`、`service.py`、`views.py` 和 `integration_verify.py`。新增文件为 `activate_recovery.py`、`recovery.py`、`recovery_models.py`、`recovery_views.py` 和 `recovery_verify.py`。
 
@@ -41,7 +41,7 @@ Worker 在原模拟器事务锁内按实际结算顺序累计正常单连亏。�
 
 ## 本地验收
 
-在隔离 PostgreSQL 上验证并发结算与创建、多连接重读、已有正常订单清算、无结算数据、未命中、作废、命中、暂停、跨日、归档及旧固定冷却迁移。验证影子路径前后正常账本余额、峰值、回撤和统计相同。320、390、1440 像素使用本地种子数据核对布局。
+在隔离 PostgreSQL 上验证并发结算与创建、多连接重读、事务约束失败和重试、已有正常订单清算、无结算数据、未命中、作废、命中、暂停、跨日、归档及旧固定冷却迁移。影子路径前后正常账本余额、峰值、回撤和统计相同。影子验证通过并解除手动暂停后，新正常单以新版本记账，归档后仍可结算。320、390、1440 像素使用本地种子数据核对布局。
 
 使用实际生产备份恢复后，验证新增 revision 与旧镜像可共存。合计订单、会话数、当前余额、手机订阅数、预警事实和正式提醒记录在迁移前后匹配。暂停后旧版 API、Web、Worker 从隔离网络启动，Readiness、Events、Chart、AI Analyst、实时信号、模拟页和每日复盘均返回 HTTP 200，旧 Worker 回应 ping。备份 SHA-256 为 `9289a28c5b0838124081824e77d586e8a69a249e86b2e280de6456a70e1ac406`。此次隔离环境的 Redis 为独立实例，真实手机投递和授权会话连续性留待发布时验证。
 

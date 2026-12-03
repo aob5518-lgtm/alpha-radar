@@ -3,16 +3,18 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from unittest.mock import patch
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from alpha_radar.db.session import async_session_factory
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_rules import Result
 from alpha_radar.event_contracts.strategy import Horizon
 from alpha_radar.event_simulator import recovery
-from alpha_radar.event_simulator.models import SimulationSession
+from alpha_radar.event_simulator.models import SimulationDecision, SimulationSession
 from alpha_radar.event_simulator.recovery_models import RecoveryBet, RecoveryEpisode
 from alpha_radar.event_simulator.recovery_views import live_status, recovery_view
 from alpha_radar.event_simulator.repository import SimulatorRepository
@@ -87,6 +89,31 @@ async def verify_recovery(prior: UUID) -> None:
     first_at = drained + timedelta(minutes=1)
     first = await frozen("BTCUSDT", 10, first_at)
     simultaneous = await frozen("ETHUSDT", 10, first_at)
+    make_shadow = recovery.open_shadow
+
+    def invalid_stake(
+        run: SimulationSession,
+        settings: SimulationSettings,
+        episode: RecoveryEpisode,
+        signal: EventShadowSignal,
+        now: datetime,
+    ) -> RecoveryBet:
+        bet = make_shadow(run, settings, episode, signal, now)
+        bet.hypothetical_stake = Decimal(0)
+        return bet
+
+    with patch.object(recovery, "open_shadow", invalid_stake):
+        try:
+            await tick(first_at)
+        except IntegrityError:
+            pass
+        else:
+            raise AssertionError("Expected the database to reject zero-stake shadow orders")
+    async with async_session_factory() as db:
+        assert await recovery.pending_shadow(db, run_id) is None
+        assert await db.get(SimulationDecision, (run_id, first)) is None
+        assert await db.get(SimulationDecision, (run_id, simultaneous)) is None
+
     concurrent = await asyncio.gather(tick(first_at), tick(first_at))
     assert sum(item["shadow_opened"] for item in concurrent) == 1
     async with async_session_factory() as db:
@@ -151,12 +178,29 @@ async def verify_recovery(prior: UUID) -> None:
         assert episodes[0].recovery_bet_id is not None
         assert await db.get(RecoveryBet, episodes[0].recovery_bet_id) is not None
 
-        next_at = third_expiry + timedelta(minutes=1)
+        await control_run(db, run_id, running=True, at=third_expiry + timedelta(seconds=1))
+        normal_at = third_expiry + timedelta(minutes=1)
+        resumed_signal = await frozen("ETHUSDT", 10, normal_at)
+        assert (await tick(normal_at))["opened"] == 1
+        active = await SimulatorRepository(db).active(run_id)
+        assert len(active) == 1 and active[0].event_signal_id == resumed_signal
+        assert active[0].risk_version == switch.version
+
+        next_at = normal_at + timedelta(minutes=1)
         next_run = await new_run(db, SimulationSettings(), run_id, at=next_at)
-        old_cooldown = next_at + timedelta(hours=1)
+        normal_expiry = normal_at + timedelta(minutes=10)
+        await result(resumed_signal, "win", normal_expiry)
+        assert (await tick(normal_expiry))["settled"] == 1
+        await db.refresh(current)
+        assert current.status == "archived" and current.settled_bets == 4
+        assert current.current_bankroll == balance + Decimal("79.04")
+        await db.refresh(next_run)
+        assert next_run.current_bankroll == Decimal(10000)
+        activation_at = normal_expiry + timedelta(seconds=1)
+        old_cooldown = activation_at + timedelta(hours=1)
         next_run.cooldown_until = old_cooldown
         await db.commit()
-        resumed = await recovery.activate(db, next_run.id, at=next_at + timedelta(seconds=1))
+        resumed = await recovery.activate(db, next_run.id, at=activation_at)
         assert resumed.opening_cooldown_until == old_cooldown
         inherited = await recovery.active_episode(db, next_run.id)
         assert inherited and inherited.trigger_reason == "legacy_cooldown"
