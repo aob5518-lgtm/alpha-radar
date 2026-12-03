@@ -84,6 +84,9 @@ jobs:
           docker compose up --no-build --detach --wait --no-deps api web
           docker compose exec -T api python -m alpha_radar.event_alerts.pair_browser https://localhost:3000 | python scripts/verify-event-alerts.py
           docker compose exec -T api python -m alpha_radar.event_alerts.integration_verify
+      - name: Verify shadow recovery in PostgreSQL
+        # Recovery fixtures replace the current simulation session used by earlier checks.
+        run: docker compose exec -T api python -m alpha_radar.event_simulator.recovery_verify
       - name: Show Compose logs on failure
         if: failure()
         run: docker compose logs

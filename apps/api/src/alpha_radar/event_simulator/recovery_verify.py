@@ -9,11 +9,13 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from alpha_radar.db.session import async_session_factory
+from alpha_radar.config import get_settings
+from alpha_radar.db.session import async_session_factory, engine
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_rules import Result
 from alpha_radar.event_contracts.strategy import Horizon
 from alpha_radar.event_simulator import recovery
+from alpha_radar.event_simulator.integration_verify import freeze, tick
 from alpha_radar.event_simulator.models import SimulationDecision, SimulationSession
 from alpha_radar.event_simulator.recovery_models import RecoveryBet, RecoveryEpisode
 from alpha_radar.event_simulator.recovery_views import live_status, recovery_view
@@ -25,8 +27,6 @@ AT = datetime(2026, 11, 16, 15, 45, tzinfo=UTC)
 
 
 async def frozen(symbol: Market, horizon: Horizon, at: datetime) -> UUID:
-    from alpha_radar.event_simulator.integration_verify import freeze
-
     async with async_session_factory() as db:
         row = await freeze(db, symbol, horizon, "higher", at)
         await db.commit()
@@ -46,8 +46,6 @@ async def result(key: UUID, outcome: Result, at: datetime) -> None:
 
 
 async def verify_recovery(prior: UUID) -> None:
-    from alpha_radar.event_simulator.integration_verify import tick
-
     async with async_session_factory() as db:
         run = await new_run(db, SimulationSettings(), prior, at=AT - timedelta(seconds=1))
         run_id = run.id
@@ -214,3 +212,21 @@ async def verify_recovery(prior: UUID) -> None:
         assert inherited.end_reason == "session_archived"
 
     print("PostgreSQL shadow recovery ordering, concurrency and bankroll isolation passed.")
+
+
+async def verify() -> None:
+    settings = get_settings()
+    if settings.app_env == "production" or settings.market_data_provider != "mock":
+        raise RuntimeError("This fixture requires the disposable mock-provider database.")
+    try:
+        async with async_session_factory() as db:
+            prior = await SimulatorRepository(db).current()
+            assert prior is not None, "Run the paper integration fixture first"
+            prior_id = prior.id
+        await verify_recovery(prior_id)
+    finally:
+        await engine.dispose()
+
+
+if __name__ == "__main__":
+    asyncio.run(verify())

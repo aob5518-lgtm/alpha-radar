@@ -15,7 +15,6 @@ from alpha_radar.event_contracts.shadow_rules import RULES, Direction, State
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment
 from alpha_radar.event_contracts.strategy import Horizon
 from alpha_radar.event_simulator.models import SimulationBet, SimulationSession
-from alpha_radar.event_simulator.recovery_verify import verify_recovery
 from alpha_radar.event_simulator.repository import SimulatorRepository
 from alpha_radar.event_simulator.rules import SimulationStats
 from alpha_radar.event_simulator.schemas import Market, SimulationSettings
@@ -197,7 +196,6 @@ async def verify() -> None:
             assert ledger[0].bankroll_after == ledger[1].bankroll_before
             assert ledger[1].bankroll_after == Decimal(9980)
         print("PostgreSQL simulator concurrency, idempotency and archived settlement passed.")
-        await verify_recovery(current.id)
     finally:
         await engine.dispose()
 

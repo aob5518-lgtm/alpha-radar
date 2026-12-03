@@ -4,9 +4,9 @@
 
 ## 源码核对
 
-从仓库根目录按路径排序，运行 `git ls-files DIRECTORY | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256`。Event Signal V1 全目录核对为 `f22f0f18a58589b753f66a6583225043045832991c5f17bddffbe48ec34510bd`。Paper Simulator 原目录为 `295e2f89324ff3f0eee4b0c2c879c14515147e10c074ecfb4e04f8111e1c0c4d`，本 PR 为 `5b90c47557c1a9df5475273d3ee45e447a0974a17fdab13639cb5d5d548fd8d4`。
+从仓库根目录按路径排序，运行 `git ls-files DIRECTORY | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256`。Event Signal V1 全目录核对为 `f22f0f18a58589b753f66a6583225043045832991c5f17bddffbe48ec34510bd`。Paper Simulator 原目录为 `295e2f89324ff3f0eee4b0c2c879c14515147e10c074ecfb4e04f8111e1c0c4d`，本 PR 为 `9b8744e955a9165f9161504333e9e97ed1b2e72e58d975025702c751de281dec`。
 
-模拟器目录中修改了 `models.py`、`rules.py`、`schemas.py`、`service.py`、`views.py` 和 `integration_verify.py`。新增文件为 `activate_recovery.py`、`recovery.py`、`recovery_models.py`、`recovery_views.py` 和 `recovery_verify.py`。
+模拟器目录中修改了 `models.py`、`rules.py`、`schemas.py`、`service.py` 和 `views.py`。新增文件为 `activate_recovery.py`、`recovery.py`、`recovery_models.py`、`recovery_views.py` 和 `recovery_verify.py`。Compose 验收最后运行影子恢复夹具，避免改写原有复盘验收使用的模拟会话。
 
 ## 状态与账本
 
