@@ -1,22 +1,25 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from heapq import heappop, heappush
 from statistics import median
 from typing import Literal
 
+from alpha_radar.event_contracts.shadow_rules import MISSING_AFTER
 from alpha_radar.event_precision.metrics import ResultRow, summarize
 from alpha_radar.event_precision_v3.analysis import absolute_interval
 from alpha_radar.event_simulator.rules import CENT, cash_result, stake_for
 from alpha_radar.event_simulator.schemas import SimulationSettings
-from alpha_radar.event_trend.pricing import Label
+from alpha_radar.event_trend.data import Candle
+from alpha_radar.event_trend.pricing import Label, proxy_label
 from alpha_radar.event_trend.strategy import Direction
 
 MINUTE = 60_000
 DAY = 1_440 * MINUTE
+MISSING_AFTER_MS = MISSING_AFTER // timedelta(milliseconds=1)
 ZERO = Decimal(0)
 PRIORITY = {"signal": 0, "pullback": 1, "range": 2, "core": 3}
 Risk = Literal["original", "one_direction", "cross_symbol", "direction_budget"]
@@ -47,12 +50,71 @@ class Candidate:
 class Opportunity:
     candidate: Candidate
     label: Label
+    missing_at: int | None = None
+    pending_at_snapshot: bool = False
+    expired_proxy_entry: bool = False
+
+    def observed_by(self, cutoff: int) -> Opportunity:
+        if self.label.known < cutoff:
+            return self
+        return replace(
+            self,
+            label=replace(self.label, result="unverified", opening=None, ending=None),
+            missing_at=None,
+        )
+
+    def resolution(self, cutoff: int) -> str:
+        if self.expired_proxy_entry:
+            return "expired_proxy_entry"
+        if self.pending_at_snapshot:
+            return "pending"
+        if self.label.known >= cutoff:
+            return "right_censored"
+        if self.missing_at is not None:
+            return "research_void" if self.missing_at < cutoff else "right_censored"
+        return "unverifiable" if self.label.result == "unverified" else self.label.result
 
     def row(self) -> ResultRow:
         c = self.candidate
         return ResultRow(
             c.identity, c.request, c.valid_until, c.symbol, c.horizon, c.side, self.label
         )
+
+
+def common_label(c: Candidate, index: dict[int, Candle], cutoff: int) -> Opportunity:
+    label = proxy_label(index, c.request, c.horizon, c.side)
+    if label.opened >= c.valid_until:
+        return Opportunity(
+            c,
+            replace(label, result="unverified", opening=None, ending=None),
+            expired_proxy_entry=True,
+        )
+    missing_at = label.expires + MISSING_AFTER_MS if label.result == "unverified" else None
+    return Opportunity(c, label, missing_at=missing_at).observed_by(cutoff)
+
+
+def resolution_counts(items: list[Opportunity], cutoff: int) -> dict[str, int]:
+    census: Counter[str] = Counter(item.resolution(cutoff) for item in items)
+    return {
+        status: census[status]
+        for status in (
+            "win",
+            "loss",
+            "tie",
+            "research_void",
+            "unverifiable",
+            "pending",
+            "right_censored",
+            "expired_proxy_entry",
+        )
+    } | {
+        "observed_equal_prices": sum(
+            item.label.known < cutoff
+            and item.label.opening is not None
+            and item.label.opening == item.label.ending
+            for item in items
+        ),
+    }
 
 
 def eligibility(c: Candidate, name: str) -> str:
@@ -177,12 +239,13 @@ def calendar(start: int, end: int, times: list[int]) -> dict[str, object]:
 
 
 def describe(items: list[Opportunity], start: int, end: int) -> dict[str, object]:
-    rows = [item.row() for item in items]
+    rows = [item.observed_by(end).row() for item in items]
     months: dict[str, list[ResultRow]] = defaultdict(list)
     for row in rows:
         months[day_name(row.request)[:7]].append(row)
     return {
         **summarize(rows, len(items)),
+        "resolution": resolution_counts(items, end),
         "weekly_bootstrap": absolute_interval(rows),
         "opportunity_days": calendar(start, end, [row.request for row in rows]),
         "months": {month: summarize(group, len(group)) for month, group in sorted(months.items())},
@@ -207,6 +270,7 @@ def replay(
     blocks: dict[str, Block] = defaultdict(Block)
     decisions: dict[str, dict[str, object]] = {}
     normal: list[Position] = []
+    shadows: list[Opportunity] = []
     settled: Counter[str] = Counter()
     wins = losses = turnover = drawdown = ZERO
     streak = longest = pairs = same_side_cross_symbol = 0
@@ -226,15 +290,19 @@ def replay(
             pos = active.pop(identity)
             block = blocks[pos.scope]
             label = pos.item.label.result
-            if label == "unverified":
-                raise ValueError("Unverified label was scheduled")
-            outcome = "void" if label == "tie" else label
-            payout = (
-                settings.payout_10m if pos.item.candidate.horizon == 10 else settings.payout_30m
-            )
-            _, pnl = cash_result(pos.stake, payout, outcome)
             record = decisions[identity]
-            record.update(settled=at, outcome=outcome, pnl=pnl)
+            if label == "unverified":
+                if at != pos.item.missing_at:
+                    raise ValueError("Unverified position released without a deadline")
+                record.update(released_at=at, outcome="research_void", pnl=ZERO)
+                outcome, pnl = "research_void", ZERO
+            else:
+                payout = (
+                    settings.payout_10m if pos.item.candidate.horizon == 10 else settings.payout_30m
+                )
+                outcome = label
+                _, pnl = cash_result(pos.stake, payout, "void" if label == "tie" else label)
+                record.update(settled=at, outcome=outcome, pnl=pnl)
             if pos.shadow:
                 block.shadow = False
                 if outcome == "win":
@@ -243,7 +311,8 @@ def replay(
                 balance += pnl
                 peak = max(peak, balance)
                 drawdown = max(drawdown, (peak - balance) / peak)
-                turnover += pos.stake
+                if outcome != "research_void":
+                    turnover += pos.stake
                 wins += max(pnl, ZERO)
                 losses += max(-pnl, ZERO)
                 settled[outcome] += 1
@@ -290,7 +359,9 @@ def replay(
         same = [p for p in open_normal if p.item.candidate.side == c.side]
         generated = c.confirmed if c.generated is None else c.generated
         reason = "opened"
-        if production_clock and c.production_reason in ("simulation_paused", "invalid_signal"):
+        if item.expired_proxy_entry:
+            reason = "expired_proxy_entry"
+        elif production_clock and c.production_reason in ("simulation_paused", "invalid_signal"):
             reason = c.production_reason
         elif c.symbol not in settings.markets or c.horizon not in settings.horizons:
             reason = "market_disabled"
@@ -335,19 +406,27 @@ def replay(
         pos = Position(item, c.request, stake, reason == "shadow", scope)
         active[c.identity] = pos
         record["stake"] = stake
-        if item.label.result != "unverified" and c.request < item.label.known < end:
-            heappush(pending, (item.label.known, item.label.expires, c.identity))
+        release = item.missing_at if item.label.result == "unverified" else item.label.known
+        if release is not None and c.request < release < end:
+            heappush(pending, (release, item.label.expires, c.identity))
         if pos.shadow:
+            shadows.append(item)
             block.shadow = True
         else:
             normal.append(pos)
             pairs += len(open_normal)
             same_side_cross_symbol += sum(p.item.candidate.symbol != c.symbol for p in same)
     settle(end - 1)
+    for identity, pos in active.items():
+        decisions[identity]["resolution"] = pos.item.resolution(end)
     counts = settled["win"] + settled["loss"]
     return {
         "normal": len(normal),
         "settled": dict(settled),
+        "resolution": {
+            "normal": resolution_counts([p.item for p in normal], end),
+            "shadow": resolution_counts(shadows, end),
+        },
         "pending": sum(not p.shadow for p in active.values()),
         "hit": settled["win"] / counts if counts else None,
         "equity": balance,
@@ -359,7 +438,8 @@ def replay(
         "longest_loss": longest,
         "exposure_pairs": pairs,
         "cross_symbol_same_side_pairs": same_side_cross_symbol,
-        "shadow": sum(row["decision"] == "shadow" for row in decisions.values()),
+        "shadow": len(shadows),
+        "pending_shadow": sum(p.shadow for p in active.values()),
         "reasons": dict(Counter(str(row["decision"]) for row in decisions.values())),
         "normal_days": calendar(start, end, [p.opened for p in normal]),
     }, list(decisions.values())

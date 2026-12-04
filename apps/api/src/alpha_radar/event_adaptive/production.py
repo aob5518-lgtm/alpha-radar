@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from alpha_radar.event_contracts.shadow_rules import MISSING_AFTER
 from alpha_radar.event_simulator.rules import RATIO, cash_result
 from alpha_radar.event_simulator.schemas import SimulationSettings
 from alpha_radar.event_trend.pricing import Label, Result
@@ -155,6 +156,7 @@ def audit(snapshot: Snapshot) -> tuple[list[dict[str, object]], list[dict[str, o
         balance = peak = session.starting_bankroll
         drawdown = Decimal(0)
         counts: Counter[str] = Counter()
+        equal_price = 0
         dates: dict[str, Counter[str]] = defaultdict(Counter)
         streak = longest = 0
         for sequence, bet in enumerate(closed, 1):
@@ -172,12 +174,20 @@ def audit(snapshot: Snapshot) -> tuple[list[dict[str, object]], list[dict[str, o
                 or bet.bankroll_after != balance + pnl
                 or signal.settled_at is None
                 or not signal.expires_at <= signal.settled_at <= bet.settled_at
+                or (
+                    bet.status == "void"
+                    and (
+                        signal.settled_price is not None
+                        or signal.settled_at < signal.expires_at + MISSING_AFTER
+                    )
+                )
             ):
                 raise ValueError(f"Invalid settlement at sequence {sequence}")
             balance += pnl
             peak = max(peak, balance)
             drawdown = max(drawdown, ((peak - balance) / peak).quantize(RATIO))
             counts[bet.status] += 1
+            equal_price += signal.settled_price == signal.reference_price
             dates[day_name(ms(bet.bet_created_at))][bet.status] += 1
             if bet.status == "win":
                 streak = 0
@@ -191,6 +201,8 @@ def audit(snapshot: Snapshot) -> tuple[list[dict[str, object]], list[dict[str, o
                     "settled": bet.settled_at,
                     "pnl": pnl,
                     "outcome": bet.status,
+                    "signal_result": signal.result,
+                    "observed_equal_prices": signal.settled_price == signal.reference_price,
                     "equity": balance,
                     "risk_version": bet.risk_version,
                 }
@@ -223,6 +235,8 @@ def audit(snapshot: Snapshot) -> tuple[list[dict[str, object]], list[dict[str, o
                 "balance": balance,
                 "drawdown": drawdown,
                 "settled": dict(counts),
+                "ledger_missing_voids": counts["void"],
+                "ledger_equal_prices": equal_price,
                 "pending": len(bets) - len(closed),
                 "dates": dict(dates),
                 "streak": streak,
@@ -279,26 +293,29 @@ def production_opportunities(snapshot: Snapshot, session: Session) -> list[Oppor
         available = bet_clocks.get(signal.id) or (
             signal.settled_at + timedelta(seconds=20) if signal.settled_at else None
         )
-        outcome: Result = (
-            signal.result
-            if signal.result in ("win", "loss")
-            else "tie"
-            if signal.result == "missing"
-            else "unverified"
-        )
-        if available is None or available > snapshot.as_of:
-            outcome = "unverified"
+        outcome: Result = "unverified"
+        if signal.result in ("win", "loss") and available and signal.settled_price is not None:
+            outcome = signal.result
+        if signal.result == "missing" and (
+            signal.settled_price is not None
+            or signal.settled_at is None
+            or signal.settled_at < signal.expires_at + MISSING_AFTER
+            or (available is not None and available < signal.settled_at)
+        ):
+            raise ValueError("Invalid production missing-price settlement")
         items.append(
             Opportunity(
                 c,
                 Label(
                     ms(signal.confirmed_at),
                     ms(signal.expires_at),
-                    ms(available) if available else ms(snapshot.as_of),
+                    ms(available) if available else ms(signal.expires_at),
                     signal.reference_price,
                     signal.settled_price if outcome != "unverified" else None,
                     outcome,
                 ),
-            )
+                missing_at=ms(available) if signal.result == "missing" and available else None,
+                pending_at_snapshot=signal.result == "pending",
+            ).observed_by(ms(snapshot.as_of))
         )
     return items

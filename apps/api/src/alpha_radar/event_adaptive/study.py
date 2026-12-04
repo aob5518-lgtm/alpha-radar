@@ -5,7 +5,7 @@ import gzip
 import hashlib
 import json
 from collections import Counter, defaultdict
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from datetime import datetime
 from decimal import Decimal
 from itertools import product
@@ -28,7 +28,7 @@ from alpha_radar.event_trend.data import (
     read_zip,
     verified_archive,
 )
-from alpha_radar.event_trend.pricing import Label, Result, proxy_label
+from alpha_radar.event_trend.pricing import Label, Result
 from alpha_radar.event_trend.strategy import Direction
 
 from .production import (
@@ -40,16 +40,19 @@ from .production import (
     signal_candidate,
 )
 from .replay import (
+    MISSING_AFTER_MS,
     Candidate,
     Horizon,
     Opportunity,
     Recovery,
     Risk,
     calendar,
+    common_label,
     day_name,
     describe,
     pool,
     replay,
+    resolution_counts,
 )
 from .signals import generate
 
@@ -230,17 +233,16 @@ def old_signals(audit_file: FrozenAudit) -> list[Opportunity]:
                 row.settled_price,
                 outcome,
             )
-            items.append(Opportunity(c, label))
+            items.append(
+                Opportunity(
+                    c,
+                    label,
+                    missing_at=label.expires + MISSING_AFTER_MS
+                    if row.result == "missing"
+                    else None,
+                )
+            )
     return items
-
-
-def common_label(c: Candidate, index: dict[int, Candle], cutoff: int) -> Opportunity:
-    label = proxy_label(index, c.request, c.horizon, c.side)
-    if label.known >= cutoff or label.opened >= c.valid_until:
-        return Opportunity(
-            c, Label(label.opened, label.expires, label.known, None, None, "unverified")
-        )
-    return Opportunity(c, label)
 
 
 def core_rows(path: Path, pricing: dict[int, Candle], start: int) -> list[Opportunity]:
@@ -521,15 +523,7 @@ def execute(
     for left, right in zip(SPLITS, SPLITS[1:], strict=False):
         segments[str(left)] = {}
         for name, group in groups.items():
-            segment = [
-                o
-                if o.label.known < right
-                else replace(
-                    o, label=replace(o.label, result="unverified", opening=None, ending=None)
-                )
-                for o in group
-                if left <= o.candidate.request < right
-            ]
+            segment = [o for o in group if left <= o.candidate.request < right]
             segments[str(left)][name] = describe(segment, left, right)
 
     report = {
@@ -544,6 +538,14 @@ def execute(
             "core": sha(core),
         },
         "archive_coverage": [coverage(rows) for rows in archives.values()],
+        "settlement_labels": {
+            "confirmed_platform_refunds": 0,
+            "platform_order_records": 0,
+            "production": resolution_counts(actual, prod_end),
+            "legacy_90_days": resolution_counts(old, old_end),
+            "common_overlap": resolution_counts(common, END),
+            "common_all": resolution_counts(entries, END),
+        },
         "production": {
             "ledger": ledger,
             "raw_signals": len(snapshot.signals),
@@ -566,16 +568,26 @@ def execute(
     output.mkdir(parents=True, exist_ok=False, mode=0o700)
     (output / "report.json").write_text(json.dumps(report, default=str, indent=2) + "\n", "utf-8")
     with gzip_output(output / "opportunities.ndjson.gz") as stream:
-        for dataset, rows in (("archived_proxy", old), ("common_proxy", entries)):
+        for dataset, rows, cutoff in (
+            ("archived_proxy", old, old_end),
+            ("common_proxy", entries, END),
+        ):
             for row in rows:
+                visible = row.observed_by(cutoff)
                 details = (
                     diagnostic(row.row(), prices[row.candidate.symbol], row.candidate.confirmed)
-                    if dataset == "common_proxy" and row.label.result != "unverified"
+                    if dataset == "common_proxy" and visible.label.result != "unverified"
                     else None
                 )
                 stream.write(
                     json.dumps(
-                        {"dataset": dataset, **asdict(row), "diagnostics": details}, default=str
+                        {
+                            "dataset": dataset,
+                            **asdict(visible),
+                            "resolution": row.resolution(cutoff),
+                            "diagnostics": details,
+                        },
+                        default=str,
                     )
                     + "\n"
                 )
@@ -596,7 +608,7 @@ def execute(
         json.dumps(
             {
                 "ledger": production_path,
-                "signals": [asdict(o) for o in actual],
+                "signals": [{**asdict(o), "resolution": o.resolution(prod_end)} for o in actual],
                 "posthoc_index_paths": private_diagnostics,
                 "filters": prod_decisions,
                 "risk": prod_risk_decisions,

@@ -9,10 +9,9 @@ from typing import Literal
 from alpha_radar.event_precision.study import direction
 from alpha_radar.event_precision.td9 import scan
 from alpha_radar.event_trend.data import MINUTES, Candle, Series
-from alpha_radar.event_trend.pricing import proxy_label
 from alpha_radar.event_trend.strategy import Direction
 
-from .replay import MINUTE, ZERO, Candidate, Horizon, Opportunity
+from .replay import MINUTE, ZERO, Candidate, Horizon, Opportunity, common_label
 
 Model = Literal["pullback", "range"]
 
@@ -158,12 +157,7 @@ def generate(
                 bar.end + 90_000,
                 "binance_usdm_perpetual",
             )
-            label = proxy_label(minute, request, horizon, side)
-            if label.known >= end:
-                label = type(label)(
-                    label.opened, label.expires, label.known, None, None, "unverified"
-                )
-            out.append(Opportunity(c, label))
+            out.append(common_label(c, minute, end))
             if name == "range" and (bar.end, side) in td9:
                 td9_subset.add(c.identity)
     return out, td9_subset, dict(outcomes)
