@@ -508,10 +508,46 @@ def main() -> None:
     convert = commands.add_parser("export")
     convert.add_argument("--directory", type=Path, required=True)
     convert.add_argument("--output", type=Path, required=True)
+    archive = commands.add_parser("seal", help="在观察器停止后封存研究证据")
+    archive.add_argument("--directory", type=Path, required=True)
+    archive.add_argument("--archive-directory", type=Path, required=True)
+    archive.add_argument("--budget-mib", type=int, default=4096)
+    validate = commands.add_parser("verify-archive", help="离线核对封存文件和接续记录")
+    validate.add_argument("--archive-directory", type=Path, required=True)
+    validate.add_argument("--expected-head")
     args = parser.parse_args()
     os.umask(0o077)
     try:
-        if args.command == "export":
+        if args.command == "seal":
+            from .retention import seal
+
+            if not 1 <= args.budget_mib <= 16_384:
+                raise ValueError("archive_budget_out_of_range")
+            store = Store(args.directory, archive_recovery=True)
+            try:
+                manifest = seal(store, args.archive_directory, args.budget_mib * MIB)
+            finally:
+                store.close()
+            print(
+                json.dumps(
+                    {
+                        "segment": manifest["segment"] if manifest else None,
+                        "manifest_sha256": manifest["manifest_sha256"] if manifest else None,
+                        "archive_allocated_bytes": manifest["archive_allocated_bytes"]
+                        if manifest
+                        else None,
+                        "archive_budget_bytes": args.budget_mib * MIB,
+                        "capacity_review_required": manifest["capacity_review_required"]
+                        if manifest
+                        else None,
+                    }
+                )
+            )
+        elif args.command == "verify-archive":
+            from .retention import verify
+
+            print(json.dumps(verify(args.archive_directory, args.expected_head)))
+        elif args.command == "export":
             from .adapter import export
 
             store = Store(args.directory)

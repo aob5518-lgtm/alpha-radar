@@ -36,7 +36,9 @@ class Store:
 
     MAX_FILES = 512
 
-    def __init__(self, root: Path, limits: dict[str, int] | None = None) -> None:
+    def __init__(
+        self, root: Path, limits: dict[str, int] | None = None, *, archive_recovery: bool = False
+    ) -> None:
         self.root = root.absolute()
         if root.is_symlink() or any(p.is_symlink() for p in root.parents):
             raise ValueError("symlink_directory")
@@ -59,7 +61,7 @@ class Store:
         self.repaired: list[dict[str, Any]] = []
         allowed = re.compile(
             r"(?:owner.json|writer.lock|checkpoint.json|(?:signals|raw|key|audit)-[0-9]{8}\.jsonl"
-            r"|tail-[a-f0-9]{64}\.bin|checkpoint.tmp)$"
+            r"|tail-[a-f0-9]{64}\.bin|checkpoint\.tmp|retention\.(?:json|tmp))$"
         )
         for path in root.iterdir():
             if path.is_symlink() or not path.is_file() or not allowed.fullmatch(path.name):
@@ -81,11 +83,22 @@ class Store:
                 raise ValueError("unowned_directory")
             self._exclusive(owner, encoded({"protocol": VERSION, "limits": self.limits}))
         try:
+            retention = self.load_state("retention")
+            if retention:
+                if retention["pending"] and not archive_recovery:
+                    raise ValueError("archive_recovery_required_before_observation")
+                for kind in ("signals", "key", "audit"):
+                    number = retention["next"][kind]
+                    if type(number) is not int or not 0 <= number <= 99_999_999:
+                        raise ValueError("invalid_retention_sequence")
+                    self.sequence[kind] = number
             for kind in self.sequence:
                 paths = sorted(root.glob(f"{kind}-*.jsonl"))
                 for path in paths:
                     self.sequence[kind] = max(self.sequence[kind], int(path.stem.split("-")[1]))
-                    for pointer, value in self._read_file(path, repair=path == paths[-1]):
+                    for pointer, value in self._read_file(
+                        path, repair=path == paths[-1] and not (retention and retention["pending"])
+                    ):
                         if kind == "signals":
                             self._index(pointer, value)
                     self.sizes[kind] += path.stat().st_size
@@ -95,10 +108,11 @@ class Store:
                     raise StorageFull(kind)
             if self.total() >= self.limits["total"]:
                 raise StorageFull("total")
-            for repair in self.repaired:
-                self.append("audit", {"type": "partial_tail_quarantined", **repair})
-            self.repaired.clear()
-            self._recover_deletions()
+            if not (retention and retention["pending"]):
+                for repair in self.repaired:
+                    self.append("audit", {"type": "partial_tail_quarantined", **repair})
+                self.repaired.clear()
+                self._recover_deletions()
         except BaseException:
             self.close()
             raise
@@ -281,25 +295,35 @@ class Store:
             self._sync_dir()
 
     def checkpoint(self, value: dict[str, Any]) -> None:
+        self.save_state("checkpoint", value)
+
+    def save_state(self, name: str, value: dict[str, Any]) -> None:
+        if name not in ("checkpoint", "retention"):
+            raise ValueError("invalid_state_file")
         data = encoded({"record": value, "sha256": sha(value)})
         if self.total() + len(data) > self.limits["total"] - 8192 or len(data) > self.limits["tmp"]:
             raise StorageFull("checkpoint")
-        path = self.root / "checkpoint.tmp"
+        path = self.root / f"{name}.tmp"
         self._file_slot(path)
         with path.open("wb") as file:
             file.write(data)
             file.flush()
             os.fsync(file.fileno())
-        os.replace(path, self.root / "checkpoint.json")
+        os.replace(path, self.root / f"{name}.json")
         self._sync_dir()
 
     def load_checkpoint(self) -> dict[str, Any] | None:
-        path = self.root / "checkpoint.json"
+        return self.load_state("checkpoint")
+
+    def load_state(self, name: str) -> dict[str, Any] | None:
+        if name not in ("checkpoint", "retention"):
+            raise ValueError("invalid_state_file")
+        path = self.root / f"{name}.json"
         if not path.exists():
             return None
         value = json.loads(path.read_bytes())
         if sha(value["record"]) != value["sha256"]:
-            raise ValueError("checkpoint_checksum_mismatch")
+            raise ValueError(f"{name}_checksum_mismatch")
         return value["record"]
 
     def rotate_raw(self, before_ns: int, now_ns: int) -> None:
