@@ -252,11 +252,21 @@ class Store:
             self._index(pointer, value)
         return pointer
 
-    def emergency(self, reason: str) -> None:
+    def emergency(self, reason: str, report: dict[str, Any] | None = None) -> None:
         """Reserved audit bytes for stop, never evict evidence to make space."""
         import time
 
-        data = {"type": "collection_stopped", "reason": reason, "utc_ns": time.time_ns()}
+        data: dict[str, Any] = {
+            "type": "collection_stopped",
+            "reason": reason,
+            "utc_ns": time.time_ns(),
+        }
+        if report is not None:
+            data.update(
+                termination=report["termination"],
+                public_restriction=report["public_restriction"],
+                incomplete_coverage_from=report.get("incomplete_coverage_from"),
+            )
         line = encoded({"record": data, "sha256": sha(data)}) + b"\n"
         if (
             self.sizes["audit"] + len(line) <= self.limits["audit"]

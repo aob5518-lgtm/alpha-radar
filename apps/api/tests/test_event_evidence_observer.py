@@ -7,9 +7,14 @@ from pathlib import Path
 from typing import Any, cast
 from uuid import UUID
 
+import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncConnection
+from websockets.datastructures import Headers
+from websockets.exceptions import InvalidStatus
+from websockets.http11 import Response
 
+from alpha_radar.event_evidence_observer import cli
 from alpha_radar.event_evidence_observer.adapter import convert, export
 from alpha_radar.event_evidence_observer.cli import RetryBudget, resource_gate
 from alpha_radar.event_evidence_observer.observer import Observer
@@ -117,6 +122,199 @@ def limits() -> dict[str, int]:
         "tmp": 32 * 1024,
         "total": MIB,
     }
+
+
+@pytest.mark.parametrize("status", [403, 418, 429, 451])
+@pytest.mark.parametrize("transport", ["rest_time", "websocket"])
+def test_access_restriction_stops_both_transports(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: int, transport: str
+) -> None:
+    calls: list[str] = []
+
+    def rest(request: httpx.Request) -> httpx.Response:
+        calls.append("rest_time")
+        return httpx.Response(status, request=request)
+
+    class Connection:
+        async def __aenter__(self) -> Any:
+            raise InvalidStatus(Response(status, "restricted", Headers()))
+
+        async def __aexit__(self, *_: Any) -> None:
+            return None
+
+    def connect(*args: Any, **kwargs: Any) -> Connection:
+        calls.append("websocket")
+        return Connection()
+
+    monkeypatch.setattr(cli, "connect", connect)
+    store = Store(tmp_path)
+    clock = SyntheticClock()
+    prices = Prices(store, clock)
+
+    async def exercise() -> None:
+        access = cli.PublicAccess()
+        stop = asyncio.get_running_loop().time() + 10
+        async with httpx.AsyncClient(transport=httpx.MockTransport(rest)) as client:
+            if transport == "rest_time":
+                with pytest.raises(cli.PublicAccessStopped) as error:
+                    await cli.probe(client, store, clock, access)
+            else:
+                with pytest.raises(cli.PublicAccessStopped) as error:
+                    await cli.websocket(prices, stop, access)
+            assert (error.value.transport, error.value.status) == (transport, status)
+            with pytest.raises(cli.PublicAccessStopped):
+                await cli.probe(client, store, clock, access)
+            with pytest.raises(cli.PublicAccessStopped):
+                await cli.websocket(prices, stop, access)
+
+    try:
+        asyncio.run(exercise())
+        assert calls == [transport]
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize(
+    ("symbols", "scans", "failed", "probes", "reason", "seconds", "price", "passed"),
+    [
+        (2, 2, 0, 1, "normal_bounded_stop", 3, "both_symbols_covered", True),
+        (1, 2, 0, 1, "normal_bounded_stop", 3, "partial_coverage", False),
+        (0, 2, 0, 1, "normal_bounded_stop", 3, "no_messages", False),
+        (2, 0, 0, 1, "normal_bounded_stop", 3, "both_symbols_covered", False),
+        (2, 2, 1, 1, "normal_bounded_stop", 3, "both_symbols_covered", False),
+        (2, 2, 0, 0, "normal_bounded_stop", 3, "both_symbols_covered", False),
+        (2, 2, 0, 1, "early_error", 2, "both_symbols_covered", False),
+        (2, 2, 0, 1, "normal_bounded_stop", 2, "both_symbols_covered", False),
+    ],
+)
+def test_run_report_keeps_completion_and_coverage_independent(
+    tmp_path: Path,
+    symbols: int,
+    scans: int,
+    failed: int,
+    probes: int,
+    reason: str,
+    seconds: int,
+    price: str,
+    passed: bool,
+) -> None:
+    clock = SyntheticClock()
+    store = Store(tmp_path)
+    try:
+        prices = Prices(store, clock)
+        run = cli.Run(3, scan_failures=failed, opening_probes=1, closing_probes=probes)
+        run.started = clock.read()
+        for offset in range(1, seconds + 1):
+            clock.advance(NS)
+            if offset <= scans:
+                run.complete_scan(clock.read())
+            for symbol in ("BTCUSDT", "ETHUSDT")[:symbols]:
+                prices.consume(message(START + offset * NS, symbol=symbol), "test")
+        run.ended = clock.read()
+        report = run.report(clock, prices, reason, None)
+        assert report["termination"] == reason
+        assert report["price_status"] == price
+        assert report["database_status"] == (
+            "failed" if failed else "scanned" if scans else "no_scan"
+        )
+        assert report["actual_duration_ns"] == seconds * NS
+        assert report["newly_observed_source_ids"] == report["research_requests"] == 0
+        assert report["run_checks_passed"] == passed
+    finally:
+        store.close()
+
+
+def test_duplicate_only_symbol_does_not_count_as_covered(tmp_path: Path) -> None:
+    clock = SyntheticClock()
+    store = Store(tmp_path)
+    try:
+        prices = Prices(store, clock)
+        run = cli.Run(3, started=clock.read())
+        for second in range(1, 4):
+            clock.advance(NS)
+            prices.consume(message(START + second * NS), "test")
+            prices.consume(message(START + NS, symbol="ETHUSDT"), "test")
+        run.ended = clock.read()
+        report = run.report(clock, prices, "normal_bounded_stop", None)
+        assert report["symbols_with_messages"] == ["BTCUSDT", "ETHUSDT"]
+        assert report["symbols_with_coverage"] == ["BTCUSDT"]
+        assert report["price_status"] == "partial_coverage"
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize("phase", ["startup", "websocket", "periodic", "closing"])
+def test_observe_preserves_restriction_and_gap_and_suppresses_followup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, phase: str
+) -> None:
+    original_client = httpx.AsyncClient
+    rest_calls = 0
+    database_closed = False
+    websocket_started = False
+
+    def rest(request: httpx.Request) -> httpx.Response:
+        nonlocal rest_calls
+        rest_calls += 1
+        blocked = (phase == "startup" and rest_calls == 1) or (
+            phase in {"periodic", "closing"} and rest_calls == 4
+        )
+        return httpx.Response(429 if blocked else 200, json={"serverTime": 1000}, request=request)
+
+    def client(**kwargs: Any) -> httpx.AsyncClient:
+        return original_client(transport=httpx.MockTransport(rest), **kwargs)
+
+    async def source_connect(self: Source) -> dict[str, str]:
+        return {"role": "fixture"}
+
+    async def source_close(self: Source) -> None:
+        nonlocal database_closed
+        database_closed = True
+        await self.engine.dispose()
+
+    async def idle(*args: Any) -> None:
+        await asyncio.Event().wait()
+
+    async def websocket(prices: Prices, stop: float, access: cli.PublicAccess) -> None:
+        nonlocal websocket_started
+        websocket_started = True
+        if phase == "websocket":
+            access.check("websocket", 418)
+        await idle()
+
+    async def periodic(
+        connection: httpx.AsyncClient, prices: Prices, stop: float, access: cli.PublicAccess
+    ) -> None:
+        if phase == "periodic":
+            await cli.probe(connection, prices.store, prices.clock, access)
+        await idle()
+
+    monkeypatch.setattr(cli, "resource_gate", dict)
+    monkeypatch.setattr(cli.httpx, "AsyncClient", client)
+    monkeypatch.setattr(Source, "connect", source_connect)
+    monkeypatch.setattr(Source, "close", source_close)
+    monkeypatch.setattr(cli, "database", idle)
+    monkeypatch.setattr(cli, "websocket", websocket)
+    monkeypatch.setattr(cli, "periodic_probes", periodic)
+    dsn = tmp_path / "dsn"
+    dsn.touch(mode=0o600)
+    dsn.write_text("postgresql+asyncpg://fixture@localhost/fixture")
+    root = tmp_path / "run"
+    result = asyncio.run(cli.observe(root, dsn, START, START + 3600 * NS, 1))
+    assert result["termination"] == "public_endpoint_restricted_or_rate_limited"
+    assert result["public_restriction"]["http_status"] == (418 if phase == "websocket" else 429)
+    assert result["public_restriction"]["transport"] == (
+        "websocket" if phase == "websocket" else "rest_time"
+    )
+    assert result["incomplete_coverage_from"]
+    assert not result["run_checks_passed"]
+    assert database_closed
+    assert websocket_started == (phase != "startup")
+    assert rest_calls == {"startup": 1, "websocket": 3, "periodic": 4, "closing": 4}[phase]
+    store = Store(root)
+    try:
+        assert list(store.records("audit"))[-1][1] == result
+    finally:
+        store.close()
 
 
 def test_route_and_sql_only_approved_columns() -> None:

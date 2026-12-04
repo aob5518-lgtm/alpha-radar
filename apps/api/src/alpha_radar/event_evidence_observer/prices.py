@@ -37,6 +37,9 @@ class Prices:
         }
         self.received: dict[str, int] = {}
         self.counts = dict.fromkeys(self.events, 0)
+        self.first_forward: dict[str, int] = {}
+        self.last_forward: dict[str, int] = {}
+        self.max_forward_gap = dict.fromkeys(self.events, 0)
         self.targets: dict[str, Target] = {}
         self.finished: set[str] = set()
         self.disconnected_at: int | None = None
@@ -209,6 +212,13 @@ class Prices:
             self.intervals[symbol].append(received.mono_ns - self.received[symbol])
         self.received[symbol] = received.mono_ns
         self.counts[symbol] += 1
+        if last is None or event > last:
+            previous = self.last_forward.get(symbol, received.mono_ns)
+            self.first_forward.setdefault(symbol, received.mono_ns)
+            self.last_forward[symbol] = received.mono_ns
+            self.max_forward_gap[symbol] = max(
+                self.max_forward_gap[symbol], received.mono_ns - previous
+            )
         self.finish(received.utc_ns)
 
     def interrupt(self, reason: str) -> None:
@@ -260,6 +270,9 @@ class Prices:
         for symbol, samples in self.intervals.items():
             ordered = sorted(samples)
             result[symbol] = {
+                "first_progressing_receipt_mono_ns": self.first_forward.get(symbol),
+                "last_progressing_receipt_mono_ns": self.last_forward.get(symbol),
+                "max_progressing_receipt_gap_ns": self.max_forward_gap[symbol],
                 "samples": len(ordered),
                 "p50_ns": ordered[len(ordered) // 2] if ordered else None,
                 "p95_ns": ordered[min(len(ordered) - 1, int(len(ordered) * 0.95))]
