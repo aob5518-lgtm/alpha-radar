@@ -34,6 +34,8 @@ class Entry:
 class Store:
     """Single-writer fsynced journals; bounded lightweight index, no evidence array."""
 
+    MAX_FILES = 512
+
     def __init__(self, root: Path, limits: dict[str, int] | None = None) -> None:
         self.root = root.absolute()
         if root.is_symlink() or any(p.is_symlink() for p in root.parents):
@@ -102,6 +104,7 @@ class Store:
             raise
 
     def _exclusive(self, path: Path, data: bytes) -> None:
+        self._file_slot(path)
         with path.open("xb") as file:
             file.write(data)
             file.flush()
@@ -116,7 +119,20 @@ class Store:
             os.close(fd)
 
     def total(self) -> int:
-        return sum(path.stat().st_size for path in self.root.iterdir())
+        # Include allocated blocks: many tiny crash tails must not evade the disk cap.
+        total = self.root.stat().st_blocks * 512
+        count = 0
+        for path in self.root.iterdir():
+            count += 1
+            if count > self.MAX_FILES:
+                raise StorageFull("file_count")
+            info = path.stat()
+            total += max(info.st_size, info.st_blocks * 512)
+        return total
+
+    def _file_slot(self, path: Path) -> None:
+        if not path.exists() and sum(1 for _ in self.root.iterdir()) >= self.MAX_FILES:
+            raise StorageFull("file_count")
 
     def _read_file(
         self, path: Path, *, repair: bool = False
@@ -223,6 +239,7 @@ class Store:
             self.sequence[kind] += 1
             path = self.root / f"{kind}-{self.sequence[kind]:08d}.jsonl"
         fresh = not path.exists()
+        self._file_slot(path)
         with path.open("ab") as file:
             pointer = Pointer(path.name, file.tell())
             file.write(data)
@@ -258,6 +275,7 @@ class Store:
         if self.total() + len(data) > self.limits["total"] - 8192 or len(data) > self.limits["tmp"]:
             raise StorageFull("checkpoint")
         path = self.root / "checkpoint.tmp"
+        self._file_slot(path)
         with path.open("wb") as file:
             file.write(data)
             file.flush()

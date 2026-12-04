@@ -530,3 +530,16 @@ def test_bounded_price_memory_windows(tmp_path: Path) -> None:
     assert len(prices.intervals["BTCUSDT"]) == 1024
     assert len(prices.recent) <= 11
     store.close()
+
+
+def test_small_file_allocation_and_count_are_bounded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = Store(tmp_path)
+    assert store.total() >= sum(path.stat().st_size for path in tmp_path.iterdir())
+    count = sum(1 for _ in tmp_path.iterdir())
+    monkeypatch.setattr(store, "MAX_FILES", count)
+    with pytest.raises(StorageFull, match="file_count"):
+        store.append("raw", {"type": "small"})
+    assert not list(tmp_path.glob("raw-*.jsonl"))
+    store.close()
