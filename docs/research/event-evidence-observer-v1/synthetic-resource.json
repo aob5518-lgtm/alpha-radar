@@ -1,0 +1,33 @@
+{
+  "protocol": "event-evidence-observer-v1.1",
+  "synthetic_only": true,
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "duration_seconds": 60.008353125012945,
+  "cpu_seconds": 0.2441869999999997,
+  "single_core_cpu_percent": 0.4069216822053005,
+  "peak_rss_bytes": 64307200,
+  "backfill_records": 5000,
+  "backfill_seconds": 2.2350838749553077,
+  "messages": {
+    "BTCUSDT": 60,
+    "ETHUSDT": 60
+  },
+  "disk_bytes": 12551592,
+  "journal_bytes": {
+    "signals": 12351872,
+    "raw": 100452,
+    "key": 98452,
+    "audit": 334,
+    "tmp": 0
+  },
+  "index_entries": 5012,
+  "pending_targets": 13,
+  "public_network_bytes": 0,
+  "production_queries": 0,
+  "cgroup_enforced": false,
+  "not_production_resource_acceptance": true,
+  "source_query_p95": null,
+  "limits": "Synthetic 60s pacing excludes DB/network/real payload costs; no long-run claim",
+  "runtime_imported": "alpha_radar.event_evidence_observer.cli",
+  "synthetic_input_sha256": "c42924f1116c9c36446fdc4249d0e9a401bf2299a8c8dae7e63496d08d8b0ab1"
+}
