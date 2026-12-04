@@ -80,7 +80,8 @@ async def verify() -> None:
     created_db = created_role = False
     try:
         async with admin.connect() as conn:
-            await conn.execute(text(f'CREATE DATABASE "{db}"'))
+            # template0 keeps this fixture independent of image-added extension grants.
+            await conn.execute(text(f'CREATE DATABASE "{db}" TEMPLATE template0'))
             created_db = True
             await conn.execute(text(f"CREATE ROLE {role} LOGIN PASSWORD '{password}'"))
             created_role = True
@@ -129,7 +130,43 @@ async def verify() -> None:
             ),
             clock,
         )
-        permissions = await reader.connect()
+        try:
+            permissions = await reader.connect()
+        except PermissionError:
+            async with reader.snapshot() as conn:
+                from .source import PERMISSION_SQL
+
+                flags = (
+                    (await conn.execute(text(PERMISSION_SQL), {"columns": list(COLUMNS)}))
+                    .mappings()
+                    .one()
+                )
+                print(json.dumps(dict(flags)))
+                relations = (
+                    (
+                        await conn.execute(
+                            text("""
+                    SELECT n.nspname,c.relname
+                    FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                    WHERE n.nspname NOT IN ('pg_catalog','information_schema')
+                    AND n.nspname NOT LIKE 'pg_toast%' AND c.relkind IN ('r','p','v','m','f')
+                    AND (has_table_privilege(c.oid,'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
+                    OR EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=c.oid
+                      AND a.attnum>0 AND NOT a.attisdropped
+                      AND (has_column_privilege(c.oid,a.attnum,'INSERT,UPDATE')
+                      OR (has_column_privilege(c.oid,a.attnum,'SELECT')
+                        AND NOT (n.nspname='public' AND c.relname='event_shadow_signals'
+                          AND a.attname=ANY(CAST(:columns AS text[])))))))
+                    LIMIT 20
+                """),
+                            {"columns": list(COLUMNS)},
+                        )
+                    )
+                    .mappings()
+                    .all()
+                )
+                print(json.dumps([dict(row) for row in relations]))
+            raise
         assert not permissions["forbidden_access"]
         with tempfile.TemporaryDirectory(prefix="observer-ci-") as directory:
             store = Store(Path(directory))

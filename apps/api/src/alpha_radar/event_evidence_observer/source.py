@@ -67,7 +67,12 @@ def require_permissions(row: dict[str, Any]) -> None:
         or row["owner_or_rls"]
         or not row["approved_columns"]
     ):
-        raise PermissionError("restricted_column_only_reader_required")
+        denied = [
+            name for name in ("dangerous_role", "forbidden_access", "owner_or_rls") if row[name]
+        ]
+        if not row["approved_columns"]:
+            denied.append("missing_approved_columns")
+        raise PermissionError("restricted_column_only_reader_required:" + ",".join(denied))
 
 
 class Source:
