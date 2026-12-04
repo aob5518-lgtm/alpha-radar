@@ -1,0 +1,42 @@
+{
+  "revision": "event-signal-calibration-strict-time-v1.1",
+  "date_utc": "2026-12-04",
+  "reviewed_base_head": "35ebe0112fd3a76a3112393d712d428e3ac0ed0e",
+  "statistics_version": "event-signal-calibration-statistics-v1.1",
+  "model_sha256": "95d54f390491087c7847592bbf5453be00ad1176535315d5172181f56c6fd3ed",
+  "signal_sha256_local_and_production": "f22f0f18a58589b753f66a6583225043045832991c5f17bddffbe48ec34510bd",
+  "simulator_sha256_local_and_production": "ef2d697e15424e0ee7247d854cffa59d68508f1bb201d8739a002cb1616a6da6",
+  "production_sha": "3194df276a3782aafc00b55bb34cd8974170943e",
+  "production_release": "/opt/alpha-radar/releases/3194df2",
+  "image_id": "sha256:f6bc78562afbcd930f2b854ec00778ccacd873e9fdc75a9d59cb4a96d1375275",
+  "source_bundle_sha256": "1e5d5bf737f8ba609addbd323cc3c5b804bd19a057b9c4810f60bef15a67b0b3",
+  "remote_archive": "/opt/alpha-radar/shared/calibration-market-5GamkGAz",
+  "limits": {
+    "cpu": 0.25,
+    "memory_bytes": 268435456,
+    "extra_swap_bytes": 0,
+    "pids": 64,
+    "tmpfs_bytes": 8388608,
+    "raw_plus_key_bytes": 16777216,
+    "metadata_reserve_bytes": 1048576,
+    "outer_timeout_seconds_above_requested_duration": 90
+  },
+  "authorization": "一次60秒；双标的成功且资源正常后，一次600秒，未超过3600秒上限",
+  "deployment": false,
+  "production_env_injected": false,
+  "production_database_access_during_experiment": false,
+  "natural_signal_snapshot_input": null,
+  "natural_signal_coverage_verified": false,
+  "real_platform_order_validation": false,
+  "read_only_document_access_limit": "官方文档返回WAF challenge空正文；停止，不绕过",
+  "historical_top_level_functions_ast_unchanged": true,
+  "old_archives_all_checksums_passed": true,
+  "tests": {
+    "pytest": "331 passed, 1 existing dependency deprecation warning",
+    "ruff_check": "passed",
+    "ruff_format_check": "226 files already formatted",
+    "pyright": "0 errors, 0 warnings",
+    "git_diff_check": "passed"
+  },
+  "note": "原始实测摘要不追写；最终退出及资源以各output目录、raw-message-audit与post-check为准。统计、模型、阈值和既有验证窗口未修改。"
+}

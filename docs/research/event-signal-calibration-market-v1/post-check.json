@@ -1,0 +1,19 @@
+{
+  "checked_at_utc": "2026-12-04T04:43:27Z",
+  "remaining_experiment_containers": [],
+  "production_release_unchanged": true,
+  "production_api_status": "healthy",
+  "production_postgres_status": "healthy",
+  "production_redis_status": "healthy",
+  "production_worker_status": "running",
+  "production_web_status": "running",
+  "ntp_synchronized": true,
+  "root_disk": {
+    "total_bytes": 50884108288,
+    "used_bytes": 36277915648,
+    "available_bytes": 14589415424,
+    "used_percent": 72
+  },
+  "complete_remote_experiment_directory_bytes": 1808963,
+  "note": "没有遗留研究容器；前后生产镜像与启动时钟另由逐次原始快照核对。生产磁盘自然增长不能全部归因于实验。"
+}

@@ -1,0 +1,159 @@
+{
+  "started_utc": "2026-12-04T03:27:11.494000+00:00",
+  "ended_utc": "2026-12-04T03:28:13.958000+00:00",
+  "seconds": 62.46303051104769,
+  "requested_seconds": 60,
+  "connections": 1,
+  "connection_timings": [
+    {
+      "number": 1,
+      "elapsed_seconds": 0.5215207380242646,
+      "established_utc": "2026-12-04T03:27:13.171000+00:00"
+    }
+  ],
+  "last_public_samples": {},
+  "event_interval_ms_by_symbol": {
+    "BTCUSDT": {
+      "n": 0,
+      "min": null,
+      "median": null,
+      "p95": null,
+      "max": null
+    },
+    "ETHUSDT": {
+      "n": 0,
+      "min": null,
+      "median": null,
+      "p95": null,
+      "max": null
+    }
+  },
+  "receive_interval_ms_by_symbol": {
+    "BTCUSDT": {
+      "n": 0,
+      "min": null,
+      "median": null,
+      "p95": null,
+      "max": null
+    },
+    "ETHUSDT": {
+      "n": 0,
+      "min": null,
+      "median": null,
+      "p95": null,
+      "max": null
+    }
+  },
+  "interval_sample_cap_per_symbol": 7200,
+  "counts": {
+    "receive_timeouts": 12
+  },
+  "errors": [],
+  "clock_probes": [
+    {
+      "kind": "clock",
+      "serverTime": 1796354832380,
+      "sent_utc_ns": 1796354831974219156,
+      "received_utc_ns": 1796354832452773636,
+      "rtt_ms": 478.553572,
+      "offset_midpoint_ms": 166.503662109375,
+      "uncertainty_at_least_ms": 239.276786,
+      "local_wall_step_ms": 0.000908,
+      "assumption": "symmetric_network_delay_not_exact_index_pricing_time"
+    },
+    {
+      "kind": "clock",
+      "serverTime": 1796354832479,
+      "sent_utc_ns": 1796354832452843892,
+      "received_utc_ns": 1796354832550953405,
+      "rtt_ms": 98.110155,
+      "offset_midpoint_ms": -22.898681640625,
+      "uncertainty_at_least_ms": 49.0550775,
+      "local_wall_step_ms": -0.000642,
+      "assumption": "symmetric_network_delay_not_exact_index_pricing_time"
+    },
+    {
+      "kind": "clock",
+      "serverTime": 1796354832578,
+      "sent_utc_ns": 1796354832551006888,
+      "received_utc_ns": 1796354832649811455,
+      "rtt_ms": 98.804881,
+      "offset_midpoint_ms": -22.4091796875,
+      "uncertainty_at_least_ms": 49.4024405,
+      "local_wall_step_ms": -0.000314,
+      "assumption": "symmetric_network_delay_not_exact_index_pricing_time"
+    },
+    {
+      "kind": "clock",
+      "serverTime": 1796354893696,
+      "sent_utc_ns": 1796354893501450916,
+      "received_utc_ns": 1796354893765096116,
+      "rtt_ms": 263.645323,
+      "offset_midpoint_ms": 62.7265625,
+      "uncertainty_at_least_ms": 131.8226615,
+      "local_wall_step_ms": -0.000123,
+      "assumption": "symmetric_network_delay_not_exact_index_pricing_time"
+    },
+    {
+      "kind": "clock",
+      "serverTime": 1796354893791,
+      "sent_utc_ns": 1796354893765213117,
+      "received_utc_ns": 1796354893858653416,
+      "rtt_ms": 93.440624,
+      "offset_midpoint_ms": -20.933349609375,
+      "uncertainty_at_least_ms": 46.720312,
+      "local_wall_step_ms": -0.000325,
+      "assumption": "symmetric_network_delay_not_exact_index_pricing_time"
+    },
+    {
+      "kind": "clock",
+      "serverTime": 1796354893888,
+      "sent_utc_ns": 1796354893858706105,
+      "received_utc_ns": 1796354893957245942,
+      "rtt_ms": 98.54015,
+      "offset_midpoint_ms": -19.97607421875,
+      "uncertainty_at_least_ms": 49.270075,
+      "local_wall_step_ms": -0.000313,
+      "assumption": "symmetric_network_delay_not_exact_index_pricing_time"
+    }
+  ],
+  "event_receive_lag_ms": [
+    null,
+    null
+  ],
+  "mean_event_interval_ms": {},
+  "gaps_first_100": [],
+  "duplicate_detection_window_seconds": 120,
+  "storage": {
+    "budget_bytes": 16777216,
+    "raw_bytes": 73,
+    "key_bytes": 158240,
+    "removed_owned_fragments": 0,
+    "removed_bytes": 0,
+    "first_deletion_utc": null
+  },
+  "natural_signal_targets": 688,
+  "matched_observation_targets": 0,
+  "targets_before_observation": 688,
+  "static_snapshot_only": true,
+  "new_signals_after_start_captured": false,
+  "resources": {
+    "user_cpu_seconds": 0.25758899999999985,
+    "system_cpu_seconds": 0.036748999999999976,
+    "one_core_average_percent": 0.4712195319244732,
+    "peak_rss_bytes": 70221824,
+    "network_namespace_delta": {
+      "received_bytes": 24334,
+      "sent_bytes": 7936
+    },
+    "network_scope": "all non-loopback interfaces in process network namespace; includes TLS/DNS/HTTP",
+    "websocket_decoded_payload_bytes": 0
+  },
+  "grade": "unverified_second_level_index_timing",
+  "limitations": [
+    "E is message event time, not verified index pricing time",
+    "missing seconds estimated without provider sequence numbers",
+    "clock offset assumes symmetric delay",
+    "no real platform orders"
+  ]
+}

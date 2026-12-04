@@ -1,0 +1,31 @@
+{
+  "interpretation": "\u63e1\u624b\u6210\u529f\u4f46\u6ca1\u6709\u5e02\u573a\u6d88\u606f\uff1b\u672a\u6267\u884c\u540e\u7eed\u957f\u89c2\u6d4b\uff0c\u672a\u5b8c\u6210\u771f\u5b9e\u4ef7\u683c\u5339\u914d",
+  "source_bundle_sha256": "dee698990b2bfade4d31081a5032067e56c42f6fb4818c2548096b5c3b3a91f4",
+  "static_signal_input_sha256": "1bec62a5556b61af0c22d8c83dc475ee75256a272a4258681566aa252c38db8d",
+  "runner_sha256": "4ab313358dec9aa297e477082588e40e7eec870d77f48ab99a74c97bc51ff2e8",
+  "production_release": "/opt/alpha-radar/releases/3194df2",
+  "production_commit_for_release": "3194df276a3782aafc00b55bb34cd8974170943e",
+  "image_id": "sha256:f6bc78562afbcd930f2b854ec00778ccacd873e9fdc75a9d59cb4a96d1375275",
+  "process_exit_code": 0,
+  "container_removed": true,
+  "market_observation_success": false,
+  "long_observation_executed": false,
+  "cpu_limit": 0.25,
+  "memory_limit_bytes": 268435456,
+  "pids_limit": 64,
+  "tmpfs_limit_bytes": 8388608,
+  "raw_and_key_limit_bytes": 16777216,
+  "metadata_reserve_bytes": 1048576,
+  "actual_output_directory_bytes": 162944,
+  "host_disk_used_percent": 72,
+  "host_disk_available_bytes": 14612357120,
+  "ntp_synchronized": true,
+  "private_archive": "/Users/look/Documents/ChatGPT/alpha-radar-research-archives/pr49-review-20261204",
+  "remote_archive": "/opt/alpha-radar/shared/calibration-review-WnI84yFU",
+  "note": "\u5b9e\u9645\u6267\u884c\u6458\u8981\u4fdd\u6301\u539f\u6837\uff1b\u540e\u7eed\u5de5\u5177\u5df2\u52a0\u5165\u65e0\u53cc\u6807\u7684\u6d88\u606f\u65f6\u8fd4\u56de\u975e\u96f6\u9000\u51fa\u7801\u7684\u8bca\u65ad\uff0c\u4e0d\u91cd\u5199\u672c\u6b21\u5b9e\u6d4b\u3002",
+  "observed_files_sha256": {
+    "output-60/run/raw-000001.ndjson": "402b00e7e04a164d13b8762e820d840c0d8c8a4fccee7e35d0776660a77e8bf8",
+    "output-60/run/signal-points.ndjson": "b394c063823eb7e55abb229900dcd5274c78af503d009adee63688d11d6c2356",
+    "output-60/run/summary.json": "feb778a8dba0450551e2c943a989614704a406479a59cfb068dfc64c431daa37"
+  }
+}

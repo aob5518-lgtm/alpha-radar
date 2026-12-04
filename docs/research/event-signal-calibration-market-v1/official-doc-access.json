@@ -1,0 +1,27 @@
+{
+  "checked_date_utc": "2026-12-04",
+  "notice_url": "https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/websocket-market-streams/Important-WebSocket-Change-Notice",
+  "connect_url": "https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/websocket-market-streams/Connect",
+  "migration_deadline_from_user_independent_review": "2026-04-23",
+  "market_classification_source": "用户提供的独立审核结论；本轮新路径另有实测",
+  "current_document_body_independently_retrieved": false,
+  "browser_search_body": "未取得可用正文",
+  "local_curl": {
+    "exit_code": 28,
+    "error": "Connection timed out after 25006 milliseconds",
+    "bytes_received": 0
+  },
+  "authorized_host_get_body_bytes": {
+    "notice": 0,
+    "connect": 0
+  },
+  "authorized_host_connect_head_response_excerpt": {
+    "status": "HTTP/2 202",
+    "date": "Fri, 04 Dec 2026 04:32:55 GMT",
+    "content-length": "0",
+    "x-amzn-waf-action": "challenge",
+    "server": "CloudFront",
+    "cache-control": "no-store, max-age=0"
+  },
+  "action": "发现challenge后停止文档访问，不绕过限制；不能将用户审核来源冒充本轮独立文档复核"
+}
