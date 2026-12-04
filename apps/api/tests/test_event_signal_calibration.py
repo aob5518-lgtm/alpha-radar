@@ -282,7 +282,10 @@ def archives(root: Path, day: str, start: int) -> None:
         path.with_suffix(".zip.CHECKSUM").write_text(f"{digest(path)}  {path.name}\n")
 
 
-def test_future_entry_handles_new_dates_ids_and_rejects_early_read(tmp_path: Path) -> None:
+@pytest.mark.parametrize("unknown_available", [False, True])
+def test_future_entry_handles_new_dates_ids_and_rejects_early_read(
+    tmp_path: Path, unknown_available: bool
+) -> None:
     start = instant("2031-02-02T00:00:00+00:00")
     end = start + DAY
     trained = [opportunity(i) for i in range(120)]
@@ -324,7 +327,11 @@ def test_future_entry_handles_new_dates_ids_and_rejects_early_read(tmp_path: Pat
             now=end - 1,
         )
     samples = [opportunity(i * 60, start) for i in range(24)]
-    write_json(signal_path, [signal_export(o.candidate) for o in samples])
+    signal_rows = [signal_export(o.candidate) for o in samples]
+    if unknown_available:
+        for row in signal_rows:
+            row.update(available=None, available_basis="unknown")
+    write_json(signal_path, signal_rows)
     root = tmp_path / "archives"
     archives(root, "2031-02-02", start)
     execute(
@@ -341,9 +348,13 @@ def test_future_entry_handles_new_dates_ids_and_rejects_early_read(tmp_path: Pat
     report = json.loads((tmp_path / "result" / "report.json").read_bytes())
     assert len(report["candidates"]) == 112 and report["automatic_pass"] is False
     assert report["core_coverage_incomplete"] is True
-    assert report["incomplete_cohorts"] == ["combined_core"]
+    assert report["incomplete_cohorts"] == (
+        list(COHORTS) if unknown_available else ["combined_core"]
+    )
     assert set(report["quality"]) == set(MODELS)
-    assert report["quality"]["B0"]["raw"]["n"] == 24
+    assert report["quality"]["B0"]["raw"]["n"] == (0 if unknown_available else 24)
+    assert report["signal_timing_incomplete"] is unknown_available
+    assert report["signal_population_completeness_proven"] is False
     assert len(json.loads((tmp_path / "result" / "raw-candidates.json").read_bytes())) == 24
     checksum = next(root.rglob("*.CHECKSUM"))
     checksum.write_text("0" * 64 + "  invalid.zip")

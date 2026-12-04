@@ -3,10 +3,13 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import resource
+import sys
 import time
 from collections import Counter
 from decimal import Decimal
 from pathlib import Path
+from statistics import median
 
 import httpx
 from websockets.asyncio.client import connect
@@ -74,6 +77,9 @@ class Tracker:
         self.max_lag: float | None = None
         self.interval_sum: Counter[str] = Counter()
         self.interval_n: Counter[str] = Counter()
+        self.intervals: dict[str, list[int]] = {"BTCUSDT": [], "ETHUSDT": []}
+        self.receive_intervals: dict[str, list[float]] = {"BTCUSDT": [], "ETHUSDT": []}
+        self.samples: dict[str, dict[str, object]] = {}
 
     def accept(self, payload: str, received_ns: int, monotonic_ns: int) -> dict[str, object]:
         envelope = json.loads(payload)
@@ -101,6 +107,10 @@ class Tracker:
         if delta is not None and delta > 0:
             self.interval_sum[symbol] += delta
             self.interval_n[symbol] += 1
+            if len(self.intervals[symbol]) < 7200:
+                self.intervals[symbol].append(delta)
+                if previous:
+                    self.receive_intervals[symbol].append((monotonic_ns - previous[1]) / 1_000_000)
         if missing and len(self.gaps) < 100:
             self.gaps.append(
                 {
@@ -118,7 +128,7 @@ class Tracker:
         lag = received_ns / 1_000_000 - event
         self.min_lag = lag if self.min_lag is None else min(self.min_lag, lag)
         self.max_lag = lag if self.max_lag is None else max(self.max_lag, lag)
-        return {
+        record: dict[str, object] = {
             "kind": "index",
             "symbol": symbol,
             "i": index,
@@ -134,6 +144,34 @@ class Tracker:
             "out_of_order": delta is not None and delta < 0,
             "estimated_missing_seconds": missing,
         }
+        self.samples[symbol] = record
+        return record
+
+
+def interval_summary(values: list[int] | list[float]) -> dict[str, float | int | None]:
+    ordered = sorted(values)
+    return {
+        "n": len(ordered),
+        "min": ordered[0] if ordered else None,
+        "median": median(ordered) if ordered else None,
+        "p95": ordered[min(len(ordered) - 1, int(0.95 * len(ordered)))] if ordered else None,
+        "max": ordered[-1] if ordered else None,
+    }
+
+
+def network_counters() -> dict[str, int] | None:
+    path = Path("/proc/net/dev")
+    if not path.exists():
+        return None
+    received = sent = 0
+    for line in path.read_text("ascii").splitlines()[2:]:
+        interface, rest = line.split(":", 1)
+        if interface.strip() == "lo":
+            continue
+        fields = rest.split()
+        received += int(fields[0])
+        sent += int(fields[8])
+    return {"received_bytes": received, "sent_bytes": sent}
 
 
 async def clock_probe(client: httpx.AsyncClient) -> dict[str, object]:
@@ -175,7 +213,7 @@ async def run(
         if signals_sha is None:
             raise ValueError("Signal checksum required")
         for row in load_signals(signals, signals_sha):
-            if row.reason() != "eligible":
+            if row.reason() not in ("eligible", "availability_unknown"):
                 continue
             opening = (row.request // 1000 + 1) * 1000
             for name, at in (
@@ -192,14 +230,22 @@ async def run(
                         "symbol": row.symbol,
                         "field": name,
                         "target": at,
+                        "available": row.available,
+                        "available_basis": row.available_basis,
+                        "request_basis": row.request_basis,
                     },
                     key=True,
                 )
     begin = time.monotonic()
+    started_utc_ms = time.time_ns() // 1_000_000
+    cpu_before = resource.getrusage(resource.RUSAGE_SELF)
+    net_before = network_counters()
+    payload_bytes = 0
     deadline = begin + seconds
     errors: list[dict[str, object]] = []
     probes: list[dict[str, object]] = []
     connections = 0
+    connection_timings: list[dict[str, object]] = []
     observed_points: set[tuple[str, str]] = set()
     phase = "initial_clock"
     try:
@@ -209,6 +255,7 @@ async def run(
             while time.monotonic() < deadline:
                 phase = "websocket"
                 try:
+                    connecting = time.monotonic()
                     async with connect(
                         STREAM,
                         open_timeout=8,
@@ -218,6 +265,13 @@ async def run(
                         proxy=None,
                     ) as websocket:
                         connections += 1
+                        connection_timings.append(
+                            {
+                                "number": connections,
+                                "elapsed_seconds": time.monotonic() - connecting,
+                                "established_utc": iso(time.time_ns() // 1_000_000),
+                            }
+                        )
                         store.append(
                             {
                                 "kind": "connected",
@@ -235,12 +289,14 @@ async def run(
                                 continue
                             if not isinstance(message, str):
                                 raise ValueError("Unexpected binary public stream")
+                            payload_bytes += len(message.encode("utf-8"))
                             row = tracker.accept(message, time.time_ns(), time.monotonic_ns())
                             store.append(row)
                             for identity, symbol, target, name in targets:
                                 if (
                                     row["symbol"] == symbol
                                     and isinstance(row["E"], int)
+                                    and target >= started_utc_ms
                                     and target <= row["E"] <= target + 5_000
                                     and (identity, name) not in observed_points
                                 ):
@@ -282,10 +338,33 @@ async def run(
             }
         )
     elapsed = time.monotonic() - begin
+    cpu_after = resource.getrusage(resource.RUSAGE_SELF)
+    net_after = network_counters()
+    traffic = (
+        {key: net_after[key] - net_before[key] for key in net_before}
+        if net_before is not None and net_after is not None
+        else None
+    )
+    user_cpu = cpu_after.ru_utime - cpu_before.ru_utime
+    system_cpu = cpu_after.ru_stime - cpu_before.ru_stime
     result: dict[str, object] = {
+        "observation_status": "received_both_symbols"
+        if all(tracker.counts[f"{symbol}/messages"] for symbol in ("BTCUSDT", "ETHUSDT"))
+        else "incomplete_or_no_market_messages",
+        "started_utc": iso(started_utc_ms),
+        "ended_utc": iso(time.time_ns() // 1_000_000),
         "seconds": elapsed,
         "requested_seconds": seconds,
         "connections": connections,
+        "connection_timings": connection_timings,
+        "last_public_samples": tracker.samples,
+        "event_interval_ms_by_symbol": {
+            s: interval_summary(v) for s, v in tracker.intervals.items()
+        },
+        "receive_interval_ms_by_symbol": {
+            s: interval_summary(v) for s, v in tracker.receive_intervals.items()
+        },
+        "interval_sample_cap_per_symbol": 7200,
         "counts": dict(tracker.counts),
         "errors": errors,
         "clock_probes": probes,
@@ -305,6 +384,20 @@ async def run(
         },
         "natural_signal_targets": len(targets),
         "matched_observation_targets": len(observed_points),
+        "targets_before_observation": sum(target < started_utc_ms for _, _, target, _ in targets),
+        "static_snapshot_only": True,
+        "new_signals_after_start_captured": False,
+        "resources": {
+            "user_cpu_seconds": user_cpu,
+            "system_cpu_seconds": system_cpu,
+            "one_core_average_percent": (user_cpu + system_cpu) / elapsed * 100,
+            "peak_rss_bytes": cpu_after.ru_maxrss * (1 if sys.platform == "darwin" else 1024),
+            "network_namespace_delta": traffic,
+            "network_scope": (
+                "all non-loopback interfaces in process network namespace; includes TLS/DNS/HTTP"
+            ),
+            "websocket_decoded_payload_bytes": payload_bytes,
+        },
         "grade": "unverified_second_level_index_timing",
         "limitations": [
             "E is message event time, not verified index pricing time",
@@ -333,6 +426,8 @@ def main() -> None:
         )
     )
     print(json.dumps(result, ensure_ascii=False))
+    if result["observation_status"] != "received_both_symbols":
+        raise SystemExit(2)
 
 
 if __name__ == "__main__":

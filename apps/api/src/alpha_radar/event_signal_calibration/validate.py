@@ -153,6 +153,19 @@ def execute(
         "end": end,
         "model_sha256": models_sha,
         "signal_sha256": signals_sha,
+        "signal_population_completeness_proven": False,
+        "signal_availability_unknown": sum(row.available is None for row in frozen),
+        "signal_generation_time_proxies": sum(
+            row.request_basis == "generation_time_proxy" for row in frozen
+        ),
+        "signal_rejection_counts": {
+            reason: sum(row["qualification"] == reason for row in raw)
+            for reason in sorted({str(row["qualification"]) for row in raw})
+        },
+        "signal_integrity_limit": (
+            "File SHA verifies identity only; reconcile the complete persisted population "
+            "with the read-only database census. Unknown available times are not inferred."
+        ),
         "official_archives": manifest,
         "core_archives": core_manifest,
         "core_raw_count": len(core_records),
@@ -192,6 +205,12 @@ def execute(
         if "expected_closed_minutes" in row
     )
     report["incomplete_cohorts"] = ["combined_core"] if report["core_coverage_incomplete"] else []
+    report["signal_timing_incomplete"] = any(
+        row.available is None or row.available_basis == "unknown" for row in frozen
+    )
+    if report["signal_timing_incomplete"]:
+        report["input_coverage_incomplete"] = True
+        report["incomplete_cohorts"] = list(COHORTS)
     output.mkdir(parents=True, exist_ok=False)
     write_json(output / "report.json", report)
     write_json(output / "raw-candidates.json", raw)

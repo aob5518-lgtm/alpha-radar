@@ -37,7 +37,10 @@ class FrozenSignal(BaseModel):
     score: int = Field(ge=0, le=100)
     state: Literal["HIGHER", "LOWER", "STRONG_HIGHER", "STRONG_LOWER"]
     confirmed: int = Field(ge=0)
-    available: int = Field(ge=0)
+    available: int | None = Field(ge=0)
+    available_basis: Literal["recorded", "unknown"] = "recorded"
+    generated: int | None = Field(default=None, ge=0)
+    request_basis: Literal["recorded", "generation_time_proxy"] = "recorded"
     request: int = Field(ge=0)
     valid_until: int = Field(ge=0)
     evidence: dict[str, bool]
@@ -59,10 +62,12 @@ class FrozenSignal(BaseModel):
             self.regime,
             {**self.evidence, "strong": self.state.startswith("STRONG_")},
             self.features,
-            generated=self.available,
+            generated=self.generated if self.generated is not None else self.available,
         )
 
     def reason(self) -> str:
+        if self.available is None or self.available_basis == "unknown":
+            return "availability_unknown"
         if self.valid_until != self.confirmed + 90_000:
             return "reference_period_mismatch"
         if not self.confirmed <= self.available <= self.request < self.valid_until:

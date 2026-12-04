@@ -1,0 +1,47 @@
+{
+  "method": {
+    "version": "event-signal-calibration-statistics-v1.1",
+    "declared_at": "2026-12-04T03:15:27+00:00",
+    "draws": 20000,
+    "seed": 20261204,
+    "family_size": 112,
+    "null": "non_tie_hit_probability <= 1/1.80 (unit_return <= 0)",
+    "alternative": "non_tie_hit_probability > 1/1.80",
+    "blocks": "nonempty Monday 00:00 UTC seven-day blocks, ordered by time",
+    "resampling": "sample K entire blocks with replacement from K observed blocks",
+    "statistic": "sum(wins)/sum(non_ties), not unweighted mean of block hit rates",
+    "test": "centered bootstrap: 1 + count(p_star - p_hat >= p_hat - 1/1.80), divided by B+1",
+    "interval": "percentile 2.5/97.5, with the same block resamples",
+    "minimum_blocks": 4,
+    "minimum_raw_p": 4.999750012499375e-05,
+    "minimum_first_holm_p": 0.0055997200139993,
+    "limitations": "approximate block bootstrap; few/nonstationary blocks and Monte Carlo error remain"
+  },
+  "computed_at": "2026-12-04T03:33:03.038000+00:00",
+  "inputs": {
+    "decisions.json.gz": "0df1af3fe1fe9c4cf657505ad6f25f67723321c9eeb4965b38835a342357f8c6",
+    "frozen-signals.json": "d610aa96b6131d4eea78fe9b24ef79c248f9e2226f08028cb31bae039e63bb25",
+    "models.json": "95d54f390491087c7847592bbf5453be00ad1176535315d5172181f56c6fd3ed",
+    "opportunities.ndjson.gz": "9e7b1c91240117c85ef15e58d99c313efa4386adf16d8050f3cd4bfe4d522d46",
+    "predictions.ndjson.gz": "134076692649c6ebf7df8a2840b43790c45dd3b5121d55d5adeb6ae0e4416fc5",
+    "price-pairs.ndjson.gz": "b65d8aff554d1e97d2ccd27bd002f4e76d34f40557cfbd5916c2253f995935f7",
+    "report.json": "42829177ac254bc6bce752e0c9bf82fa2b33a45fb5726bdcf553e2520096716b"
+  },
+  "core_sha256": "0c41a40eb8ce8311e78be0c117d4f43af30f87c23c94aa935d8bea50b2bb8d9c",
+  "model_sha256": "95d54f390491087c7847592bbf5453be00ad1176535315d5172181f56c6fd3ed",
+  "source_hashes": {
+    "review.py": "de2cfdc490b49bee0ed1122eea3a8dda7cef6da000060a5ef61ef40b3c99d32b",
+    "analysis.py": "91bff515297d48b2094e43f77c47f79b1fd213ea2f2a72257a0ce2a373ecaf95"
+  },
+  "non_statistical_values_identical": true,
+  "retrained": false,
+  "intervals_recomputed": 238,
+  "paired_brier_models": 7,
+  "original_runtime_preserved_in_report": true,
+  "resources": {
+    "elapsed_seconds": 23.390271665994078,
+    "user_cpu_seconds": 22.73135,
+    "system_cpu_seconds": 0.253459,
+    "peak_rss_bytes": 351551488
+  }
+}

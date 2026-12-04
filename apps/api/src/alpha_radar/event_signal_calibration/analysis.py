@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 from math import log, sqrt
 from random import Random
 from statistics import mean
@@ -12,6 +13,45 @@ from alpha_radar.event_precision_v3.analysis import interval, week
 
 from .config import CONTINUOUS, DAY, EVIDENCE
 from .models import clamp
+
+STATISTICS_VERSION = "event-signal-calibration-statistics-v1.1"
+STATISTICS_DECLARED_AT = "2026-12-04T03:15:27+00:00"
+BOOTSTRAP_DRAWS = 20_000
+BOOTSTRAP_SEED = 20261204
+COMPARISON_FAMILY = 112
+
+
+def statistics_spec() -> dict[str, object]:
+    return {
+        "version": STATISTICS_VERSION,
+        "declared_at": STATISTICS_DECLARED_AT,
+        "draws": BOOTSTRAP_DRAWS,
+        "seed": BOOTSTRAP_SEED,
+        "family_size": COMPARISON_FAMILY,
+        "null": "non_tie_hit_probability <= 1/1.80 (unit_return <= 0)",
+        "alternative": "non_tie_hit_probability > 1/1.80",
+        "blocks": "nonempty Monday 00:00 UTC seven-day blocks, ordered by time",
+        "resampling": "sample K entire blocks with replacement from K observed blocks",
+        "statistic": "sum(wins)/sum(non_ties), not unweighted mean of block hit rates",
+        "test": "centered bootstrap: 1 + count(p_star - p_hat >= p_hat - 1/1.80), divided by B+1",
+        "interval": "percentile 2.5/97.5, with the same block resamples",
+        "minimum_blocks": 4,
+        "minimum_raw_p": 1 / (BOOTSTRAP_DRAWS + 1),
+        "minimum_first_holm_p": COMPARISON_FAMILY / (BOOTSTRAP_DRAWS + 1),
+        "limitations": (
+            "approximate block bootstrap; few/nonstationary blocks and Monte Carlo error remain"
+        ),
+    }
+
+
+@lru_cache(maxsize=128)
+def _block_rates(pool: tuple[tuple[int, int], ...]) -> tuple[float, ...]:
+    rng = Random(BOOTSTRAP_SEED)
+    rates: list[float] = []
+    for _ in range(BOOTSTRAP_DRAWS):
+        sample = rng.choices(pool, k=len(pool))
+        rates.append(sum(w for w, _ in sample) / sum(n for _, n in sample))
+    return tuple(rates)
 
 
 def month_bounds(month: str, start: int, end: int) -> tuple[int, int]:
@@ -28,10 +68,10 @@ def paired_brier(rows: list[tuple[int, float]]) -> dict[str, object]:
         blocks[week(at)].append(difference)
     ci = None
     if len(blocks) >= 4:
-        rng = Random(20261204)
-        pool = [(sum(values), len(values)) for values in blocks.values()]
+        rng = Random(BOOTSTRAP_SEED)
+        pool = [(sum(blocks[key]), len(blocks[key])) for key in sorted(blocks)]
         draws: list[float] = []
-        for _ in range(2000):
+        for _ in range(BOOTSTRAP_DRAWS):
             sample = rng.choices(pool, k=len(pool))
             draws.append(sum(total for total, _ in sample) / sum(n for _, n in sample))
         ci = interval(draws)
@@ -40,6 +80,8 @@ def paired_brier(rows: list[tuple[int, float]]) -> dict[str, object]:
         "mean_brier_difference": mean(value for _, value in rows) if rows else None,
         "seven_day_ci": ci,
         "negative_is_better": True,
+        "statistics_version": STATISTICS_VERSION,
+        "draws": BOOTSTRAP_DRAWS,
     }
 
 
@@ -57,20 +99,34 @@ def uncertainty(items: list[Opportunity]) -> dict[str, object]:
         "hit_ci": None,
         "roi_180_ci": None,
         "economic_p": None,
+        "statistics_version": STATISTICS_VERSION,
+        "draws": BOOTSTRAP_DRAWS,
+        "monte_carlo": None,
     }
     if len(blocks) < 4 or hit is None:
         return output
-    rng = Random(20261204)
-    pool = list(blocks.values())
-    rates: list[float] = []
-    for _ in range(2_000):
-        sample = rng.choices(pool, k=len(pool))
-        rates.append(sum(b[0] for b in sample) / sum(b[1] for b in sample))
+    rates = list(_block_rates(tuple((blocks[key][0], blocks[key][1]) for key in sorted(blocks))))
     lo, hi = interval(rates)
+    exceedances = sum(rate - hit >= hit - 1 / 1.8 for rate in rates)
+    p_value = (1 + exceedances) / (len(rates) + 1)
+    # This is simulation precision conditional on the empirical blocks, not a sample CI.
+    z2, q, draws = 1.959963984540054**2, exceedances / len(rates), len(rates)
+    center = (q + z2 / (2 * draws)) / (1 + z2 / draws)
+    half = sqrt(z2 * (q * (1 - q) / draws + z2 / (4 * draws**2))) / (1 + z2 / draws)
     output.update(
         hit_ci=(lo, hi),
         roi_180_ci=(1.8 * lo - 1, 1.8 * hi - 1),
-        economic_p=(1 + sum(rate - hit >= hit - 1 / 1.8 for rate in rates)) / (len(rates) + 1),
+        economic_p=p_value,
+        monte_carlo={
+            "exceedances": exceedances,
+            "draws": draws,
+            "p_grid": 1 / (draws + 1),
+            "conditional_tail_probability_wilson": (
+                max(0.0, center - half),
+                min(1.0, center + half),
+            ),
+            "approximate_se_plus_one": sqrt(p_value * (1 - p_value) / draws),
+        },
     )
     return output
 
