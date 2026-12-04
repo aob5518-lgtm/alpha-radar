@@ -1,0 +1,39 @@
+{
+  "seconds": 5.0546248749597,
+  "requested_seconds": 60,
+  "connections": 0,
+  "counts": {},
+  "errors": [
+    {
+      "type": "ConnectTimeout",
+      "error": "",
+      "utc": "2026-12-04T02:27:03.585000+00:00",
+      "action": "stopped_no_access_workaround"
+    }
+  ],
+  "clock_probes": [],
+  "event_receive_lag_ms": [
+    null,
+    null
+  ],
+  "mean_event_interval_ms": {},
+  "gaps_first_100": [],
+  "duplicate_detection_window_seconds": 120,
+  "storage": {
+    "budget_bytes": 16777216,
+    "raw_bytes": 0,
+    "key_bytes": 0,
+    "removed_owned_fragments": 0,
+    "removed_bytes": 0,
+    "first_deletion_utc": null
+  },
+  "natural_signal_targets": 0,
+  "matched_observation_targets": 0,
+  "grade": "unverified_second_level_index_timing",
+  "limitations": [
+    "E is message event time, not verified index pricing time",
+    "missing seconds estimated without provider sequence numbers",
+    "clock offset assumes symmetric delay",
+    "no real platform orders"
+  ]
+}
