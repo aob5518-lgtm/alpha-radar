@@ -87,6 +87,8 @@ jobs:
       - name: Verify shadow recovery in PostgreSQL
         # Recovery fixtures replace the current simulation session used by earlier checks.
         run: docker compose exec -T api python -m alpha_radar.event_simulator.recovery_verify
+      - name: Verify isolated evidence observer PostgreSQL permissions and cursors
+        run: docker compose exec -T -e EVIDENCE_OBSERVER_DISPOSABLE_TEST=1 api python -m alpha_radar.event_evidence_observer.integration_verify
       - name: Show Compose logs on failure
         if: failure()
         run: docker compose logs

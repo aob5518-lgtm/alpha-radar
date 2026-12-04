@@ -1,0 +1,20 @@
+{
+  "date_utc": "2026-12-04",
+  "operation": "single_readonly_catalog_and_explain_audit",
+  "production_sha": "3194df276a3782aafc00b55bb34cd8974170943e",
+  "production_release": "/opt/alpha-radar/releases/3194df2",
+  "login_roles": [{"role": "alpha_radar", "superuser": true, "create_role": true, "bypass_rls": true, "approved_id_read": true, "forbidden_result_read": true, "table_write": true}],
+  "suitable_restricted_reader_found": false,
+  "created_or_changed_permissions": false,
+  "source_row_count": 176,
+  "source_table_total_bytes": 417792,
+  "query_scope": "approved_columns_recent_10_minutes_order_generated_at_id_limit_100",
+  "returned_rows": 0,
+  "index_used": "ix_shadow_signal_alert_scan",
+  "planning_ms": 0.488,
+  "execution_ms": 0.125,
+  "query_p95": null,
+  "root_disk_usage_percent": 72,
+  "root_disk_available_bytes": 14580523008,
+  "limitations": ["单次管理员只读执行计划不能代替受限角色性能验收", "未读取实际信号内容或未来结算结果", "受限登录角色尚需单独授权配置", "本轮没有启动观察器生产实验"]
+}
