@@ -215,7 +215,7 @@ async def verify() -> None:
             async with test_engine.begin() as conn:
                 await conn.execute(
                     text("DELETE FROM event_shadow_signals WHERE id=CAST(:id AS uuid)"),
-                    {"id": str(UUID(int=207))},
+                    {"id": UUID(int=207)},
                 )
             observer.last_full = 0
             try:

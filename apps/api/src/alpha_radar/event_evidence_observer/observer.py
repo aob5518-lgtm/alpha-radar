@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import text
 
 from .protocol import MAX_INDEX, NS, VERSION, Clock, qualification, sha, source_key, timestamp
-from .source import CENSUS_SQL, Source
+from .source import CENSUS_SQL, Source, window_parameters
 from .storage import StorageFull, Store
 
 
@@ -204,10 +204,8 @@ class Observer:
                 import asyncio
 
                 await asyncio.sleep(0)
-            from .protocol import utc
-
             census = (
-                (await conn.execute(text(CENSUS_SQL), {"lower": utc(lower), "upper": utc(upper)}))
+                (await conn.execute(text(CENSUS_SQL), window_parameters(lower, upper)))
                 .mappings()
                 .all()
             )

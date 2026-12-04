@@ -27,7 +27,12 @@ from alpha_radar.event_evidence_observer.protocol import (
     timestamp,
     utc,
 )
-from alpha_radar.event_evidence_observer.source import PAGE_SQL, SELECT_COLUMNS, require_permissions
+from alpha_radar.event_evidence_observer.source import (
+    PAGE_SQL,
+    SELECT_COLUMNS,
+    require_permissions,
+    window_parameters,
+)
 from alpha_radar.event_evidence_observer.storage import StorageFull, Store
 from alpha_radar.event_signal_calibration.config import CONTINUOUS, EVIDENCE
 
@@ -470,6 +475,13 @@ def test_registration_cannot_change_before_first_scan(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="registered_window"):
         Observer(store, SyntheticClock(), START + NS, START + 3600 * NS)
     store.close()
+
+
+def test_asyncpg_timestamp_parameters_are_aware_and_preserve_microseconds() -> None:
+    values = window_parameters(START + 123_456_000, START + NS)
+    assert values["lower"].tzinfo is not None
+    assert values["lower"].microsecond == 123456
+    assert timestamp(values["upper"].isoformat()) == START + NS
 
 
 def test_disconnect_spanning_future_target_is_not_continuous(tmp_path: Path) -> None:

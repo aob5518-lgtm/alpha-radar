@@ -3,7 +3,9 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
@@ -75,6 +77,14 @@ def require_permissions(row: dict[str, Any]) -> None:
         raise PermissionError("restricted_column_only_reader_required:" + ",".join(denied))
 
 
+def window_parameters(lower: int, upper: int) -> dict[str, datetime]:
+    # asyncpg binds timestamptz as aware datetime, not an ISO text string.
+    return {
+        "lower": datetime.fromisoformat(utc(lower)),
+        "upper": datetime.fromisoformat(utc(upper)),
+    }
+
+
 class Source:
     def __init__(self, dsn: str, clock: Clock) -> None:
         if not dsn.startswith("postgresql+asyncpg://"):
@@ -116,14 +126,13 @@ class Source:
     async def pages(
         self, conn: AsyncConnection, lower: int, upper: int
     ) -> AsyncIterator[dict[str, Any]]:
-        cursor: tuple[str, str] | None = None
+        cursor: tuple[datetime, UUID] | None = None
         while True:
             started = self.clock.read()
             result = await conn.execute(
                 text(PAGE_SQL),
                 {
-                    "lower": utc(lower),
-                    "upper": utc(upper),
+                    **window_parameters(lower, upper),
                     "cursor_time": cursor[0] if cursor else None,
                     "cursor_id": cursor[1] if cursor else None,
                     "budget": MAX_PAGE_BYTES,
@@ -141,7 +150,7 @@ class Source:
             }
             if not rows:
                 break
-            cursor = rows[-1]["generated_at"], rows[-1]["id"]
+            cursor = datetime.fromisoformat(rows[-1]["generated_at"]), UUID(rows[-1]["id"])
 
     async def close(self) -> None:
         if self.connection is not None:
