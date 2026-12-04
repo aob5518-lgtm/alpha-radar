@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -95,6 +96,7 @@ class Source:
             echo=False,
             connect_args={
                 "timeout": 5,
+                "command_timeout": 2,
                 "server_settings": {"application_name": "evidence-observer-v1"},
             },
         )
@@ -154,6 +156,12 @@ class Source:
 
     async def close(self) -> None:
         if self.connection is not None:
-            await self.connection.close()
+            connection = self.connection
             self.connection = None
+            try:
+                async with asyncio.timeout(3):
+                    await connection.close()
+            except TimeoutError:
+                if not connection.closed:
+                    await connection.invalidate()
         await self.engine.dispose()

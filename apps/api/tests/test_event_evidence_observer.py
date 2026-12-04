@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from alpha_radar.event_evidence_observer.adapter import convert, export
 from alpha_radar.event_evidence_observer.cli import RetryBudget, resource_gate
@@ -30,6 +32,7 @@ from alpha_radar.event_evidence_observer.protocol import (
 from alpha_radar.event_evidence_observer.source import (
     PAGE_SQL,
     SELECT_COLUMNS,
+    Source,
     require_permissions,
     window_parameters,
 )
@@ -543,3 +546,22 @@ def test_small_file_allocation_and_count_are_bounded(
         store.append("raw", {"type": "small"})
     assert not list(tmp_path.glob("raw-*.jsonl"))
     store.close()
+
+
+async def test_stalled_database_close_is_bounded_and_invalidated() -> None:
+    class StalledConnection:
+        closed = False
+        invalidated = False
+
+        async def close(self) -> None:
+            await asyncio.Event().wait()
+
+        async def invalidate(self) -> None:
+            self.invalidated = True
+
+    source = Source("postgresql+asyncpg://reader:synthetic@127.0.0.1/disposable", SyntheticClock())
+    stalled = StalledConnection()
+    source.connection = cast(AsyncConnection, stalled)
+    async with asyncio.timeout(4):
+        await source.close()
+    assert stalled.invalidated and source.connection is None
