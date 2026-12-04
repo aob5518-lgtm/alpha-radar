@@ -1,0 +1,5 @@
+alpha-radar-worker-1	alpha-radar/worker:3194df2	Up 19 hours
+alpha-radar-web-1	alpha-radar/web:3194df2	Up 19 hours
+alpha-radar-api-1	alpha-radar/api:3194df2	Up 19 hours (healthy)
+alpha-radar-postgres-1	timescale/timescaledb-ha:pg17	Up 7 days (healthy)
+alpha-radar-redis-1	redis:8.2-alpine	Up 7 days (healthy)

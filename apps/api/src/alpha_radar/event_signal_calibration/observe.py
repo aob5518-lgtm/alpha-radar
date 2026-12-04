@@ -18,7 +18,7 @@ from websockets.exceptions import ConnectionClosed
 from .config import MINUTE, iso
 from .data import load_signals, write_json
 
-STREAM = "wss://fstream.binance.com/stream?streams=btcusdt@markPrice@1s/ethusdt@markPrice@1s"
+STREAM = "wss://fstream.binance.com/market/stream?streams=btcusdt@markPrice@1s/ethusdt@markPrice@1s"
 SERVER_TIME = "https://fapi.binance.com/fapi/v1/time"
 
 
@@ -213,7 +213,7 @@ async def run(
         if signals_sha is None:
             raise ValueError("Signal checksum required")
         for row in load_signals(signals, signals_sha):
-            if row.reason() not in ("eligible", "availability_unknown"):
+            if row.request is None or row.reason() not in ("eligible", "availability_unknown"):
                 continue
             opening = (row.request // 1000 + 1) * 1000
             for name, at in (
@@ -246,6 +246,7 @@ async def run(
     probes: list[dict[str, object]] = []
     connections = 0
     connection_timings: list[dict[str, object]] = []
+    first_messages: dict[str, dict[str, object]] = {}
     observed_points: set[tuple[str, str]] = set()
     phase = "initial_clock"
     try:
@@ -264,11 +265,12 @@ async def run(
                         max_queue=16,
                         proxy=None,
                     ) as websocket:
+                        connected = time.monotonic()
                         connections += 1
                         connection_timings.append(
                             {
                                 "number": connections,
-                                "elapsed_seconds": time.monotonic() - connecting,
+                                "elapsed_seconds": connected - connecting,
                                 "established_utc": iso(time.time_ns() // 1_000_000),
                             }
                         )
@@ -290,7 +292,20 @@ async def run(
                             if not isinstance(message, str):
                                 raise ValueError("Unexpected binary public stream")
                             payload_bytes += len(message.encode("utf-8"))
-                            row = tracker.accept(message, time.time_ns(), time.monotonic_ns())
+                            received_ns, monotonic_ns = time.time_ns(), time.monotonic_ns()
+                            row = tracker.accept(message, received_ns, monotonic_ns)
+                            first_messages.setdefault(
+                                str(row["symbol"]),
+                                {
+                                    "connection_number": connections,
+                                    "since_connect_attempt_seconds": monotonic_ns / 1e9
+                                    - connecting,
+                                    "since_connected_seconds": monotonic_ns / 1e9 - connected,
+                                    "since_observation_start_seconds": monotonic_ns / 1e9 - begin,
+                                    "received_utc_ns": received_ns,
+                                    "monotonic_ns": monotonic_ns,
+                                },
+                            )
                             store.append(row)
                             for identity, symbol, target, name in targets:
                                 if (
@@ -355,8 +370,10 @@ async def run(
         "ended_utc": iso(time.time_ns() // 1_000_000),
         "seconds": elapsed,
         "requested_seconds": seconds,
+        "stream_endpoint": STREAM,
         "connections": connections,
         "connection_timings": connection_timings,
+        "first_message_timings_by_symbol": first_messages,
         "last_public_samples": tracker.samples,
         "event_interval_ms_by_symbol": {
             s: interval_summary(v) for s, v in tracker.intervals.items()

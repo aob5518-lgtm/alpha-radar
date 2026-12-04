@@ -177,9 +177,12 @@ def test_threshold_uses_predictions_only_and_never_splits_ties() -> None:
 
 def test_high_score_ordinary_identity_and_input_causality() -> None:
     c = replace(opportunity(1).candidate, evidence={"strong": False}, score=98)
-    row = FrozenSignal.model_validate(signal_export(c))
+    row = FrozenSignal.model_validate(
+        {**signal_export(c), "available_basis": "recorded", "request_basis": "recorded"}
+    )
     assert row.state == "HIGHER" and row.candidate().evidence["strong"] is False
     assert row.reason() == "eligible"
+    assert row.request is not None
     assert (
         row.model_copy(update={"available": row.request + 1}).reason() == "unavailable_or_expired"
     )
@@ -282,9 +285,12 @@ def archives(root: Path, day: str, start: int) -> None:
         path.with_suffix(".zip.CHECKSUM").write_text(f"{digest(path)}  {path.name}\n")
 
 
-@pytest.mark.parametrize("unknown_available", [False, True])
+@pytest.mark.parametrize(
+    "timing",
+    ["recorded", "unknown_available", "proxy_request", "unknown_request", "omitted_provenance"],
+)
 def test_future_entry_handles_new_dates_ids_and_rejects_early_read(
-    tmp_path: Path, unknown_available: bool
+    tmp_path: Path, timing: str
 ) -> None:
     start = instant("2031-02-02T00:00:00+00:00")
     end = start + DAY
@@ -328,9 +334,15 @@ def test_future_entry_handles_new_dates_ids_and_rejects_early_read(
         )
     samples = [opportunity(i * 60, start) for i in range(24)]
     signal_rows = [signal_export(o.candidate) for o in samples]
-    if unknown_available:
-        for row in signal_rows:
+    for row in signal_rows:
+        if timing != "omitted_provenance":
+            row.update(available_basis="recorded", request_basis="recorded")
+        if timing == "unknown_available":
             row.update(available=None, available_basis="unknown")
+        elif timing == "proxy_request":
+            row.update(request_basis="generation_time_proxy")
+        elif timing == "unknown_request":
+            row.update(request=None, request_basis="unknown")
     write_json(signal_path, signal_rows)
     root = tmp_path / "archives"
     archives(root, "2031-02-02", start)
@@ -349,13 +361,28 @@ def test_future_entry_handles_new_dates_ids_and_rejects_early_read(
     assert len(report["candidates"]) == 112 and report["automatic_pass"] is False
     assert report["core_coverage_incomplete"] is True
     assert report["incomplete_cohorts"] == (
-        list(COHORTS) if unknown_available else ["combined_core"]
+        list(COHORTS) if timing != "recorded" else ["combined_core"]
     )
     assert set(report["quality"]) == set(MODELS)
-    assert report["quality"]["B0"]["raw"]["n"] == (0 if unknown_available else 24)
-    assert report["signal_timing_incomplete"] is unknown_available
+    assert report["quality"]["B0"]["raw"]["n"] == (24 if timing == "recorded" else 0)
+    assert report["signal_timing_incomplete"] is (timing != "recorded")
+    expected_reason = {
+        "recorded": "eligible",
+        "unknown_available": "availability_unknown",
+        "proxy_request": "request_time_proxy",
+        "unknown_request": "request_unknown",
+        "omitted_provenance": "availability_unknown",
+    }[timing]
+    assert report["signal_rejection_counts"] == {expected_reason: 24}
+    assert report["signal_generation_time_proxies"] == (24 if timing == "proxy_request" else 0)
+    assert report["signal_request_unknown"] == (
+        24 if timing in ("unknown_request", "omitted_provenance") else 0
+    )
     assert report["signal_population_completeness_proven"] is False
-    assert len(json.loads((tmp_path / "result" / "raw-candidates.json").read_bytes())) == 24
+    raw = json.loads((tmp_path / "result" / "raw-candidates.json").read_bytes())
+    assert len(raw) == 24
+    if timing != "recorded":
+        assert all("predictions" not in row and "label" not in row for row in raw)
     checksum = next(root.rglob("*.CHECKSUM"))
     checksum.write_text("0" * 64 + "  invalid.zip")
     with pytest.raises(ValueError, match="checksum"):

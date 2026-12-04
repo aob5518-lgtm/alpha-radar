@@ -7,7 +7,8 @@ import time
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import pytest
@@ -111,6 +112,64 @@ def test_export_preserves_ordinary_identity_and_unknown_available() -> None:
     assert signal.request_basis == "generation_time_proxy"
     assert manifest["missing_boolean_counts"] and manifest["missing_continuous_counts"]
     assert manifest["full_market_opportunity_population_proven"] is False
+
+
+@pytest.mark.parametrize(
+    ("available", "available_basis", "request_time", "request_basis", "reason"),
+    [
+        (None, "unknown", 5000, "recorded", "availability_unknown"),
+        (5000, "unknown", 5000, "recorded", "availability_unknown"),
+        (5000, "recorded", 5000, "generation_time_proxy", "request_time_proxy"),
+        (5000, "recorded", None, "unknown", "request_unknown"),
+        (5000, "recorded", 5000, "unknown", "request_unknown"),
+        (5000, "recorded", 5000, "recorded", "eligible"),
+        (5000, "recorded", 90000, "recorded", "unavailable_or_expired"),
+        (5001, "recorded", 5000, "recorded", "unavailable_or_expired"),
+    ],
+)
+def test_strict_signal_time_provenance(
+    available: int | None,
+    available_basis: str,
+    request_time: int | None,
+    request_basis: str,
+    reason: str,
+) -> None:
+    normalized, _ = verify(snapshot())
+    normalized[0].update(
+        confirmed=0,
+        available=available,
+        available_basis=available_basis,
+        request=request_time,
+        request_basis=request_basis,
+        valid_until=90000,
+    )
+    signal = FrozenSignal.model_validate(normalized[0])
+    assert signal.reason() == reason
+    assert signal.request == request_time and signal.available == available
+    if request_time is None:
+        with pytest.raises(ValueError, match="without a request"):
+            signal.candidate()
+
+
+def test_unmarked_legacy_times_are_not_strict_prospective_evidence() -> None:
+    normalized, _ = verify(snapshot())
+    record = normalized[0]
+    record.update(confirmed=0, available=5000, request=5000, valid_until=90000)
+    record.pop("available_basis")
+    record.pop("request_basis")
+    signal = FrozenSignal.model_validate(record)
+    assert signal.reason() == "availability_unknown"
+    assert signal.request_basis == signal.available_basis == "unknown"
+
+
+def test_public_mark_price_stream_uses_official_market_route() -> None:
+    route = urlsplit(observe.STREAM)
+    assert (route.scheme, route.netloc, route.path) == (
+        "wss",
+        "fstream.binance.com",
+        "/market/stream",
+    )
+    assert parse_qs(route.query) == {"streams": ["btcusdt@markPrice@1s/ethusdt@markPrice@1s"]}
 
 
 @pytest.mark.parametrize("change", ["count", "duplicate", "census", "time", "readwrite"])
@@ -231,8 +290,12 @@ def test_observer_success_and_no_historical_target_claim(
         async def __aexit__(self, *_: object) -> None:
             calls["closed"] += 1
 
+    def connection(uri: str, **_: object) -> Connection:
+        assert uri == observe.STREAM and "/market/stream?" in uri
+        return Connection()
+
     monkeypatch.setattr(observe, "clock_probe", probe)
-    monkeypatch.setattr(observe, "connect", lambda *a, **k: Connection())  # type: ignore[reportUnknownLambdaType]
+    monkeypatch.setattr(observe, "connect", connection)
     signals = tmp_path / "signals.json"
     normalized, _ = verify(snapshot())
     normalized[0].update(confirmed=0, request=5000, valid_until=90000)
@@ -245,6 +308,13 @@ def test_observer_success_and_no_historical_target_claim(
     assert result["static_snapshot_only"] is True
     assert result["new_signals_after_start_captured"] is False
     assert result["connection_timings"] and result["resources"]
+    assert result["stream_endpoint"] == observe.STREAM
+    first = cast(dict[str, dict[str, float | int]], result["first_message_timings_by_symbol"])
+    assert set(first) == {"BTCUSDT", "ETHUSDT"}
+    for point in first.values():
+        assert 0 <= point["since_connected_seconds"] <= point["since_connect_attempt_seconds"]
+        assert point["since_connect_attempt_seconds"] <= point["since_observation_start_seconds"]
+        assert point["received_utc_ns"] > 0 and point["monotonic_ns"] > 0
 
 
 def test_observer_access_failure_stops_without_retry(
@@ -260,4 +330,5 @@ def test_observer_access_failure_stops_without_retry(
     monkeypatch.setattr(observe, "clock_probe", denied)
     result = asyncio.run(observe.run(tmp_path / "failure", 1, 65536))
     assert attempts == 1 and result["connections"] == 0 and result["errors"]
+    assert result["first_message_timings_by_symbol"] == {}
     assert str(result["started_utc"]) <= iso(int(time.time() * 1000))

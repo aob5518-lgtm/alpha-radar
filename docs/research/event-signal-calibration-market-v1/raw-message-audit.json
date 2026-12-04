@@ -1,0 +1,72 @@
+{
+  "60": {
+    "raw_file_sha256_before_lossless_compression": {
+      "raw-000001.ndjson": "14609c943a9c513487a7b5db817bc62f5f516150daffe7d58cb417690364078e"
+    },
+    "symbols": {
+      "BTCUSDT": {
+        "messages": 58,
+        "first_E": 1796358691000,
+        "last_E": 1796358748000,
+        "first_received_utc": "2026-12-04T04:31:31.091000+00:00",
+        "last_received_utc": "2026-12-04T04:32:28.080000+00:00",
+        "event_seconds_missing_between_first_and_last": 0,
+        "duplicate_exact_E_i_p": 0,
+        "event_out_of_order": 0,
+        "receive_monotonic_out_of_order": 0
+      },
+      "ETHUSDT": {
+        "messages": 58,
+        "first_E": 1796358691000,
+        "last_E": 1796358748000,
+        "first_received_utc": "2026-12-04T04:31:31.092000+00:00",
+        "last_received_utc": "2026-12-04T04:32:28.081000+00:00",
+        "event_seconds_missing_between_first_and_last": 0,
+        "duplicate_exact_E_i_p": 0,
+        "event_out_of_order": 0,
+        "receive_monotonic_out_of_order": 0
+      }
+    },
+    "counts_match_summary": true,
+    "production_image_start_times_unchanged": true,
+    "original_summary_preserved": true,
+    "exit_code": 0,
+    "source_static_signal_input": null,
+    "natural_signal_coverage_proven": false
+  },
+  "600": {
+    "raw_file_sha256_before_lossless_compression": {
+      "raw-000001.ndjson": "17f7435dad68f398ffaecf1e985bfa71ebe9d79d1dcbe6d8724d184c4df1989d"
+    },
+    "symbols": {
+      "BTCUSDT": {
+        "messages": 599,
+        "first_E": 1796358781000,
+        "last_E": 1796359379000,
+        "first_received_utc": "2026-12-04T04:33:01.082000+00:00",
+        "last_received_utc": "2026-12-04T04:42:59.078000+00:00",
+        "event_seconds_missing_between_first_and_last": 0,
+        "duplicate_exact_E_i_p": 0,
+        "event_out_of_order": 0,
+        "receive_monotonic_out_of_order": 0
+      },
+      "ETHUSDT": {
+        "messages": 599,
+        "first_E": 1796358781000,
+        "last_E": 1796359379000,
+        "first_received_utc": "2026-12-04T04:33:01.081000+00:00",
+        "last_received_utc": "2026-12-04T04:42:59.079000+00:00",
+        "event_seconds_missing_between_first_and_last": 0,
+        "duplicate_exact_E_i_p": 0,
+        "event_out_of_order": 0,
+        "receive_monotonic_out_of_order": 0
+      }
+    },
+    "counts_match_summary": true,
+    "production_image_start_times_unchanged": true,
+    "original_summary_preserved": true,
+    "exit_code": 0,
+    "source_static_signal_input": null,
+    "natural_signal_coverage_proven": false
+  }
+}

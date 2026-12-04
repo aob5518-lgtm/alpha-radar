@@ -38,16 +38,18 @@ class FrozenSignal(BaseModel):
     state: Literal["HIGHER", "LOWER", "STRONG_HIGHER", "STRONG_LOWER"]
     confirmed: int = Field(ge=0)
     available: int | None = Field(ge=0)
-    available_basis: Literal["recorded", "unknown"] = "recorded"
+    available_basis: Literal["recorded", "unknown"] = "unknown"
     generated: int | None = Field(default=None, ge=0)
-    request_basis: Literal["recorded", "generation_time_proxy"] = "recorded"
-    request: int = Field(ge=0)
+    request_basis: Literal["recorded", "generation_time_proxy", "unknown"] = "unknown"
+    request: int | None = Field(ge=0)
     valid_until: int = Field(ge=0)
     evidence: dict[str, bool]
     features: dict[str, float]
     regime: str | None = None
 
     def candidate(self) -> Candidate:
+        if self.request is None:
+            raise ValueError("Cannot construct a candidate without a request time")
         return Candidate(
             self.identity,
             "signal",
@@ -68,6 +70,10 @@ class FrozenSignal(BaseModel):
     def reason(self) -> str:
         if self.available is None or self.available_basis == "unknown":
             return "availability_unknown"
+        if self.request is None or self.request_basis == "unknown":
+            return "request_unknown"
+        if self.request_basis == "generation_time_proxy":
+            return "request_time_proxy"
         if self.valid_until != self.confirmed + 90_000:
             return "reference_period_mismatch"
         if not self.confirmed <= self.available <= self.request < self.valid_until:

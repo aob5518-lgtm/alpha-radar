@@ -82,7 +82,7 @@ def execute(
     raw: list[dict[str, object]] = []
     for row in frozen:
         reason = row.reason()
-        if not start <= row.request < end:
+        if row.request is not None and not start <= row.request < end:
             reason = "outside_window"
         entry: dict[str, object] = {"signal": row.model_dump(), "qualification": reason}
         if reason == "eligible":
@@ -154,7 +154,12 @@ def execute(
         "model_sha256": models_sha,
         "signal_sha256": signals_sha,
         "signal_population_completeness_proven": False,
-        "signal_availability_unknown": sum(row.available is None for row in frozen),
+        "signal_availability_unknown": sum(
+            row.available is None or row.available_basis == "unknown" for row in frozen
+        ),
+        "signal_request_unknown": sum(
+            row.request is None or row.request_basis == "unknown" for row in frozen
+        ),
         "signal_generation_time_proxies": sum(
             row.request_basis == "generation_time_proxy" for row in frozen
         ),
@@ -164,7 +169,8 @@ def execute(
         },
         "signal_integrity_limit": (
             "File SHA verifies identity only; reconcile the complete persisted population "
-            "with the read-only database census. Unknown available times are not inferred."
+            "with the read-only database census. Unknown available/request times and omitted "
+            "provenance are not inferred. Generation-time proxies are not strict requests."
         ),
         "official_archives": manifest,
         "core_archives": core_manifest,
@@ -206,7 +212,11 @@ def execute(
     )
     report["incomplete_cohorts"] = ["combined_core"] if report["core_coverage_incomplete"] else []
     report["signal_timing_incomplete"] = any(
-        row.available is None or row.available_basis == "unknown" for row in frozen
+        row.available is None
+        or row.available_basis == "unknown"
+        or row.request is None
+        or row.request_basis != "recorded"
+        for row in frozen
     )
     if report["signal_timing_incomplete"]:
         report["input_coverage_incomplete"] = True
