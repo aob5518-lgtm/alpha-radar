@@ -10,6 +10,7 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from structlog.testing import capture_logs
 
 from alpha_radar.assets.seed import seed_assets
 from alpha_radar.config import Settings
@@ -217,6 +218,41 @@ async def test_malformed_provider_data_is_rejected(row: list[str | int]) -> None
     ) as client:
         with pytest.raises((ValueError, ValidationError)):
             await BinanceIndexProvider(client).fetch("BTCUSDT", end=datetime.now(UTC))
+
+
+async def test_index_price_revision_preserves_upsert_and_logs_exact_price_versions(
+    session: AsyncSession,
+) -> None:
+    await seed_assets(session)
+    btc, eth = await seed_indices(session)
+    repository = ResearchRepository(session)
+    # SQLite stores NUMERIC fractions as floats. Use exact binary fractions here.
+    bar = history()[0].model_copy(update={"open": Decimal("99.9375")})
+    revised = bar.model_copy(update={"open": Decimal("99.96875"), "close": Decimal("100.0625")})
+
+    with capture_logs() as logs:
+        await ingest_bars(repository, btc, [bar])
+        await ingest_bars(repository, eth, [bar])
+        await ingest_bars(repository, btc, [bar])
+        await ingest_bars(repository, btc, [revised])
+        await ingest_bars(repository, btc, [revised])
+
+    revisions = [
+        event for event in logs if event["event"] == "binance_index_minute_price_revision_observed"
+    ]
+    assert len(revisions) == 1
+    revision = revisions[0]
+    assert revision["market_instrument_id"] == str(btc.id)
+    assert revision["close_time"] == bar.close_time.isoformat()
+    assert Decimal(revision["previous_open"]) == bar.open
+    assert Decimal(revision["incoming_open"]) == revised.open
+    assert Decimal(revision["previous_close"]) == bar.close
+    assert Decimal(revision["incoming_close"]) == revised.close
+    assert revision["previous_ingested_at"] <= revision["incoming_ingested_at"]
+    btc_after = await repository.candle_at(btc.id, bar.open_time)
+    eth_after = await repository.candle_at(eth.id, bar.open_time)
+    assert btc_after is not None and btc_after.close == revised.close
+    assert eth_after is not None and eth_after.close == bar.close
 
 
 async def test_signal_is_immutable_idempotent_identity_bound_and_observation_is_not_a_fill(
