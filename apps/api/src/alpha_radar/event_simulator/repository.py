@@ -1,17 +1,12 @@
 from datetime import datetime, timedelta
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
-from alpha_radar.event_contracts.shadow_rules import (
-    ORDINARY_MIN,
-    RULES,
-    STRONG_MIN,
-    SYMBOLS,
-    VERSION,
-)
+from alpha_radar.event_contracts.shadow_rules import RULES, SYMBOLS, VERSION
 from alpha_radar.event_contracts.strategy import utc
 from alpha_radar.event_simulator.models import SimulationBet, SimulationDecision, SimulationSession
 from alpha_radar.event_simulator.schemas import SimulationCohort
@@ -40,10 +35,10 @@ class SimulatorRepository:
     async def sessions_page(
         self, before: UUID | None
     ) -> tuple[list[SimulationSession], UUID | None]:
-        query = select(SimulationSession).where(SimulationSession.cohort == "strong")
+        query = select(SimulationSession)
         if before is not None:
             cursor = await self.session.get(SimulationSession, before)
-            if cursor is None or cursor.cohort != "strong":
+            if cursor is None:
                 return [], None
             query = query.where(
                 or_(
@@ -107,12 +102,6 @@ class SimulatorRepository:
             EventShadowSignal.generated_at <= now,
             ~decided.exists(),
         )
-        if run.cohort == "ordinary":
-            query = query.where(
-                EventShadowSignal.score >= ORDINARY_MIN,
-                EventShadowSignal.score < STRONG_MIN,
-                EventShadowSignal.assessment["state"].as_string().in_(("HIGHER", "LOWER")),
-            )
         return list(
             (
                 await self.session.scalars(
@@ -120,6 +109,39 @@ class SimulatorRepository:
                 )
             ).all()
         )
+
+    async def has_experimental_bet(self, signal_id: UUID) -> bool:
+        return bool(
+            await self.session.scalar(
+                select(SimulationBet.id)
+                .join(
+                    SimulationSession, SimulationSession.id == SimulationBet.simulation_session_id
+                )
+                .where(
+                    SimulationBet.event_signal_id == signal_id,
+                    SimulationSession.cohort == "ordinary",
+                )
+                .limit(1)
+            )
+        )
+
+    async def class_totals(
+        self, run_id: UUID, low: int, high: int
+    ) -> tuple[int, int, int, Decimal]:
+        bets, wins, losses, pnl = (
+            await self.session.execute(
+                select(
+                    func.count(),
+                    func.count().filter(SimulationBet.status == "win"),
+                    func.count().filter(SimulationBet.status == "loss"),
+                    func.sum(SimulationBet.net_pnl),
+                ).where(
+                    SimulationBet.simulation_session_id == run_id,
+                    SimulationBet.signal_score.between(low, high),
+                )
+            )
+        ).one()
+        return bets, wins, losses, pnl or Decimal(0)
 
     async def has_closed_trigger(self, signal: EventShadowSignal) -> bool:
         if signal.horizon_minutes not in (10, 30):

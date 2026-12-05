@@ -199,9 +199,13 @@ def decision(
     switch: RecoverySwitch | None,
     episode: RecoveryEpisode | None,
     pending: bool,
+    *,
+    unified: bool = False,
 ) -> DecisionReason:
     shadow = episode is not None
-    reason = eligibility(run, settings, signal, assessment, active, now, shadow=shadow)
+    reason = eligibility(
+        run, settings, signal, assessment, active, now, shadow=shadow, unified=unified
+    )
     if reason != "opened" or switch is None:
         return reason
     if utc(signal.generated_at) <= utc(switch.recovered_at or switch.activated_at):

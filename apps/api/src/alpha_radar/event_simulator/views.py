@@ -11,7 +11,12 @@ from alpha_radar.config import get_settings
 from alpha_radar.errors import AppError
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_repository import ShadowRepository
-from alpha_radar.event_contracts.shadow_rules import HORIZONS, snapshot_key
+from alpha_radar.event_contracts.shadow_rules import (
+    HORIZONS,
+    ORDINARY_MIN,
+    STRONG_MIN,
+    snapshot_key,
+)
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment, ShadowResponse
 from alpha_radar.event_contracts.strategy import Horizon, utc
 from alpha_radar.event_simulator import recovery
@@ -21,8 +26,10 @@ from alpha_radar.event_simulator.recovery_views import recovery_view
 from alpha_radar.event_simulator.repository import SimulatorRepository
 from alpha_radar.event_simulator.rules import (
     SimulationStats,
+    admission_settings,
     day_budget,
     frozen_assessment,
+    is_ordinary,
     performance,
 )
 from alpha_radar.event_simulator.schemas import (
@@ -31,10 +38,10 @@ from alpha_radar.event_simulator.schemas import (
     DecisionReason,
     EquityPoint,
     Market,
-    OrdinarySimulationSummary,
     PaperBet,
     SessionSummary,
     SessionView,
+    SignalClassPerformance,
     SimulationSettings,
     SimulatorState,
     Stats,
@@ -55,6 +62,8 @@ async def snapshot(
     switch: RecoverySwitch | None = None,
     episode: RecoveryEpisode | None = None,
     shadow_pending: bool = False,
+    *,
+    unified: bool = False,
 ) -> CurrentSignal:
     fallback = CurrentSignal(
         symbol=symbol,
@@ -98,7 +107,7 @@ async def snapshot(
             if signal and assembly:
                 reason = recovery.decision(
                     run,
-                    SimulationSettings.model_validate(run.settings_snapshot),
+                    admission_settings(run.settings_snapshot, unified),
                     signal,
                     assembly,
                     active,
@@ -106,7 +115,15 @@ async def snapshot(
                     switch,
                     episode,
                     shadow_pending,
+                    unified=unified,
                 )
+                if (
+                    unified
+                    and is_ordinary(signal)
+                    and reason in ("opened", "shadow_opened")
+                    and await SimulatorRepository(shadow.session).has_experimental_bet(signal.id)
+                ):
+                    reason = "duplicate_signal"
                 if reason in ("opened", "shadow_opened"):
                     reason = "eligible"
     return CurrentSignal(
@@ -133,7 +150,8 @@ async def state(
             status_code=404, code="simulation_not_found", message="Simulation was not found."
         )
     sessions, next_session = await repo.sessions_page(sessions_before)
-    defaults = SimulationSettings()
+    unified = get_settings().event_ordinary_signals_enabled
+    defaults = admission_settings(SimulationSettings(), unified)
     stats = SimulationStats.model_validate(run.stats) if run else SimulationStats()
     session_view = None
     equity: list[EquityPoint] = []
@@ -202,6 +220,7 @@ async def state(
                 current_switch,
                 episode,
                 shadow_pending,
+                unified=unified,
             )
             for symbol in MARKETS
             for horizon in HORIZONS
@@ -213,22 +232,20 @@ async def state(
                 last_tick = datetime.fromisoformat(raw.decode())
         except (RedisError, ValueError):
             pass
-    ordinary = await repo.current("ordinary")
-    ordinary_summary = (
-        OrdinarySimulationSummary(
-            session_id=ordinary.id,
-            started_at=utc(ordinary.started_at),
-            status=ordinary.status if get_settings().event_ordinary_signals_enabled else "paused",
-            starting_bankroll=ordinary.starting_bankroll,
-            current_bankroll=ordinary.current_bankroll,
-            total_bets=ordinary.total_bets,
-            performance=performance(
-                SimulationStats.model_validate(ordinary.stats).overall, ordinary.starting_bankroll
-            ),
-        )
-        if ordinary is not None
-        else None
-    )
+    classes: dict[str, SignalClassPerformance] = {}
+    if run and run.cohort == "strong":
+        for key, low, high in (
+            ("ordinary", ORDINARY_MIN, STRONG_MIN - 1),
+            ("strong", STRONG_MIN, 100),
+        ):
+            bets, wins, losses, pnl = await repo.class_totals(run.id, low, high)
+            classes[key] = SignalClassPerformance(
+                bets=bets,
+                wins=wins,
+                losses=losses,
+                net_pnl=pnl,
+                win_rate=Decimal(wins) * 100 / (wins + losses) if wins + losses else None,
+            )
     return SimulatorState(
         last_tick_at=last_tick,
         current_session_id=current.id if current else None,
@@ -256,5 +273,6 @@ async def state(
         equity=equity,
         decisions=[Decision.model_validate(item) for item in decisions],
         recovery=await recovery_view(db, run, switch) if run and switch else None,
-        ordinary=ordinary_summary,
+        unified_admission=unified,
+        signal_classes=classes,
     )

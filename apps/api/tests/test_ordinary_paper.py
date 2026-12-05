@@ -14,18 +14,21 @@ from alpha_radar.event_alerts import tasks as alert_tasks
 from alpha_radar.event_alerts.models import PushDevice, SignalAlert, SignalDelivery
 from alpha_radar.event_alerts.service import enqueue
 from alpha_radar.event_contracts.service import seed_indices
+from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment
+from alpha_radar.event_simulator import recovery
 from alpha_radar.event_simulator.integration_verify import freeze
-from alpha_radar.event_simulator.models import SimulationBet
+from alpha_radar.event_simulator.models import SimulationBet, SimulationDecision
+from alpha_radar.event_simulator.recovery_models import RecoveryBet, RecoverySwitch
 from alpha_radar.event_simulator.repository import SimulatorRepository
 from alpha_radar.event_simulator.rules import SimulationStats, is_ordinary
 from alpha_radar.event_simulator.schemas import SimulationSettings
-from alpha_radar.event_simulator.service import new_run, process_tick
+from alpha_radar.event_simulator.service import build_run, new_run, open_bet, process_tick
 from alpha_radar.market_data.seed import seed_market_instruments
 
 AT = datetime(2026, 12, 5, tzinfo=UTC)
 
 
-async def test_parallel_paper_and_reminders(
+async def test_unified_account_keeps_experiment_history_and_reminders(
     session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(SimulatorRepository, "lock", AsyncMock())
@@ -34,11 +37,28 @@ async def test_parallel_paper_and_reminders(
     await seed_indices(session)
     settings = SimulationSettings(starting_bankroll=Decimal("2000"), stake_percent=Decimal("1.25"))
     primary = await new_run(session, settings, None, at=AT - timedelta(hours=1))
+    await recovery.activate(session, primary.id, at=AT - timedelta(minutes=10))
+    secondary = build_run(settings, AT - timedelta(hours=1), "ordinary")
+    session.add(secondary)
+    await session.flush()
     old = await freeze(session, "BTCUSDT", 10, "higher", AT - timedelta(minutes=1), strong=False)
+    old_bet = open_bet(
+        secondary, settings, old, ShadowAssessment.model_validate(old.assessment), AT
+    )
+    session.add(old_bet)
+    secondary.total_bets = 1
+    old_stats = SimulationStats()
+    old_stats.opened(old_bet)
+    secondary.stats = old_stats.model_dump(mode="json")
     await session.commit()
     await enqueue(session, AT, False)
     await session.commit()
     await process_tick(session, at=AT, ordinary_enabled=True)
+    assert secondary.status == "archived"
+    assert old_bet.status == "active"
+    assert primary.current_bankroll == Decimal("2000")
+    duplicate = await session.get(SimulationDecision, (primary.id, old.id))
+    assert duplicate and duplicate.reason == "duplicate_signal"
 
     signal_at = AT + timedelta(minutes=1)
     ordinary = await freeze(session, "BTCUSDT", 10, "higher", signal_at, strong=False)
@@ -60,16 +80,21 @@ async def test_parallel_paper_and_reminders(
     )
     await session.commit()
     processed = await process_tick(session, at=signal_at, ordinary_enabled=True)
-    assert processed["opened"] == processed["ordinary_opened"] == 1
+    assert processed["opened"] == 2
     assert await enqueue(session, signal_at, True, ordinary_enabled=True) == 2
     await session.commit()
     assert await enqueue(session, signal_at, False, ordinary_enabled=True) == 0
-    assert (await process_tick(session, at=signal_at, ordinary_enabled=True))[
-        "ordinary_opened"
-    ] == 0
+    assert (await process_tick(session, at=signal_at, ordinary_enabled=True))["opened"] == 0
     assert await session.get(SignalAlert, old.id) is None
     assert await session.get(SignalAlert, unclosed.id) is None
     assert set(await session.scalars(select(SignalAlert.signal_id))) == {ordinary.id, strong.id}
+
+    next_at = signal_at + timedelta(minutes=1)
+    overlapping = await freeze(session, "BTCUSDT", 10, "lower", next_at)
+    await session.commit()
+    assert (await process_tick(session, at=next_at, ordinary_enabled=True))["opened"] == 0
+    rejected = await session.get(SimulationDecision, (primary.id, overlapping.id))
+    assert rejected and rejected.reason == "existing_active_bet"
 
     send = AsyncMock(return_value="accepted")
 
@@ -88,26 +113,58 @@ async def test_parallel_paper_and_reminders(
     assert delivery and delivery.status == "accepted"
 
     repo = SimulatorRepository(session)
-    secondary = await repo.current("ordinary")
-    assert secondary is not None
+    assert await repo.current("ordinary") is None
     assert (await repo.current()) is primary
     assert secondary.starting_bankroll == primary.starting_bankroll
     bets = {bet.event_signal_id: bet for bet in await session.scalars(select(SimulationBet))}
-    assert bets[ordinary.id].simulation_session_id == secondary.id
+    assert bets[ordinary.id].simulation_session_id == primary.id
     assert bets[strong.id].simulation_session_id == primary.id
     assert bets[strong.id].virtual_stake == bets[ordinary.id].virtual_stake == Decimal("25")
-    assert len(bets) == 2
+    assert bets[ordinary.id].risk_version == bets[strong.id].risk_version == "shadow-recovery-v1"
+    assert primary.settings_snapshot == settings.model_dump(mode="json")
+    assert len(bets) == 3
 
     settled_at = signal_at + timedelta(minutes=10)
+    old.settled_at = settled_at - timedelta(minutes=1)
     ordinary.settled_at = strong.settled_at = settled_at
-    ordinary.settled_price = strong.settled_price = Decimal(101)
-    ordinary.result, strong.result = "win", "loss"
+    ordinary.settled_price = strong.settled_price = old.settled_price = Decimal(101)
+    ordinary.result, strong.result, old.result = "win", "loss", "win"
     await session.commit()
     await process_tick(session, at=settled_at, ordinary_enabled=True)
     assert secondary.current_bankroll == Decimal("2020")
-    assert primary.current_bankroll == Decimal("1975")
+    assert primary.current_bankroll == Decimal("1995")
+    assert await repo.class_totals(primary.id, 75, 84) == (1, 1, 0, Decimal(20))
+    assert await repo.class_totals(primary.id, 85, 100) == (1, 0, 1, Decimal(-25))
     assert SimulationStats.model_validate(secondary.stats).overall.current_losing_streak == 0
-    assert SimulationStats.model_validate(primary.stats).overall.current_losing_streak == 1
+
+
+async def test_ordinary_shadow_win_recovers_the_formal_account(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(SimulatorRepository, "lock", AsyncMock())
+    await seed_assets(session)
+    await seed_market_instruments(session)
+    await seed_indices(session)
+    primary = await new_run(session, SimulationSettings(), None, at=AT - timedelta(hours=1))
+    await recovery.activate(session, primary.id, at=AT - timedelta(minutes=5))
+    primary.risk_loss_count = 2
+    recovery.trigger(
+        session, primary, AT - timedelta(minutes=1), "loss_streak", None, draining=False
+    )
+    candidate = await freeze(session, "BTCUSDT", 10, "higher", AT, strong=False)
+    await session.commit()
+    assert (await process_tick(session, at=AT, ordinary_enabled=True))["shadow_opened"] == 1
+    assert await session.scalar(select(SimulationBet)) is None
+    shadow_bet = await session.scalar(select(RecoveryBet))
+    assert shadow_bet and shadow_bet.event_signal_id == candidate.id
+    end = AT + timedelta(minutes=10)
+    candidate.settled_at, candidate.settled_price, candidate.result = end, Decimal(101), "win"
+    await session.commit()
+    assert (await process_tick(session, at=end, ordinary_enabled=True))["shadow_settled"] == 1
+    switch = await session.get(RecoverySwitch, primary.id)
+    assert switch and switch.recovered_at is not None
+    assert primary.risk_loss_count == 0
+    assert primary.current_bankroll == Decimal(10000)
 
 
 @pytest.mark.parametrize(

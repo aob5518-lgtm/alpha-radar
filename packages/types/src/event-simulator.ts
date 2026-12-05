@@ -31,6 +31,7 @@ export interface SimulatorSessionSummary {
   started_at: string;
   stopped_at: string | null;
   status: "running" | "paused" | "archived";
+  cohort?: "strong" | "ordinary";
 }
 
 export interface SimulatorSession extends SimulatorSessionSummary {
@@ -141,15 +142,8 @@ export interface SimulatorPerformance {
 }
 
 export interface SimulatorState {
-  ordinary?: {
-    session_id: string;
-    started_at: string;
-    status: SimulatorSessionSummary["status"];
-    starting_bankroll: string;
-    current_bankroll: string;
-    total_bets: number;
-    performance: SimulatorPerformance;
-  } | null;
+  unified_admission?: boolean;
+  signal_classes?: Partial<Record<"ordinary" | "strong", Pick<SimulatorPerformance, "bets" | "wins" | "losses" | "win_rate" | "net_pnl">>>;
   recovery?: Recovery | null;
   last_tick_at: string | null;
   current_session_id: string | null;

@@ -29,6 +29,15 @@ RATIO = Decimal(".0000000001")
 PERCENT = Decimal(100)
 
 
+def admission_settings(snapshot: object, unified: bool) -> SimulationSettings:
+    settings = SimulationSettings.model_validate(snapshot)
+    if unified:
+        return settings.model_copy(
+            update={"allow_regular_signals": True, "minimum_score": ORDINARY_MIN}
+        )
+    return settings
+
+
 def is_ordinary(signal: EventShadowSignal) -> bool:
     return (
         ORDINARY_MIN <= signal.score < STRONG_MIN
@@ -153,6 +162,7 @@ def eligibility(
     now: datetime,
     *,
     shadow: bool = False,
+    unified: bool = False,
 ) -> DecisionReason:
     if run.status != "running" or utc(signal.confirmed_at) < utc(run.accept_after):
         return "simulation_paused"
@@ -165,13 +175,25 @@ def eligibility(
         return "market_disabled"
     if signal.horizon_minutes not in settings.horizons:
         return "horizon_disabled"
+    if unified and (
+        not ORDINARY_MIN <= signal.score <= 100
+        or (
+            not is_ordinary(signal)
+            and not (
+                signal.score >= STRONG_MIN and assessment.state in ("STRONG_HIGHER", "STRONG_LOWER")
+            )
+        )
+    ):
+        return "score_below_threshold" if signal.score < ORDINARY_MIN else "invalid_signal"
     if assessment.state == "WAIT" or (
         assessment.state not in ("STRONG_HIGHER", "STRONG_LOWER")
-        and (shadow or not settings.allow_regular_signals)
+        and ((shadow and not unified) or not settings.allow_regular_signals)
     ):
         return "signal_not_strong"
     if signal.score < (
-        max(settings.minimum_score, STRONG_MIN) if shadow else settings.minimum_score
+        max(settings.minimum_score, STRONG_MIN)
+        if shadow and not unified
+        else settings.minimum_score
     ):
         return "score_below_threshold"
     if run.cooldown_until and now < utc(run.cooldown_until):

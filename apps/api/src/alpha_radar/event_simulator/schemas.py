@@ -105,6 +105,7 @@ class SessionSummary(BaseModel):
     started_at: datetime
     stopped_at: datetime | None
     status: SessionStatus
+    cohort: SimulationCohort = "strong"
 
 
 class SessionView(SessionSummary):
@@ -220,14 +221,12 @@ class RecoveryView(BaseModel):
     history: list[ShadowBetView]
 
 
-class OrdinarySimulationSummary(BaseModel):
-    session_id: UUID
-    started_at: datetime
-    status: SessionStatus
-    starting_bankroll: Decimal
-    current_bankroll: Decimal
-    total_bets: int
-    performance: Performance
+class SignalClassPerformance(BaseModel):
+    bets: int
+    wins: int
+    losses: int
+    win_rate: Decimal | None
+    net_pnl: Decimal
 
 
 class SimulatorState(BaseModel):
@@ -248,7 +247,8 @@ class SimulatorState(BaseModel):
     equity: list[EquityPoint]
     decisions: list[Decision]
     recovery: RecoveryView | None = None
-    ordinary: OrdinarySimulationSummary | None = None
+    unified_admission: bool = False
+    signal_classes: dict[str, SignalClassPerformance] = Field(default_factory=dict)
 
 
 class NewSimulation(BaseModel):
