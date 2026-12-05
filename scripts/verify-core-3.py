@@ -62,7 +62,9 @@ def verify_market_history_and_chart_removal(bybit_instrument_id: str) -> None:
     api = os.environ.get("API_URL", "http://localhost:8000").rstrip("/")
     web = os.environ.get("WEB_URL", "http://localhost:3000").rstrip("/")
     # The Compose seed writes deterministic candles for the mock Bitcoin instrument.
-    with urlopen(f"{api}/api/v1/market-instruments?provider=mock", timeout=30) as response:
+    with urlopen(
+        f"{api}/api/v1/market-instruments?provider=mock&instrument_type=spot", timeout=30
+    ) as response:
         instrument_id = next(
             item["id"]
             for item in json.load(response)["items"]
