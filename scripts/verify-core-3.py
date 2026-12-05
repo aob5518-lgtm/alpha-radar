@@ -58,15 +58,22 @@ def bitcoin_instrument_id() -> str:
     )
 
 
-def verify_market_history_and_chart_removal(instrument_id: str) -> None:
+def verify_market_history_and_chart_removal(bybit_instrument_id: str) -> None:
     api = os.environ.get("API_URL", "http://localhost:8000").rstrip("/")
     web = os.environ.get("WEB_URL", "http://localhost:3000").rstrip("/")
+    # The Compose seed writes deterministic candles for the mock Bitcoin instrument.
+    with urlopen(f"{api}/api/v1/market-instruments?provider=mock", timeout=30) as response:
+        instrument_id = next(
+            item["id"]
+            for item in json.load(response)["items"]
+            if item["provider_instrument_id"] == "BTC-USD-SAMPLE"
+        )
     history = f"/api/v1/market-instruments/{instrument_id}/history?interval=1h&limit=2"
     with urlopen(api + history, timeout=30) as response:
         payload = json.load(response)
     assert payload["market_instrument_id"] == instrument_id
     assert payload["interval"] == "1h" and len(payload["items"]) == 2
-    for path in ("/chart", f"/chart?instrument={instrument_id}", history):
+    for path in ("/chart", f"/chart?instrument={bybit_instrument_id}", history):
         try:
             with urlopen(web + path, timeout=30) as response:
                 raise RuntimeError(f"Retired {path} returned HTTP {response.status}")
