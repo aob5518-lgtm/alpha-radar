@@ -1,0 +1,19 @@
+{
+  "version": "gold-phase0-cost-v1",
+  "rates_are_decimal_per_side": true,
+  "verified_rebate": "0",
+  "account_eligibility_verified": false,
+  "promotion_start_utc": "2026-03-31T02:00:00Z",
+  "promotion_end_utc": null,
+  "end_semantics": "Until further notice, not guaranteed indefinitely",
+  "scenarios": [
+    {"id": "A", "maker": "0.0002", "taker": "0.0005", "status": "conservative unpromoted VIP0 planning assumption; not an authenticated account quote", "slippage_bps_per_side": [1, 3, 5]},
+    {"id": "B", "maker": "0", "taker": "0.0004", "status": "B07 ordinary-user TradFi promotion conditional on market/account availability", "slippage_bps_per_side": [1, 3, 5]},
+    {"id": "C", "maker": "0", "taker": "0.00036", "status": "B07 BNB payment discount conditional on eligible settings and sufficient BNB; not enabled by this task", "slippage_bps_per_side": [1, 3, 5]},
+    {"id": "D", "maker": "0.0002", "taker": "0.0005", "status": "stress assumptions, no rewards; missed stops and forced liquidation must be simulated separately", "slippage_bps_per_side": [10, 30, 100], "adverse_funding_per_actual_settlement": ["0.001", "0.005"]}
+  ],
+  "funding_baseline": "actual historical settlement timestamps/rates; unknown gaps invalidate or require an explicitly separate conservative scenario",
+  "slippage_status": "sensitivity assumptions, not fitted or observed execution costs",
+  "bnb_inventory_and_conversion_cost": "additional unmeasured cost; never silently zero",
+  "not_a_backtest_or_profit_claim": true
+}

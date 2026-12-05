@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://bin.bnbstatic.com/static/cms/cg08ou2ak0tn7mcplvfg/file/90d1961126a5a07da010c5daaf0a4542e673f88aa3d0b8e1ddf45daf7133a4d0.pdf",
+    "sha256": "90d1961126a5a07da010c5daaf0a4542e673f88aa3d0b8e1ddf45daf7133a4d0",
+    "bytes": 174670,
+    "label": "current",
+    "fetched_at": "2026-12-05T18:23:35.505988+00:00"
+  },
+  {
+    "url": "https://bin.bnbstatic.com/static/cms/cg08ou2ak0tn7mcplvfg/file/13edcff418650a52dd2e6999128f78a8b73825586048e81247ef990b6bf6b734.pdf",
+    "sha256": "13edcff418650a52dd2e6999128f78a8b73825586048e81247ef990b6bf6b734",
+    "bytes": 174670,
+    "label": "20261030",
+    "fetched_at": "2026-12-05T18:23:36.187252+00:00"
+  },
+  {
+    "url": "https://bin.bnbstatic.com/static/cms/cg08ou2ak0tn7mcplvfg/file/e6cdd2a9d1f65380634a191c60ccee8f78dc1657c21809f5206fd553db3fe014.pdf",
+    "sha256": "e6cdd2a9d1f65380634a191c60ccee8f78dc1657c21809f5206fd553db3fe014",
+    "bytes": 153828,
+    "label": "20260129",
+    "fetched_at": "2026-12-05T18:23:37.013138+00:00"
+  }
+]

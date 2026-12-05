@@ -1,0 +1,27 @@
+name: Gold Phase 0 research
+on:
+  pull_request:
+    paths:
+      - 'research/gold_intelligence_v1/**'
+      - '.github/workflows/gold-research.yml'
+  push:
+    branches: ['research/gold-intelligence-v1']
+permissions:
+  contents: read
+jobs:
+  audit-tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install ruff==0.12.11 pytest==8.4.1 pyright==1.1.404
+      - run: ruff check --config apps/api/pyproject.toml research/gold_intelligence_v1
+      - run: ruff format --check --config apps/api/pyproject.toml research/gold_intelligence_v1
+      - run: pyright -p research/gold_intelligence_v1
+      - run: pytest -q research/gold_intelligence_v1
+      - run: python -m compileall -q research/gold_intelligence_v1
