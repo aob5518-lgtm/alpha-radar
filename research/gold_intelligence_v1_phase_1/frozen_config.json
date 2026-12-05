@@ -1,0 +1,203 @@
+{
+  "version": "gold-phase1-preregistered-v1",
+  "symbol": "XAUUSDT",
+  "asset_id": "frozen Phase 0 audit.json asset_id",
+  "instrument_id": "frozen Phase 0 audit.json instrument_id",
+  "data": {
+    "warmup_start": "2025-12-11T08:05:00Z",
+    "audit_start": "2026-01-01T00:00:00Z",
+    "audit_end_exclusive": "2026-12-05T00:00:00Z",
+    "research_start": "2026-01-06T00:00:00Z",
+    "development_end": "2026-11-01T00:00:00Z",
+    "diagnostic_nov_end": "2026-12-01T00:00:00Z",
+    "rule_diagnostic_end": "2026-12-05T00:00:00Z",
+    "launch_boundary": "January 5 clock unknown; first complete UTC day conservatively January 6",
+    "missing_policy": "no price/funding interpolation; unknown next settlement within maximum holding horizon rejects entry; gaps during positions invalidate valuation, close at next valid tradable minute with adverse execution, report affected trade",
+    "zero_volume": "no entry or normal exit fill; stops remain pending until next positive-volume minute",
+    "closed_bars_only": true
+  },
+  "account": {
+    "initial_equity": "10000",
+    "risk_fraction": "0.0025",
+    "max_notional_equity_fraction": "1",
+    "max_positions": 1,
+    "quantity_step_assumption": "0.001",
+    "minimum_notional_assumption": "5",
+    "price_tick_assumption": "0.01",
+    "no_leverage_margin_liquidation_claim": true,
+    "no_additions": true,
+    "entry_notional_buffer_fraction": "0.95"
+  },
+  "indicators": {
+    "ema_fast": 20,
+    "ema_slow": 50,
+    "ema_seed": "first period simple average; no value until seeded",
+    "atr_period": 14,
+    "atr_method": "simple mean of true range; previous close required",
+    "structure_15m_window": 8,
+    "efficiency_period": 20,
+    "efficiency_nontrend_max": 0.25,
+    "bollinger_period": 20,
+    "bollinger_population_sigma": true,
+    "z_entry": 2.0,
+    "compression_long_tr": 50,
+    "compression_ratio_max": 0.8,
+    "breakout_prior_bars": 20,
+    "pullback_atr_tolerance": 0.25,
+    "stop_atr": 1.5
+  },
+  "strategies": {
+    "G1": {
+      "name": "Trend Pullback",
+      "rule": "At each closed 5m bar, 1H and 4H EMA20>EMA50 (long; reverse short); last four closed 15m lows exceed preceding four lows (short: highs lower); 5m low touches EMA20+0.25*ATR15 and close>EMA20 and close>open (short symmetric).",
+      "max_hold_minutes": 1440,
+      "directions": [
+        "long",
+        "short"
+      ]
+    },
+    "G2": {
+      "name": "Volatility Breakout",
+      "rule": "At each closed 15m bar, previous ATR14/meanTR50<=0.8; current close exceeds max high of prior20 closed15m (short below minimum low); 1H EMA20>EMA50 for long (reverse short).",
+      "max_hold_minutes": 720,
+      "directions": [
+        "long",
+        "short"
+      ]
+    },
+    "G3": {
+      "name": "Mean Reversion",
+      "rule": "At each closed 5m bar, latest closed15m efficiency20<=0.25; latest 15m z-score of 20 closes<=-2 and 5m close>open for long (z>=2 and bearish body short). No averaging.",
+      "max_hold_minutes": 360,
+      "directions": [
+        "long",
+        "short"
+      ]
+    }
+  },
+  "exits": {
+    "fixed_rr": {
+      "initial_stop": "1.5 * closed15m ATR from decision",
+      "target_R": 2.0
+    },
+    "atr_trailing": {
+      "initial_stop": "same",
+      "trail_atr": 2.0,
+      "trail_update": "at each completed minute from best completed high/low and last available closed15m ATR; becomes active next minute; never loosen",
+      "profit_target": null
+    },
+    "structure": {
+      "initial_stop": "same, mandatory hard protective stop",
+      "invalidation": "closed15m close crosses opposite prior8-bar low for long/high for short; schedule taker exit one full minute after confirmation",
+      "profit_target": null
+    }
+  },
+  "execution": {
+    "latency_minutes": 1,
+    "entry": "decision at exclusive bar end; skip first following minute and fill next minute open, adverse side",
+    "half_spread_bps": 1,
+    "base_slippage_bps": 2,
+    "stress_slippage_bps": 30,
+    "stress_extra_stop_gap_bps": 50,
+    "stress_funding_floor_adverse": 0.001,
+    "cost_gate": "initial stop distance / decision close >= 2 * A roundtrip fee+spread+slippage fraction; same opportunity eligibility across A/B/C/D",
+    "adverse_fill": "buy reference*(1+spread+slippage), sell reference*(1-spread-slippage), outward 0.01 tick rounding",
+    "gap_stop": "worse of stop and next tradable open; stop first on both-hit minute",
+    "funding_reference": "trade open at settlement minute as nominal value proxy; actual timestamp/rate; not index/mark execution",
+    "funding_at_boundary": "incumbent position pays before scheduled minute-open exits/entries; >=entry timestamp only after entry; millisecond events within minute applied before intrabar stop",
+    "partial_fills": "cap entry at 0.1% of prior completed minute base volume, floor to lot, cancel remainder; exits unlimited-size conservative taker proxy, flag capacity if >0.1% prior volume",
+    "cash": "Decimal ledger; fees/funding and realized PnL to 8 decimals; equity mark on minute close and adverse low/high for DD",
+    "maker": "not studied; zero rebates",
+    "exposure_cap_exit": "Use 95% entry notional buffer; short adverse cap price=(cash_after_costs+quantity*entry)/(2*quantity), long cap breached if cash_after_costs<quantity*entry. Cap barrier is an additional protective exit; gaps may overshoot, disclose violations."
+  },
+  "costs": {
+    "promotion_start": "2026-03-31T02:00:00Z",
+    "A": {
+      "taker": "0.0005"
+    },
+    "B": {
+      "before": "0.0005",
+      "after": "0.0004"
+    },
+    "C": {
+      "before": "0.0005",
+      "after": "0.00036",
+      "bnb_extra_bps_per_side": 0.2,
+      "bnb_extra_status": "assumed conversion/inventory allocation, not verified; include extra-cost break-even"
+    },
+    "D": {
+      "taker": "0.0005",
+      "slippage_bps": 30,
+      "stop_extra_gap_bps": 50,
+      "funding": "max(actual adverse position cost,0.001) at actual settlement timestamps"
+    }
+  },
+  "sessions": {
+    "regular": "America/New_York weekday Mon-Fri 00:00-17:00 or18:00-24:00, Sunday>=18:00, Friday<17:00; exclude Saturday; holiday calendar unverified so regular-schedule proxy only",
+    "weekend_diagnostic": "UTC Saturday/Sunday entries; separate account/results; may overlap Sunday NY reopening; never used for selection",
+    "force_session_exit": false,
+    "main": "regular",
+    "holiday_robustness": "explicit limitation; no fabricated holiday calendar"
+  },
+  "comparison_family": {
+    "strategies": [
+      "G1",
+      "G2",
+      "G3"
+    ],
+    "exits": [
+      "fixed_rr",
+      "atr_trailing",
+      "structure"
+    ],
+    "costs": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "sessions": [
+      "regular",
+      "weekend_diagnostic"
+    ],
+    "controls": [
+      "signal",
+      "random"
+    ],
+    "total_cells": 144,
+    "random": "same strategy source candidate count per calendar month, sample distinct 5m decision grid without replacement independent of price/outcome; match within-month long/short count; ATR/structure from closed data at random times; seed 20261206; identical risk/execution/cost gates",
+    "no_trade": "equity10000, PnL0 in every partition"
+  },
+  "walk_forward": {
+    "method": "fixed rules, no fitting; sequential monthly evaluation Jan-Dec; each month resets10000; 24h purge before month end and24h embargo after month start; full maximum horizon cannot cross foldend; continuous full-sample results separate",
+    "embargo_minutes": 1440,
+    "purge_minutes": 1440,
+    "no_true_future_holdout": true
+  },
+  "inference": {
+    "seed": 20261206,
+    "bootstrap_replicates": 2000,
+    "block_days": 7,
+    "method": "circular moving calendar-day blocks over daily marked equity returns; also paired signal-minus-random daily series; trade expectation block resample by entry day with sumR/count; zero-trade days retained",
+    "confidence": 0.95,
+    "multiple_comparison": "Bonferroni two-sided percentile intervals over144 registered cells; report ordinary95% and simultaneous intervals; resolution caution for2000 draws and alpha/144; never promote on point estimates alone",
+    "promotion": "A primary only: positive expectancy, PF>=1.5, avg win/loss>=1.5, DD<=10%,>=100 closed trades (prefer200), top5 winning contributions<=50% of positive pnl and best month<=50% of positive monthly pnl; goals not guarantees"
+  },
+  "rule_boundaries": [
+    "2026-01-30T12:15:00Z",
+    "2026-01-30T18:15:00Z",
+    "2026-03-31T02:00:00Z",
+    "2026-05-08T21:00:00Z",
+    "2026-07-16T08:00:00Z",
+    "2026-12-03T03:30:00Z"
+  ],
+  "prohibited": [
+    "parameter search",
+    "AI training",
+    "production mutation",
+    "UI",
+    "live execution",
+    "private keys",
+    "retrospective profitable subset selection"
+  ]
+}
