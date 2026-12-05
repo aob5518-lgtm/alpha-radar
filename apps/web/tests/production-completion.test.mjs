@@ -4,12 +4,6 @@ import test from "node:test";
 
 import { analystResponseSchema } from "../src/lib/ai/schema.ts";
 import { AnalystLimiter } from "../src/lib/ai/rate-limit.ts";
-import { updateLivePartialCandle } from "../src/lib/market/live-candle.ts";
-import {
-  latestLogicalRange,
-  mergeOlderCandles,
-  preserveLogicalRange,
-} from "../src/lib/market/chart-history.ts";
 
 test("AI response schema requires every grounded response section", () => {
   assert.equal(analystResponseSchema.type, "object");
@@ -118,65 +112,6 @@ test("analyst route rehydrates canonical context and injects platform levels", a
   assert.match(source, /status: 429/);
   assert.match(source, /rate_limiter_status: limiterStatus/);
   assert.match(source, /finally/);
-});
-
-test("live chart uses instrument-specific provider Klines without changing closed-candle engine input", async () => {
-  const chart = await readFile(
-    new URL("../src/components/structural-market-chart.tsx", import.meta.url),
-    "utf8",
-  );
-  const engine = await readFile(
-    new URL("../src/lib/market/technical-levels.ts", import.meta.url),
-    "utf8",
-  );
-  assert.match(chart, /new WebSocket/);
-  assert.match(chart, /market-instruments/);
-  assert.match(chart, /type === "trade"/);
-  assert.match(chart, /type === "price"/);
-  assert.match(chart, /loadOlder/);
-  assert.match(chart, /candle\.is_closed/);
-  assert.match(chart, /candleSeries\.update/);
-  assert.match(engine, /filter\(\(candle\) => candle\.is_closed\)/);
-});
-
-test("live partial candles use the first tick as open across consecutive boundaries", () => {
-  let candle = updateLivePartialCandle(null, 100, 60, "1m");
-  candle = updateLivePartialCandle(candle, 105, 90, "1m");
-  assert.deepEqual(candle, {
-    time: 60,
-    open: 100,
-    high: 105,
-    low: 100,
-    close: 105,
-  });
-
-  candle = updateLivePartialCandle(candle, 90, 120, "1m");
-  assert.deepEqual(candle, {
-    time: 120,
-    open: 90,
-    high: 90,
-    low: 90,
-    close: 90,
-  });
-  candle = updateLivePartialCandle(candle, 95, 180, "1m");
-  assert.equal(candle.open, 95);
-  assert.equal(candle.time, 180);
-});
-
-test("older history prepends deterministically without moving the viewport", () => {
-  const make = (time) => ({ open_time: time });
-  const current = [make("2026-10-03T02:00:00Z"), make("2026-10-03T03:00:00Z")];
-  const older = [make("2026-10-03T01:00:00Z"), make("2026-10-03T02:00:00Z")];
-  const merged = mergeOlderCandles(current, older);
-  assert.deepEqual(
-    merged.map((item) => item.open_time),
-    ["2026-10-03T01:00:00Z", "2026-10-03T02:00:00Z", "2026-10-03T03:00:00Z"],
-  );
-  assert.deepEqual(preserveLogicalRange({ from: 4, to: 12 }, 1), {
-    from: 5,
-    to: 13,
-  });
-  assert.deepEqual(latestLogicalRange(800), { from: 600, to: 799 });
 });
 
 test("Core 3 client localization is safe during server rendering", async () => {

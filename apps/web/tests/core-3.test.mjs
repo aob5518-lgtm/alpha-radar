@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import {
-  analystHref,
-  parseAnalystHandoff,
-} from "../src/lib/market/analyst-context.ts";
+import { parseAnalystHandoff } from "../src/lib/market/analyst-context.ts";
 import {
   higherMarketInterval,
   marketIntervals,
@@ -87,7 +84,7 @@ function canonicalEvent(id, options = {}) {
   };
 }
 
-test("Core 3 navigation has exactly Events, Chart and AI Analyst", async () => {
+test("Primary navigation has Events and AI Analyst without Chart", async () => {
   const source = await readFile(
     new URL("../src/components/app-shell.tsx", import.meta.url),
     "utf8",
@@ -96,9 +93,10 @@ test("Core 3 navigation has exactly Events, Chart and AI Analyst", async () => {
     source.match(/const routes = \[(.*?)\] as const;/s)?.[1] ?? "";
   assert.deepEqual(
     [...routeBlock.matchAll(/href: "([^"]+)"/g)].map((match) => match[1]),
-    ["/events", "/chart", "/analyst"],
+    ["/events", "/analyst"],
   );
   for (const removed of [
+    "/chart",
     "/discover",
     "/strategy",
     "/assets",
@@ -407,19 +405,14 @@ test("trend regime handles insufficient, rising, flat and volatile markets", () 
   );
 });
 
-test("Chart handoff carries exact market instrument identity and timeframe", () => {
-  const href = analystHref("canonical-uuid", "4h");
-  assert.equal(
-    href,
-    "/analyst?instrument=canonical-uuid&interval=4h&from=chart",
-  );
+test("Analyst deep link keeps market instrument identity and timeframe", () => {
   assert.deepEqual(
     parseAnalystHandoff({
       instrument: "canonical-uuid",
       interval: "4h",
       from: "chart",
     }),
-    { instrument: "canonical-uuid", interval: "4h", fromChart: true },
+    { instrument: "canonical-uuid", interval: "4h" },
   );
   assert.equal(parseAnalystHandoff({ interval: "1h" }), null);
 });
@@ -738,17 +731,6 @@ test("Crypto Event presentation labels official facts and social signals conserv
   assert.equal(social.contractAddress, null);
 });
 
-test("Chart quick switches preserve timeframe and use instrument URLs", async () => {
-  const source = await readFile(
-    new URL("../src/components/chart-asset-selector.tsx", import.meta.url),
-    "utf8",
-  );
-  assert.match(source, /BTC.*ETH.*SOL.*XRP.*BNB.*DOGE/s);
-  assert.match(source, /ADA.*SUI.*LINK.*AVAX.*LTC.*BCH/s);
-  assert.match(source, /instrument=.*interval=\$\{interval\}/);
-  assert.doesNotMatch(source, /datalist|Apply/);
-});
-
 test("Core 3 copy has English and Simplified Chinese parity", async () => {
   const [english, chinese] = await Promise.all([
     readFile(new URL("../messages/en.json", import.meta.url), "utf8").then(
@@ -758,7 +740,7 @@ test("Core 3 copy has English and Simplified Chinese parity", async () => {
       JSON.parse,
     ),
   ]);
-  for (const key of ["events", "chart", "analyst"]) {
+  for (const key of ["events", "eventContracts", "analyst"]) {
     assert.deepEqual(Object.keys(chinese[key]), Object.keys(english[key]));
   }
   assert.equal(english.nav.events, "Events");

@@ -1,18 +1,16 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import math
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from email.utils import parsedate_to_datetime
-from typing import Literal, cast
+from typing import cast
 
 import httpx
 import structlog
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
-from websockets.asyncio.client import connect
 
 from alpha_radar.market_data.constants import (
     BYBIT_MAX_BACKFILL_TARGET_CANDLES,
@@ -23,11 +21,7 @@ from alpha_radar.market_data.constants import (
 from alpha_radar.market_data.providers.base import (
     MarketInstrumentRef,
     ProviderCandle,
-    ProviderCandleUpdate,
-    ProviderPriceUpdate,
     ProviderQuote,
-    ProviderStreamUpdate,
-    ProviderTradeUpdate,
 )
 
 logger = structlog.get_logger(__name__)
@@ -86,45 +80,9 @@ class _BybitTicker(BaseModel):
     ask1Size: Decimal | None = Field(default=None, ge=0)
 
 
-class _BybitKlineUpdate(BaseModel):
-    start: int
-    end: int
-    interval: str
-    open: Decimal = Field(gt=0)
-    high: Decimal = Field(gt=0)
-    low: Decimal = Field(gt=0)
-    close: Decimal = Field(gt=0)
-    volume: Decimal | None = Field(default=None, ge=0)
-    turnover: Decimal | None = Field(default=None, ge=0)
-    confirm: bool
-    timestamp: int
-
-
-class _BybitStreamTicker(BaseModel):
-    model_config = ConfigDict(extra="allow")
-
-    symbol: str
-    lastPrice: Decimal | None = Field(default=None, gt=0)
-    price24hPcnt: Decimal | None = None
-
-
-class _BybitTrade(BaseModel):
-    model_config = ConfigDict(extra="allow")
-
-    T: int
-    s: str
-    S: Literal["Buy", "Sell"]
-    v: Decimal = Field(ge=0)
-    p: Decimal = Field(gt=0)
-    i: str
-
-
 BybitKlineRow = tuple[str, str, str, str, str, str, str]
 _ticker_rows = TypeAdapter(list[_BybitTicker])
 _kline_rows = TypeAdapter(list[BybitKlineRow])
-_kline_updates = TypeAdapter(list[_BybitKlineUpdate])
-_stream_ticker = TypeAdapter(_BybitStreamTicker)
-_trade_updates = TypeAdapter(list[_BybitTrade])
 _message = TypeAdapter(dict[str, object])
 
 
@@ -137,7 +95,6 @@ class BybitMarketDataProvider:
         self,
         *,
         base_url: str,
-        websocket_url: str = "wss://stream.bybit.com/v5/public/linear",
         timeout_seconds: float = 10.0,
         requests_per_second: float = 8.0,
         transport: httpx.AsyncBaseTransport | None = None,
@@ -145,7 +102,6 @@ class BybitMarketDataProvider:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self.base_url = base_url.rstrip("/")
-        self.websocket_url = websocket_url
         self.timeout_seconds = timeout_seconds
         self.request_interval_seconds = 1 / requests_per_second
         self.transport = transport
@@ -273,122 +229,6 @@ class BybitMarketDataProvider:
             if next_cursor >= cursor:
                 return
             cursor = next_cursor
-
-    async def stream_candles(
-        self, instrument: MarketInstrumentRef, interval: MarketInterval
-    ) -> AsyncIterator[ProviderCandle]:
-        async for update in self.stream_market(instrument, interval):
-            if isinstance(update, ProviderCandleUpdate):
-                yield update.candle
-
-    async def stream_market(
-        self, instrument: MarketInstrumentRef, interval: MarketInterval
-    ) -> AsyncIterator[ProviderStreamUpdate]:
-        symbol = instrument.provider_instrument_id
-        topics = [
-            f"kline.{INTERVAL_DEFINITIONS[interval].bybit_interval}.{symbol}",
-            f"tickers.{symbol}",
-            f"publicTrade.{symbol}",
-        ]
-        async with connect(self.websocket_url, open_timeout=self.timeout_seconds) as socket:
-            await socket.send(json.dumps({"op": "subscribe", "args": topics}))
-            async for raw in socket:
-                payload: object = json.loads(raw)
-                for update in self.normalize_stream_message(
-                    payload, instrument=instrument, interval=interval
-                ):
-                    yield update
-
-    @classmethod
-    def normalize_websocket_message(
-        cls,
-        payload: object,
-        *,
-        instrument: MarketInstrumentRef,
-        interval: MarketInterval,
-    ) -> list[ProviderCandle]:
-        if not isinstance(payload, dict):
-            return []
-        message = _message.validate_python(payload)
-        expected_interval = INTERVAL_DEFINITIONS[interval].bybit_interval
-        expected_topic = f"kline.{expected_interval}.{instrument.provider_instrument_id}"
-        if message.get("topic") != expected_topic:
-            return []
-        result: list[ProviderCandle] = []
-        for update in _kline_updates.validate_python(message.get("data")):
-            if update.interval != expected_interval:
-                continue
-            result.append(
-                ProviderCandle(
-                    provider=cls.name,
-                    provider_instrument_id=instrument.provider_instrument_id,
-                    interval=interval,
-                    open_time=cls._from_milliseconds(update.start),
-                    close_time=cls._from_milliseconds(update.end + 1),
-                    open=update.open,
-                    high=update.high,
-                    low=update.low,
-                    close=update.close,
-                    volume=update.volume,
-                    quote_volume=update.turnover,
-                    is_closed=update.confirm,
-                    provider_timestamp=cls._from_milliseconds(update.timestamp),
-                    metadata={"category": "linear", "market": "perpetual"},
-                )
-            )
-        return result
-
-    @classmethod
-    def normalize_stream_message(
-        cls,
-        payload: object,
-        *,
-        instrument: MarketInstrumentRef,
-        interval: MarketInterval,
-    ) -> list[ProviderStreamUpdate]:
-        if not isinstance(payload, dict):
-            return []
-        message = _message.validate_python(payload)
-        topic = message.get("topic")
-        symbol = instrument.provider_instrument_id
-        if topic == f"tickers.{symbol}":
-            ticker = _stream_ticker.validate_python(message.get("data"))
-            timestamp = message.get("ts")
-            if (
-                ticker.symbol != symbol
-                or ticker.lastPrice is None
-                or not isinstance(timestamp, int)
-            ):
-                return []
-            return [
-                ProviderPriceUpdate(
-                    provider=cls.name,
-                    provider_instrument_id=symbol,
-                    price=ticker.lastPrice,
-                    change_24h=ticker.price24hPcnt,
-                    provider_timestamp=cls._from_milliseconds(timestamp),
-                )
-            ]
-        if topic == f"publicTrade.{symbol}":
-            return [
-                ProviderTradeUpdate(
-                    provider=cls.name,
-                    provider_instrument_id=symbol,
-                    price=trade.p,
-                    size=trade.v,
-                    side=trade.S,
-                    trade_id=trade.i,
-                    provider_timestamp=cls._from_milliseconds(trade.T),
-                )
-                for trade in _trade_updates.validate_python(message.get("data"))
-                if trade.s == symbol
-            ]
-        return [
-            ProviderCandleUpdate(candle=candle)
-            for candle in cls.normalize_websocket_message(
-                message, instrument=instrument, interval=interval
-            )
-        ]
 
     async def _get(self, path: str, *, params: dict[str, str | int]) -> _BybitEnvelope:
         async with self._request_lock:

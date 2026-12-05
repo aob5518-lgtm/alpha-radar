@@ -15,11 +15,7 @@ from alpha_radar.db.session import async_session_factory, get_db_session
 from alpha_radar.market_data.constants import MAX_HISTORY_LIMIT, MarketInterval
 from alpha_radar.market_data.factory import create_market_data_provider
 from alpha_radar.market_data.models import InstrumentType
-from alpha_radar.market_data.providers.base import (
-    ProviderCandleUpdate,
-    StreamingInstrumentMarketDataProvider,
-    StreamingMarketDataProvider,
-)
+from alpha_radar.market_data.providers.base import StreamingMarketDataProvider
 from alpha_radar.market_data.repository import MarketDataRepository
 from alpha_radar.market_data.schemas import (
     MarketHistoryResponse,
@@ -112,78 +108,6 @@ async def get_instrument_history(
     return await service.get_instrument_history(
         instrument_id, interval=interval, start=start, end=end, limit=limit
     )
-
-
-@instruments_router.websocket("/{instrument_id}/stream")
-async def stream_instrument_candles(
-    websocket: WebSocket,
-    instrument_id: UUID,
-    interval: MarketInterval = MarketInterval.ONE_HOUR,
-) -> None:
-    settings = get_settings()
-    client_id = websocket.client.host if websocket.client else "unknown"
-    limiter = ConnectionLimiter.redis(
-        settings.redis_url,
-        namespace="market-stream",
-        per_client_limit=settings.market_stream_per_client_limit,
-        global_limit=settings.market_stream_global_limit,
-        ttl_seconds=settings.market_stream_idle_timeout_seconds + 15,
-    )
-    try:
-        result, lease_token = await limiter.acquire(client_id)
-    except Exception:
-        await limiter.close()
-        await websocket.close(code=1013)
-        return
-    await websocket.accept()
-    if not result.acquired:
-        await websocket.send_json({"type": "limited", "reason": result.reason})
-        await websocket.close(code=1013)
-        await limiter.close()
-        return
-    provider = create_market_data_provider(settings)
-    try:
-        if not isinstance(provider, StreamingInstrumentMarketDataProvider):
-            await websocket.send_json({"type": "unavailable", "reason": "provider_not_streaming"})
-            await websocket.close(code=1008)
-            return
-        async with async_session_factory() as session:
-            instrument = await MarketDataRepository(session).get_instrument(instrument_id)
-            if instrument is None or instrument.provider != provider.name:
-                await websocket.send_json(
-                    {"type": "unavailable", "reason": "instrument_unavailable"}
-                )
-                await websocket.close(code=1008)
-                return
-            reference = MarketDataService.instrument_ref(instrument)
-            iterator = provider.stream_market(reference, interval).__aiter__()
-            while True:
-                try:
-                    async with asyncio.timeout(settings.market_stream_idle_timeout_seconds):
-                        update = await anext(iterator)
-                except TimeoutError:
-                    await websocket.send_json({"type": "idle_timeout"})
-                    await websocket.close(code=1000)
-                    return
-                await limiter.refresh(client_id, lease_token)
-                payload = (
-                    {"type": "candle", **update.candle.model_dump(mode="json")}
-                    if isinstance(update, ProviderCandleUpdate)
-                    else update.model_dump(mode="json")
-                )
-                await websocket.send_json(payload)
-    except WebSocketDisconnect:
-        return
-    except Exception:
-        await logger.aexception(
-            "market_instrument_stream_failed",
-            market_instrument_id=str(instrument_id),
-            interval=interval.value,
-        )
-        await websocket.close(code=1011)
-    finally:
-        await limiter.release(client_id, lease_token)
-        await limiter.close()
 
 
 @router.websocket("/{identifier}/stream")

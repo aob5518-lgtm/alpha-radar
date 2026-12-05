@@ -5,7 +5,7 @@ import type {
 import type { Locale } from "@/lib/i18n/config";
 import type { Messages } from "@/lib/i18n/messages";
 
-type ShadowCopy = Messages["chart"]["eventContracts"]["shadow"];
+type ShadowCopy = Messages["eventContracts"]["shadow"];
 type Context = { copy: ShadowCopy; locale: Locale };
 
 function reasonText(reason: string, { copy, locale }: Context) {

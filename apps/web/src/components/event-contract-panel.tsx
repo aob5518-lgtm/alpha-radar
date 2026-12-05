@@ -20,7 +20,7 @@ interface Props {
   assetId: string;
   instrumentId: string;
   symbol: string;
-  copy: Messages["chart"]["eventContracts"];
+  copy: Messages["eventContracts"];
   locale: "en" | "zh-CN";
 }
 

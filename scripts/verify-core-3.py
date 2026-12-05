@@ -1,8 +1,9 @@
-"""Read-only bilingual Core 3 SSR and legacy-route verification."""
+"""Read-only bilingual product SSR and legacy-route verification."""
 
 import json
 import os
 from html.parser import HTMLParser
+from urllib.error import HTTPError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
@@ -57,19 +58,21 @@ def bitcoin_instrument_id() -> str:
     )
 
 
-def verify_history_transport() -> None:
-    """Exercise the browser's same-origin transport against seeded real PostgreSQL."""
+def verify_market_history_and_chart_removal(instrument_id: str) -> None:
     api = os.environ.get("API_URL", "http://localhost:8000").rstrip("/")
     web = os.environ.get("WEB_URL", "http://localhost:3000").rstrip("/")
-    with urlopen(f"{api}/api/v1/assets/bitcoin/quote", timeout=30) as response:
-        instrument_id = json.load(response)["market_instrument_id"]
-    path = f"/api/v1/market-instruments/{instrument_id}/history?interval=1h&limit=2"
-    with urlopen(web + path, timeout=30) as response:
-        page = json.load(response)
-        if response.status != 200 or page["market_instrument_id"] != instrument_id:
-            raise RuntimeError("Same-origin history transport identity failed")
-        if page["interval"] != "1h" or len(page["items"]) != 2:
-            raise RuntimeError("Same-origin history transport did not preserve filters")
+    history = f"/api/v1/market-instruments/{instrument_id}/history?interval=1h&limit=2"
+    with urlopen(api + history, timeout=30) as response:
+        payload = json.load(response)
+    assert payload["market_instrument_id"] == instrument_id
+    assert payload["interval"] == "1h" and len(payload["items"]) == 2
+    for path in ("/chart", f"/chart?instrument={instrument_id}", history):
+        try:
+            with urlopen(web + path, timeout=30) as response:
+                raise RuntimeError(f"Retired {path} returned HTTP {response.status}")
+        except HTTPError as error:
+            if error.code != 404:
+                raise
 
 
 def require(page: Page, *values: str) -> None:
@@ -82,7 +85,6 @@ def verify_locale(locale: str, instrument_id: str) -> None:
     expected = (
         {
             "events": "Market-moving events",
-            "chart_contract": ("BTCUSDT Perpetual", "Current price", "Timeframe"),
             "analyst": "AI Analyst",
             "event_columns": (
                 "Importance",
@@ -91,13 +93,11 @@ def verify_locale(locale: str, instrument_id: str) -> None:
                 "Previous",
                 "Affected assets",
             ),
-            "closed": "closed candles only",
             "disabled": "AI integration is not enabled",
         }
         if locale == "en"
         else {
             "events": "影响市场的事件",
-            "chart_contract": ("BTCUSDT 永续", "当前价格", "周期"),
             "analyst": "AI 分析师",
             "event_columns": (
                 "重要性",
@@ -106,23 +106,18 @@ def verify_locale(locale: str, instrument_id: str) -> None:
                 "前值",
                 "受影响资产",
             ),
-            "closed": "仅使用收盘 K 线",
             "disabled": "AI 集成尚未启用",
         }
     )
     events, _ = fetch("/events", locale)
     require(events, expected["events"], *expected["event_columns"])
-    chart, _ = fetch(f"/chart?instrument={instrument_id}&interval=1h", locale)
-    require(
-        chart,
-        *expected["chart_contract"],
-        expected["closed"],
-        "Bybit",
-        "USDT",
-    )
-    analyst, _ = fetch(f"/analyst?instrument={instrument_id}&interval=1h&from=chart", locale)
+    analyst, _ = fetch(f"/analyst?instrument={instrument_id}&interval=1h", locale)
     require(analyst, expected["analyst"], expected["disabled"], "BTCUSDT", "1h")
-    for page in (events, chart, analyst):
+    default_analyst, _ = fetch("/analyst", locale)
+    require(default_analyst, "BTCUSDT", "1h")
+    for page in (events, analyst, default_analyst):
+        if any(link.partition("?")[0] == "/chart" for link in page.links):
+            raise RuntimeError("Retired chart still has a navigation link")
         if "Demo Data" in page.text or "演示数据" in page.text:
             raise RuntimeError("Core 3 rendered archived demo intelligence")
 
@@ -137,7 +132,7 @@ def verify_redirects() -> None:
         "/strategy/cycle": "/analyst",
         "/watchlist": "/events",
         "/alerts": "/events",
-        "/assets": "/chart",
+        "/assets": "/events",
     }
     for source, expected in destinations.items():
         _, final_path = fetch(source)
@@ -152,6 +147,6 @@ if __name__ == "__main__":
     instrument_id = bitcoin_instrument_id()
     verify_locale("en", instrument_id)
     verify_locale("zh-CN", instrument_id)
-    verify_history_transport()
+    verify_market_history_and_chart_removal(instrument_id)
     verify_redirects()
-    print("Core 3 bilingual SSR, persisted Chart, Analyst handoff and legacy redirects passed.")
+    print("Bilingual pages, Analyst context, shared history and chart removal passed.")

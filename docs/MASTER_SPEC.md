@@ -5,10 +5,7 @@ Status: Active Development
 
 ## 1. Product Vision
 
-Alpha Radar is a focused financial intelligence product with three core user-facing
-functions: Important Financial Events, a professional Crypto Chart with deterministic structural
-levels and trend regime, and a platform-grounded AI Analyst. The opt-in event contract page
-provides live research signals, notifications and Paper evaluation.
+Alpha Radar delivers Important Financial Events, a platform-grounded AI Analyst and an event contract page with live research signals, notifications and Paper evaluation.
 
 It continuously monitors:
 
@@ -97,50 +94,13 @@ Macro/reference:
 DXY
 US10Y
 
-## 3. Current Core 3 Product
+## 3. Current Product
 
-Core primary navigation contains:
+1. **Events** (`/events`) provides a compact calendar of validated, important market-moving events.
+2. **AI Analyst** (`/analyst`) uses persisted market context, validated events and evidence. It defaults to BTC at 1h and accepts a canonical instrument and timeframe in the URL.
+3. **Event Contracts** (`/event-contracts`) provides research signals, reminders and paper simulation when enabled.
 
-1. **Events** (`/events`) — a compact calendar of validated, important market-moving Events.
-2. **Chart** (`/chart`) — provider-provenanced crypto candles, deterministic S1–S3/R1–R3 and one
-   explainable bullish/neutral/bearish trend regime.
-3. **AI Analyst** (`/analyst`) — structured interpretation grounded in computed market context,
-   validated Events and evidence. It remains disabled until a schema-validated model integration is
-   implemented.
-
-The feature-flagged Event Contract Simulator (`/event-contracts`) adds a research
-entry to this navigation. See [Event Contract Simulator V1](EVENT_CONTRACT_SIMULATOR_V1.md).
-See [Signal-only Event Contracts](EVENT_CONTRACT_SIGNAL_ONLY.md) for notifications and operations.
-
-The root route redirects to Events. English and Simplified Chinese remain supported. The product
-optimizes for usefulness, accuracy, speed and clarity rather than surface count. Missing data is
-shown as unavailable and is never replaced by fictional financial intelligence. See
-`CORE_3_PRODUCT.md` and `TECHNICAL_LEVELS.md`.
-
-The authorized MA Confluence Entry V1 Chart extension adds one configurable MA,
-independent overlay visibility and closed-candle heuristic setup references. It is
-not a validated predictive model or an execution system; see `MA_CONFLUENCE_ENTRY.md`.
-
-Trade Guide V1 aggregates those unchanged confirmed outputs into one primary
-LONG/SHORT/WATCH/WAIT/MISSED presentation with observed stop/target references and
-conservative reward/risk filters. It does not add execution, sizing, indicators or
-predictive certainty; see `TRADE_GUIDE.md`.
-
-The separately reviewed Entry V1.2 / Guide V1.1 proposal splits safety gates,
-ordinal evidence quality and deterministic plan generation. It adds no underlying
-technical engine or execution system; see `TRADE_GUIDE_V12.md` and its frozen-input
-coverage comparison. V1 fixtures remain immutable.
-
-The Guide presentation explains current-timeframe direction, valid location and
-closed-candle confirmation separately, including distinct WATCH waiting reasons.
-It consumes existing outputs without changing trading rules; see
-`TRADE_GUIDE_DECISION_UX.md`.
-
-The authorized Event Contract Direction Research V1 Chart disclosure covers BTC/ETH
-at fixed 10/30-minute horizons using separate Binance index data, immutable candidate
-records and minute-open proxy observations. It is unvalidated; no calibrated probability,
-actual settlement equivalence, execution or profitability is claimed. Existing Chart
-engines remain unchanged. See `EVENT_CONTRACT_RESEARCH.md`.
+The root route opens Events. English and Simplified Chinese remain supported. The retired Chart and its historical reviews are documented in [Chart retirement](CHART_RETIREMENT.md).
 
 ## 4. Archived Product Surfaces
 
@@ -394,7 +354,6 @@ Frontend:
 - TanStack Query
 - TanStack Table
 - Zustand when useful
-- Lightweight Charts
 
 Backend:
 

@@ -41,7 +41,6 @@ export async function getTechnicalMarketContext(
           currentPrice,
           interval,
           higherTimeframeHistory?.items,
-          instrumentId,
           process.env.NODE_ENV === "development"
             ? (timings) =>
                 logTechnicalDiagnostics(instrumentId, interval, {

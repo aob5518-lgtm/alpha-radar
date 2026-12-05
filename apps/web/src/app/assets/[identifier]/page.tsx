@@ -5,8 +5,7 @@ import { notFound } from "next/navigation";
 import { DemoBadge } from "@/components/demo-badge";
 import { RelatedStrategy } from "@/components/strategy/strategy-ui";
 import { eventTypeLabel, impactLabel } from "@/lib/i18n/intelligence-labels";
-import { MarketHistoryChart } from "@/components/market-history-chart";
-import { getAsset, getMarketHistory, getMarketQuote } from "@/lib/api/assets";
+import { getAsset, getMarketQuote } from "@/lib/api/assets";
 import { formatDateTime, formatMarketPrice } from "@/lib/i18n/format";
 import { assetStatusLabel, assetTypeLabel } from "@/lib/i18n/labels";
 import { getTranslations } from "@/lib/i18n/server";
@@ -25,10 +24,7 @@ export default async function AssetPage({ params }: AssetPageProps) {
   const asset = await getAsset(identifier);
   if (!asset) notFound();
   const intelligence = relatedItemsForAsset(demoRadarItems, asset.id);
-  const [quote, history] = await Promise.all([
-    getMarketQuote(identifier),
-    getMarketHistory(identifier),
-  ]);
+  const quote = await getMarketQuote(identifier);
 
   return (
     <main className="page-shell">
@@ -162,16 +158,6 @@ export default async function AssetPage({ params }: AssetPageProps) {
                 </dd>
               </div>
             </dl>
-            {history && history.items.length >= 2 ? (
-              <MarketHistoryChart
-                candles={history.items}
-                label={messages.market.chartLabel}
-              />
-            ) : (
-              <p className="mt-6 text-sm text-[var(--muted)]">
-                {messages.market.historyUnavailable}
-              </p>
-            )}
             <p className="mt-4 text-xs text-[var(--muted)]">
               {messages.market.performanceUnavailable}
             </p>

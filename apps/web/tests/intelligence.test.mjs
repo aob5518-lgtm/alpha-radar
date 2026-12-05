@@ -202,8 +202,6 @@ test("integrated Asset page retains persisted Market and labeled Radar contexts"
   );
   for (const required of [
     "getMarketQuote",
-    "getMarketHistory",
-    "MarketHistoryChart",
     "messages.market.freshness",
     "quote.provider",
     "messages.assets.demoContext",
@@ -213,4 +211,5 @@ test("integrated Asset page retains persisted Market and labeled Radar contexts"
     "/radar?asset=",
   ])
     assert.ok(source.includes(required), required);
+  assert.doesNotMatch(source, /MarketHistoryChart|getMarketHistory/);
 });

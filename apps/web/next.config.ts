@@ -13,10 +13,10 @@ const nextConfig: NextConfig = {
       { source: "/strategy/:path*", destination: "/analyst", permanent: false },
       { source: "/watchlist", destination: "/events", permanent: false },
       { source: "/alerts", destination: "/events", permanent: false },
-      { source: "/assets", destination: "/chart", permanent: false },
+      { source: "/assets", destination: "/events", permanent: false },
       {
         source: "/assets/:identifier",
-        destination: "/chart?asset=:identifier",
+        destination: "/events",
         permanent: false,
       },
     ];

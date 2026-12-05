@@ -24,64 +24,13 @@ Logical domain boundaries are implemented inside the shared backend package and 
 represented by top-level `services/` documentation placeholders. They are added incrementally
 without network boundaries.
 
-## Core 3 product boundary
+## Product boundary
 
-The web product exposes `/events`, `/chart` and `/analyst` in primary navigation. The opt-in
-paper simulator adds `/event-contracts` when enabled. `/` redirects
-to Events. Historical demo routes redirect to the closest Core 3 surface; `/radar/sources` remains
-directly reachable as an internal provenance/debug surface but is not primary navigation.
+The web product exposes `/events`, `/analyst` and the opt-in `/event-contracts`. The root opens Events. Archived product routes go to active destinations and `/radar/sources` remains reachable for provenance.
 
-Events reads canonical persisted records and preserves SourceDocument evidence through explicit
-references. An optional provider-neutral official-source updater is restricted to CPI, PPI,
-Employment Situation, GDP and FOMC lifecycle maintenance; it cannot complete an Event from elapsed
-time alone. Configured official Crypto RSS/Atom and code-owned GitHub Releases adapters reuse the
-same SourceDocument → Event path. Optional social ingestion uses a provider-neutral worker boundary;
-the only implementation is the official X API v2 adapter and it remains effectively disabled
-without a server credential plus reviewed account selection. Social posts are signal evidence, not
-factual confirmation. The Chart reads persisted MarketQuote/MarketCandle APIs and uses a selected-period browser-to-API stream that fans in
-Bybit ticker, public-trade, and authoritative Kline updates, plus one confirmed-only higher-period stream. Its
-pure TypeScript Structural Level and Trend Regime engines consume closed candles only and do not
-write canonical market data. A colocated pure TypeScript `market-state-v1` engine consumes those
-unchanged outputs and the same bounded closed-candle history to derive phase, next-wait context and
-replay-safe Chart annotations. It has no provider calls, persistence or browser dependency; live
-partial candles remain presentation-only. Analyst receives canonical asset identity and timeframe from Chart,
-then rehydrates price/history from platform APIs and recomputes technical context; URL values never
-become authoritative prices or levels. LLM execution is opt-in and server-only, with Redis-backed
-request and concurrency limits.
+Events reads canonical records and preserves SourceDocument evidence. Analyst rehydrates the canonical instrument and timeframe from market APIs and uses deterministic support, resistance and trend calculations to ground responses. LLM execution is opt-in and server-only with Redis-backed limits. Event Contracts has its own signal, paper ledger and reminder workflows.
 
-The Chart client maintains exact UUID/timeframe-bounded confirmed history and computed-context
-caches. Only confirmed current/higher candles refresh its unchanged pure engines and derived
-`trade-setup-v1`; partial updates remain visual-only. Client timeframe URLs avoid full server
-navigation after hydration. A scoped same-origin history transport reads the existing canonical
-DB API, not providers. Neither client observations nor Trade Setup are persisted or executable.
-See `CHART_REALTIME.md` for identity safety, cache/recovery and diagnostics.
-
-The independent `ma-confluence-entry-v1` presentation module consumes the unchanged
-confirmed technical snapshot for one configurable MA and heuristic research setup.
-Visibility/preferences are separate from calculation and never modify the original
-engines or backend contracts. See `MA_CONFLUENCE_ENTRY.md` for exact gates, score
-semantics, execution boundary and limitations; it is not a trading execution system.
-
-`trade-guide-v1` consumes these accepted closed-candle outputs in a cheap memoized
-aggregation layer, without rerunning any technical engine. One primary state combines
-confirmation, observed targets, structural invalidation, R:R and bounded no-chase
-evidence. The existing four overlays remain presentation-only. See `TRADE_GUIDE.md`
-for precedence, prior-evidence/reload boundaries and non-execution semantics.
-
-The same Guide surface explains direction, location and confirmation using a pure
-presentation mapping of accepted Guide/MA outputs. Exact UUID/timeframe, closed
-timestamps and MA settings scope supplemental evidence. It adds no calculation or
-state pipeline; see `TRADE_GUIDE_DECISION_UX.md`.
-
-Interactive technical calculation is delegated to a browser module Web Worker,
-not the Python ingestion worker or a new service. It uses generation-scoped result
-application, a bounded replay cache and output-equivalent prefix intermediates.
-Canonical candles render independently of analysis completion. See `CHART_WORKER.md`
-for rolling-window checkpoint correctness, failure boundaries and measured limitations.
-
-The prior Command Center, Discover, Strategy/Opportunity, Cycle, Watchlist, Alerts, Asset Directory,
-Impact Map and Heatmap implementations are archived presentation history, not current product scope.
-Their backend-independent fixtures are not imported by Core 3 pages.
+See [Chart retirement](CHART_RETIREMENT.md) for the retired browser analysis and Bybit stream.
 
 ## Asset domain
 
@@ -108,9 +57,7 @@ polling plus bounded closed-candle maintenance for all seven timeframes, while e
 backfill pages backward to interval-specific retention horizons outside request handlers. External
 ingestion is disabled unless explicitly configured.
 The deterministic mock provider supports tests and integration verification without network access.
-The Coinbase adapter remains an optional spot adapter, not a commercial data entitlement. The Core
-3 Chart selects canonical Bybit USDT-linear perpetual MarketInstrument IDs; provider payloads are
-normalized before reaching services or technical calculations.
+The Coinbase adapter remains an optional spot adapter. Provider payloads are normalized before reaching services or technical calculations.
 
 ## Event-contract research
 
@@ -150,7 +97,7 @@ This remains one modular monolith, not a source microservice. See `SOURCES.md`.
 Redis and returns HTTP 503 while either dependency is unavailable. In production it additionally
 fails closed when market ingestion is disabled, the provider is mock, or any supported timeframe is
 stale. Operational metadata reports provider mode, per-timeframe latest history, Event sync status,
-AI limiter status and streaming configuration without exposing secrets. Docker uses liveness after
+AI limiter status and streaming capability without exposing secrets. Docker uses liveness after
 it has already sequenced API startup on healthy infrastructure; operators can use readiness for
 traffic gating. The worker is sequenced directly on PostgreSQL and Redis and does not require the
 HTTP API.
@@ -181,7 +128,7 @@ API, database schema, canonical asset fields, provider identifiers, enum values,
 remain language-neutral. Frontend pages translate copy and enum presentation labels without changing
 the API contract or route structure.
 
-The web app keeps unprefixed Core 3 routes (`/events`, `/chart`, `/analyst`); `/` and archived product
+The web app keeps unprefixed product routes (`/events`, `/analyst`, `/event-contracts`); `/` and archived product
 routes redirect without adding locale prefixes. Locale preference is stored in an unauthenticated cookie named
 `alpha_radar_locale`, validated against the supported locale list, and read by server-rendered pages
 so the first HTML response is already localized. After authentication is introduced, this cookie can

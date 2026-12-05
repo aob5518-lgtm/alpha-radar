@@ -60,7 +60,7 @@ jobs:
         run: docker compose up --build --detach --wait
       - name: Verify health, dependencies, assets, and market data
         run: ./scripts/verify-stack.sh
-      - name: Verify bilingual Core 3 product and legacy redirects
+      - name: Verify bilingual product, removed chart routes and market APIs
         run: python scripts/verify-core-3.py
       - name: Verify bilingual persisted Source Intelligence
         run: python scripts/verify-sources-ui.py

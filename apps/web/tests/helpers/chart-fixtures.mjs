@@ -1,4 +1,3 @@
-import { bucketStart } from "../../src/lib/market/live-candle.ts";
 import { intervalSeconds } from "../../src/lib/market/intervals.ts";
 
 export const fixtureNow = Date.parse("2026-10-12T12:00:00Z");
@@ -7,7 +6,7 @@ export const ethId = "a01580d8-52c9-5721-9214-d3b91654de2d";
 
 export function fixtureHistory(interval = "15m", id = btcId, count = 320) {
   const duration = intervalSeconds[interval] * 1000;
-  const end = bucketStart(fixtureNow / 1000, interval) * 1000;
+  const end = Math.floor(fixtureNow / duration) * duration;
   const items = Array.from({ length: count }, (_, index) => {
     const time = end - (count - index) * duration;
     const price = 100 + index * 0.04 + Math.sin(index / 4) * 2;

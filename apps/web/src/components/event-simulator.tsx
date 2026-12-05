@@ -21,7 +21,7 @@ import { StrategyReviewPanel } from "@/components/strategy-review";
 import { EventRecoveryPanel } from "@/components/event-recovery-panel";
 
 type Copy = Messages["eventSimulator"];
-type Shadow = Messages["chart"]["eventContracts"]["shadow"];
+type Shadow = Messages["eventContracts"]["shadow"];
 type Formats = ReturnType<typeof formats>;
 const api = "/api/v1/event-simulator";
 const box = "rounded-md border bg-[var(--panel)] p-4";

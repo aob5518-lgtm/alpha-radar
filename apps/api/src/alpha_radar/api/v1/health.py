@@ -119,6 +119,6 @@ async def readiness(
             event_sync=EventSyncOperations.model_validate(event_sync),
             crypto_event_sync=crypto_event_sync,
             crypto_social_sync=crypto_social_sync,
-            streaming_enabled=settings.market_data_provider in {"coinbase", "bybit"},
+            streaming_enabled=settings.market_data_provider == "coinbase",
         ),
     )
