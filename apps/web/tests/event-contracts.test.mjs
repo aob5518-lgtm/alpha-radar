@@ -209,7 +209,7 @@ for (const locale of ["en", "zh-CN"])
         new URL(`../messages/${locale}.json`, import.meta.url),
         "utf8",
       ),
-    ).chart.eventContracts;
+    ).eventContracts;
     const exports = {};
     runInNewContext(compiled, {
       exports,
@@ -257,7 +257,7 @@ for (const locale of ["en", "zh-CN"])
 test("zh-CN research directions and horizons are correct", () => {
   const copy = JSON.parse(
     readFileSync(new URL("../messages/zh-CN.json", import.meta.url), "utf8"),
-  ).chart.eventContracts;
+  ).eventContracts;
   assert.equal(copy.directions.up, "偏涨");
   assert.equal(copy.directions.down, "偏跌");
   assert.equal(copy.directions.wait, "等待");

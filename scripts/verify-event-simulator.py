@@ -19,7 +19,7 @@ for locale, headline, badge in (
         source = response.read().decode()
         assert headline in source and badge in source and "Binance Index" in source
         assert 'href="/event-contracts"' in source
-        assert all(f'href="{route}"' in source for route in ("/events", "/chart", "/analyst"))
+        assert all(f'href="{route}"' in source for route in ("/events", "/analyst"))
 
 path = base + "/api/v1/event-simulator"
 with urlopen(path, timeout=15) as response:

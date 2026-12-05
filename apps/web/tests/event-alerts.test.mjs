@@ -76,7 +76,7 @@ test("monitor cards render frozen terms until expiry and isolate symbol and dura
         signals,
         now,
         locale: "zh-CN",
-        copy: zh.chart.eventContracts.shadow,
+        copy: zh.eventContracts.shadow,
       }),
     );
   const slot = (html, identity) =>

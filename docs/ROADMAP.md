@@ -25,27 +25,9 @@ Foundation
 
 Do not skip foundational layers in order to create superficial UI demos.
 
-## Current Product Direction — Core 3 Simplification
+## Current Product Direction
 
-The active user-facing scope is now exactly Events, Chart and AI Analyst. Root opens Events.
-Command Center, Discover, Themes, Opportunities, Strategy, Cycle, Watchlist, Alerts, Asset
-Directory, Impact Map and Heatmap are archived and are not current product scope.
-
-This simplification does not skip data foundations. Sprint 0–3 infrastructure remains active.
-Story Clustering, a validated Event Engine and a grounded AI runtime remain later, separately
-reviewed phases. Until then, Events and Analyst expose honest unavailable/empty boundaries rather
-than demo intelligence.
-
-The Core 3 redesign PR delivers the final product shell, Events information architecture,
-professional persisted-data Chart, Structural Level Engine V1, Trend Regime V1 and Analyst context
-handoff. See `CORE_3_PRODUCT.md`.
-
-The user-authorized Event Contract Direction Research V1 extension adds a folded
-BTC/ETH 10/30-minute Chart control, separate Binance index ingestion, versioned
-candidate/observation persistence and historical audit. It remains unvalidated and
-does not expand primary navigation or introduce execution. Verified settlement
-labels, calibrated probability and profitability acceptance remain future evidence
-gates. See `EVENT_CONTRACT_RESEARCH.md`.
+Events, AI Analyst and the opt-in Event Contracts page are active. The root opens Events. The standalone Chart has been retired. Canonical market data continues to support Analyst, event signals and research. See [Chart retirement](CHART_RETIREMENT.md).
 
 ---
 

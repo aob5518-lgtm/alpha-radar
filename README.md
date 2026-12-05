@@ -30,7 +30,7 @@ Open the web application at <http://localhost:3000>. API documentation is at
 <http://localhost:8000/docs>, liveness at <http://localhost:8000/api/v1/health>, and dependency
 readiness at <http://localhost:8000/api/v1/health/ready>.
 
-Primary product routes are `/events`, `/chart`, and `/analyst`; `/` redirects to Events.
+Primary product routes are `/events`, `/analyst`, and the opt-in `/event-contracts`. The root route opens Events.
 
 Verify the running stack, database extensions, and Redis:
 

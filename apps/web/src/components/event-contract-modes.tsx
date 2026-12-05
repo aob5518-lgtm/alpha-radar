@@ -25,7 +25,7 @@ import {
 import type { Locale } from "@/lib/i18n/config";
 import { getMessages, type Messages } from "@/lib/i18n/messages";
 
-type ShadowCopy = Messages["chart"]["eventContracts"]["shadow"];
+type ShadowCopy = Messages["eventContracts"]["shadow"];
 
 function LiveSignals({
   locale,

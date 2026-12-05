@@ -29,7 +29,7 @@ export default async function EventSimulatorPage({
     <EventSimulator
       locale={locale}
       copy={messages.eventSimulator}
-      shadow={messages.chart.eventContracts.shadow}
+      shadow={messages.eventContracts.shadow}
     />
   );
   return (
@@ -42,7 +42,7 @@ export default async function EventSimulatorPage({
       legacy={legacy}
       openPaper={mode === "paper" && !requestedSignal && !legacy}
       locale={locale}
-      copy={messages.chart.eventContracts.shadow}
+      copy={messages.eventContracts.shadow}
     >
       {paper}
     </EventContractModes>

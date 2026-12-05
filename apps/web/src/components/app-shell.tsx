@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  Bot,
-  CalendarDays,
-  FlaskConical,
-  LineChart,
-  Radar,
-} from "lucide-react";
+import { Bot, CalendarDays, FlaskConical, Radar } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -17,7 +11,6 @@ import { cn } from "@/lib/utils";
 
 const routes = [
   { href: "/events", key: "events", icon: CalendarDays },
-  { href: "/chart", key: "chart", icon: LineChart },
   { href: "/analyst", key: "analyst", icon: Bot },
 ] as const;
 

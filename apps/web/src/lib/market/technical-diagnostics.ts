@@ -40,7 +40,7 @@ export function logTechnicalDiagnostics(
   if (process.env.NODE_ENV === "development")
     console.info(
       JSON.stringify({
-        event: "chart_technical_context",
+        event: "analyst_technical_context",
         market_instrument_id: instrumentId,
         timeframe: interval,
         ...timings,

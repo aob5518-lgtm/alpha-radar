@@ -3,7 +3,6 @@ from alpha_radar.market_data.providers.base import (
     MarketInstrumentRef,
     ProviderCandle,
     ProviderQuote,
-    StreamingCandleMarketDataProvider,
 )
 from alpha_radar.market_data.providers.bybit import BybitMarketDataProvider
 from alpha_radar.market_data.providers.coinbase import CoinbaseMarketDataProvider
@@ -17,5 +16,4 @@ __all__ = [
     "MockMarketDataProvider",
     "ProviderCandle",
     "ProviderQuote",
-    "StreamingCandleMarketDataProvider",
 ]

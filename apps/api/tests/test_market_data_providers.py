@@ -21,10 +21,7 @@ from alpha_radar.market_data.providers import (
     ProviderQuote,
 )
 from alpha_radar.market_data.providers.base import (
-    ProviderCandleUpdate,
-    ProviderPriceUpdate,
     ProviderTick,
-    ProviderTradeUpdate,
     StreamingMarketDataProvider,
 )
 from alpha_radar.market_data.quality import timestamp_quality_flags
@@ -145,103 +142,6 @@ async def test_bybit_adapter_normalizes_quote_and_rest_klines() -> None:
     assert candles[1].is_closed is False
     assert candles[0].volume == Decimal("20")
     assert candles[0].quote_volume == Decimal("1224000")
-
-
-def test_bybit_websocket_kline_preserves_exchange_confirm_semantics() -> None:
-    data = {
-        "start": 1672324800000,
-        "end": 1672325099999,
-        "interval": "5",
-        "open": "16649.5",
-        "close": "16677",
-        "high": "16677",
-        "low": "16608",
-        "volume": "2.081",
-        "turnover": "34666.4005",
-        "confirm": False,
-        "timestamp": 1672324988882,
-    }
-    payload: dict[str, object] = {
-        "topic": "kline.5.BTCUSDT",
-        "type": "snapshot",
-        "ts": 1672324988882,
-        "data": [data],
-    }
-    partial = BybitMarketDataProvider.normalize_websocket_message(
-        payload, instrument=perpetual_ref(), interval=MarketInterval.FIVE_MINUTES
-    )[0]
-    closed = BybitMarketDataProvider.normalize_websocket_message(
-        {
-            **payload,
-            "data": [{**data, "confirm": True}],
-        },
-        instrument=perpetual_ref(),
-        interval=MarketInterval.FIVE_MINUTES,
-    )[0]
-
-    assert partial.is_closed is False
-    assert closed.is_closed is True
-    assert partial.open == Decimal("16649.5")
-    assert partial.close == Decimal("16677")
-    assert partial.volume == Decimal("2.081")
-    assert partial.close_time == datetime(2022, 12, 29, 14, 45, tzinfo=UTC)
-
-
-def test_bybit_normalizes_ticker_trade_and_authoritative_kline_updates() -> None:
-    ticker = BybitMarketDataProvider.normalize_stream_message(
-        {
-            "topic": "tickers.BTCUSDT",
-            "ts": 1672324988882,
-            "data": {"symbol": "BTCUSDT", "lastPrice": "16677", "price24hPcnt": "0.01"},
-        },
-        instrument=perpetual_ref(),
-        interval=MarketInterval.FIVE_MINUTES,
-    )[0]
-    trade = BybitMarketDataProvider.normalize_stream_message(
-        {
-            "topic": "publicTrade.BTCUSDT",
-            "ts": 1672324988882,
-            "data": [
-                {
-                    "T": 1672324988882,
-                    "s": "BTCUSDT",
-                    "S": "Buy",
-                    "v": "0.2",
-                    "p": "16678",
-                    "i": "trade-1",
-                }
-            ],
-        },
-        instrument=perpetual_ref(),
-        interval=MarketInterval.FIVE_MINUTES,
-    )[0]
-    candle = BybitMarketDataProvider.normalize_stream_message(
-        {
-            "topic": "kline.5.BTCUSDT",
-            "data": [
-                {
-                    "start": 1672324800000,
-                    "end": 1672325099999,
-                    "interval": "5",
-                    "open": "16649.5",
-                    "close": "16677",
-                    "high": "16677",
-                    "low": "16608",
-                    "volume": "2.081",
-                    "turnover": "34666",
-                    "confirm": True,
-                    "timestamp": 1672324988882,
-                }
-            ],
-        },
-        instrument=perpetual_ref(),
-        interval=MarketInterval.FIVE_MINUTES,
-    )[0]
-    assert isinstance(ticker, ProviderPriceUpdate)
-    assert isinstance(trade, ProviderTradeUpdate)
-    assert isinstance(candle, ProviderCandleUpdate)
-    assert candle.candle.is_closed is True
-    assert trade.trade_id == "trade-1"
 
 
 @pytest.mark.asyncio

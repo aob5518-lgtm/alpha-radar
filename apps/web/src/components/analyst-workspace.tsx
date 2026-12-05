@@ -76,8 +76,8 @@ export function AnalystWorkspace({
           {messages.analyst.contextTitle}
         </h2>
         <dl className="mt-4 space-y-3 text-xs">
-          <Row label={messages.chart.asset} value={symbol ?? "—"} />
-          <Row label={messages.chart.timeframe} value={timeframe} />
+          <Row label={messages.analyst.asset} value={symbol ?? "—"} />
+          <Row label={messages.analyst.timeframe} value={timeframe} />
           <Row label={messages.analyst.engine} value="V1.1" />
         </dl>
         <p className="mt-6 text-xs leading-5 text-[var(--muted)]">

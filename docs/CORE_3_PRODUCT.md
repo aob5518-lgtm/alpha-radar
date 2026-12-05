@@ -1,6 +1,6 @@
 # Alpha Radar Core 3 Product
 
-Status: Current product scope
+Status: Historical product specification. See [current scope](MASTER_SPEC.md) and [Chart retirement](CHART_RETIREMENT.md).
 
 ## Principle
 

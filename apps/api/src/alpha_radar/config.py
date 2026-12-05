@@ -145,7 +145,6 @@ class Settings(BaseSettings):
     market_stream_idle_timeout_seconds: int = Field(default=90, ge=10, le=600)
     coinbase_public_requests_per_second: float = Field(default=8, gt=0, le=10)
     bybit_api_url: str = "https://api.bybit.com"
-    bybit_websocket_url: str = "wss://stream.bybit.com/v5/public/linear"
     bybit_public_requests_per_second: float = Field(default=8, gt=0, le=10)
     market_data_http_timeout_seconds: float = Field(default=10.0, gt=0)
     source_ingestion_enabled: bool = False

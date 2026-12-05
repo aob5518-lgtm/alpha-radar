@@ -11,7 +11,6 @@ def create_market_data_provider(settings: Settings) -> MarketDataProvider:
     if settings.market_data_provider == "bybit":
         return BybitMarketDataProvider(
             base_url=settings.bybit_api_url,
-            websocket_url=settings.bybit_websocket_url,
             timeout_seconds=settings.market_data_http_timeout_seconds,
             requests_per_second=settings.bybit_public_requests_per_second,
         )
