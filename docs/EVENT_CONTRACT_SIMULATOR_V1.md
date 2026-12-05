@@ -91,8 +91,8 @@ different eligible sample. Both horizons remain enabled in the new live session.
 The new session begins at activation without importing prior signals.
 
 See [Signal V1](EVENT_SIGNAL_V1.md) and [historical audit](EVENT_SIGNAL_V1_AUDIT.md).
-## 普通信号并行模拟
+## 正式模拟信号准入
 
-开启 `EVENT_ORDINARY_SIGNALS_ENABLED` 后，已确认、在参考期限内且符合原冻结规则的 75–84 分普通信号使用独立模拟会话，并沿用已订阅设备的信号提醒。普通会话首次建立时复制强信号会话的初始本金、下注方式和比例，分别统计订单、胜率、净盈亏及连亏。普通会话启用前的信号不补单。65–74 分不入组。
+启用 `EVENT_ORDINARY_SIGNALS_ENABLED` 后，符合冻结信号资格的普通信号（75–84 分）和强信号（85–100 分）进入当前正式会话，使用同一余额、资金预留、日亏损额度和 Shadow Recovery。每笔新模拟单保存实际生效的准入设置，旧订单和会话快照原样保存。
 
-模拟页面显示普通组统计。关闭该开关会暂停普通组新订单及新提醒，已有订单仍按原规则结算。强信号会话保留原设置和 Shadow Recovery。
+独立普通实验会话归档，未到期订单继续在原账本结算。正式账户统计只使用正式会话的订单，实验历史可从会话选择器查看。已经在实验账本开单的信号不会再在正式账户参与。

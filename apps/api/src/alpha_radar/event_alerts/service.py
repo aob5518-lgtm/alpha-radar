@@ -71,17 +71,16 @@ async def enqueue(
     started = await db.scalar(select(AlertActivation.activated_at).where(AlertActivation.id == 1))
     assert started is not None
     repo = SimulatorRepository(db)
-    ordinary_run = await repo.current("ordinary") if ordinary_enabled else None
     strong_scope = and_(
         EventShadowSignal.score >= STRONG_MIN,
         EventShadowSignal.assessment["state"].as_string().in_(ACTIVE_STATES),
     )
     scope = strong_scope
-    if ordinary_run is not None:
+    if ordinary_enabled:
         scope = or_(
             strong_scope,
             and_(
-                EventShadowSignal.confirmed_at >= ordinary_run.started_at,
+                EventShadowSignal.confirmed_at >= started,
                 EventShadowSignal.score >= ORDINARY_MIN,
                 EventShadowSignal.score < STRONG_MIN,
                 EventShadowSignal.assessment["state"].as_string().in_(("HIGHER", "LOWER")),
@@ -116,7 +115,7 @@ async def enqueue(
     )
     count = 0
     for signal in signals:
-        ordinary = ordinary_run is not None and is_ordinary(signal)
+        ordinary = ordinary_enabled and is_ordinary(signal)
         deadline = reference_expiry(signal, now, allow_ordinary=ordinary)
         if deadline is None:
             continue

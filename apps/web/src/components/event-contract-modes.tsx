@@ -248,7 +248,7 @@ function LiveSignals({
                 now={now}
                 locale={locale}
               >
-                {signal.score >= 85 && feed?.simulator_recovery && (
+                {feed?.simulator_recovery && (
                   <p className="text-xs text-[var(--muted)]">
                     {t("模拟风控", "Paper risk")} ·{" "}
                     {riskLabels[feed.simulator_recovery]}

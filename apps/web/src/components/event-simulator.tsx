@@ -347,11 +347,13 @@ function SettingsForm({
   defaults,
   copy,
   busy,
+  unified,
   submit,
 }: {
   defaults: SimulationSettings;
   copy: Copy;
   busy: boolean;
+  unified: boolean;
   submit: (settings: SimulationSettings) => void;
 }) {
   const [mode, setMode] = useState(defaults.stake_mode);
@@ -372,8 +374,8 @@ function SettingsForm({
       horizons: ([10, 30] as const).filter((horizon) =>
         data.has(String(horizon)),
       ),
-      allow_regular_signals: data.has("allow_regular_signals"),
-      minimum_score: Number(value("minimum_score")),
+      allow_regular_signals: unified || data.has("allow_regular_signals"),
+      minimum_score: unified ? 75 : Number(value("minimum_score")),
       stake_mode: mode,
       fixed_stake: value("fixed_stake"),
       stake_percent: value("stake_percent"),
@@ -400,21 +402,23 @@ function SettingsForm({
     <form className="mt-3 space-y-3" onSubmit={onSubmit}>
       <p className="text-sm text-[var(--muted)]">{copy.newSettings}</p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {numeric.map(([name, label, min, max, step]) => (
-          <label key={name} className="text-xs">
-            {label}
-            <input
-              className={input}
-              type="number"
-              name={name}
-              min={min}
-              max={max}
-              step={step}
-              defaultValue={String(defaults[name])}
-              required
-            />
-          </label>
-        ))}
+        {numeric
+          .filter(([name]) => !unified || name !== "minimum_score")
+          .map(([name, label, min, max, step]) => (
+            <label key={name} className="text-xs">
+              {label}
+              <input
+                className={input}
+                type="number"
+                name={name}
+                min={min}
+                max={max}
+                step={step}
+                defaultValue={String(defaults[name])}
+                required
+              />
+            </label>
+          ))}
         <label className="text-xs">
           {copy.stakeMode}
           <select
@@ -479,14 +483,16 @@ function SettingsForm({
             </label>
           ))}
         </fieldset>
-        <label>
-          <input
-            type="checkbox"
-            name="allow_regular_signals"
-            defaultChecked={defaults.allow_regular_signals}
-          />{" "}
-          {copy.regular}
-        </label>
+        {!unified && (
+          <label>
+            <input
+              type="checkbox"
+              name="allow_regular_signals"
+              defaultChecked={defaults.allow_regular_signals}
+            />{" "}
+            {copy.regular}
+          </label>
+        )}
       </div>
       <button className={button} disabled={busy} type="submit">
         {copy.newRun}
@@ -610,46 +616,19 @@ export function EventSimulator({
       {!result && !failed && <p role="status">{copy.loading}</p>}
       {result && perf && (
         <>
-          {result.ordinary && (
-            <section className={box + " space-y-3"} data-ordinary-paper>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-semibold">
-                  {locale === "zh-CN"
-                    ? "普通信号模拟 · 75–84 分"
-                    : "Ordinary paper signals · 75–84"}
-                </h2>
-                <span className="text-sm">{copy[result.ordinary.status]}</span>
-              </div>
-              <Metrics
-                values={[
-                  [
-                    locale === "zh-CN" ? "总单量" : "Total orders",
-                    result.ordinary.total_bets,
-                  ],
-                  [
-                    copy.bankroll,
-                    format.amount(result.ordinary.current_bankroll),
-                  ],
-                  [
-                    copy.winRate,
-                    format.percent(result.ordinary.performance.win_rate),
-                  ],
-                  [
-                    copy.pnl,
-                    format.amount(result.ordinary.performance.net_pnl),
-                  ],
-                  [
-                    locale === "zh-CN" ? "当前连亏" : "Current loss streak",
-                    result.ordinary.performance.current_losing_streak,
-                  ],
-                  [copy.streak, result.ordinary.performance.max_losing_streak],
-                ]}
-              />
-            </section>
-          )}
           <section className={box + " space-y-3"}>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-semibold">{copy.status}</h2>
+              <h2 className="font-semibold">
+                {session?.cohort === "ordinary"
+                  ? locale === "zh-CN"
+                    ? "普通信号实验账本"
+                    : "Archived ordinary experiment"
+                  : result.unified_admission
+                    ? locale === "zh-CN"
+                      ? "正式模拟 · 75–100 分"
+                      : "Paper strategy · 75–100"
+                    : copy.status}
+              </h2>
               <span
                 className="text-sm"
                 data-simulation-status={session?.status}
@@ -721,6 +700,10 @@ export function EventSimulator({
                     .filter((item) => item.id !== result.current_session_id)
                     .map((item) => (
                       <option key={item.id} value={item.id}>
+                        {item.cohort === "ordinary" &&
+                          (locale === "zh-CN"
+                            ? "普通实验 · "
+                            : "Ordinary experiment · ")}
                         {format.time(item.started_at)} · {copy[item.status]}
                       </option>
                     ))}
@@ -812,6 +795,7 @@ export function EventSimulator({
             ) : (
               <p className="text-sm text-[var(--muted)]">
                 {session?.status === "running" &&
+                !result.unified_admission &&
                 !session.settings_snapshot.allow_regular_signals
                   ? copy.emptyRunning
                   : copy.empty}
@@ -820,6 +804,40 @@ export function EventSimulator({
           </section>
           <section className={box + " space-y-4"}>
             <h2 className="font-semibold">{copy.performance}</h2>
+            {result.unified_admission &&
+              Object.keys(result.signal_classes ?? {}).length > 0 && (
+                <div
+                  className="grid gap-3 sm:grid-cols-2"
+                  data-paper-signal-classes
+                >
+                  {(["ordinary", "strong"] as const).map((kind) => {
+                    const group = result.signal_classes?.[kind];
+                    if (!group) return null;
+                    const title =
+                      kind === "ordinary"
+                        ? locale === "zh-CN"
+                          ? "普通信号 · 75–84"
+                          : "Ordinary signals · 75–84"
+                        : locale === "zh-CN"
+                          ? "强信号 · 85–100"
+                          : "Strong signals · 85–100";
+                    return (
+                      <div key={kind} className="space-y-2">
+                        <h3 className="text-sm font-medium">{title}</h3>
+                        <Metrics
+                          values={[
+                            [copy.bets, group.bets],
+                            [copy.wins, group.wins],
+                            [copy.losses, group.losses],
+                            [copy.winRate, format.percent(group.win_rate)],
+                            [copy.pnl, format.amount(group.net_pnl)],
+                          ]}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             <div className="grid gap-3 lg:grid-cols-2">
               <div>
                 <h3 className="mb-2 text-sm">{copy.accuracy}</h3>
@@ -971,6 +989,7 @@ export function EventSimulator({
               defaults={session?.settings_snapshot ?? result.defaults}
               copy={copy}
               busy={busy}
+              unified={Boolean(result.unified_admission)}
               submit={(settings) => {
                 if (!settings.markets.length || !settings.horizons.length) {
                   setMessage(copy.invalid);
