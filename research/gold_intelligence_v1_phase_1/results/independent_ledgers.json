@@ -1,0 +1,10 @@
+{
+  "ledgers": {
+    "trades_replayed": 44668,
+    "continuous_cells": 144,
+    "fold_cells": 1728,
+    "maximum_reference_rounding_error": "0",
+    "all_assertions_passed": true,
+    "actual_funding_replayed_from_normalized_sources": false
+  }
+}

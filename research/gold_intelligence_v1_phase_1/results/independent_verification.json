@@ -1,0 +1,38 @@
+{
+  "archives": {
+    "klines": {
+      "unique_rows": 516475,
+      "cross_file_duplicates": 4320,
+      "conflicts": 0
+    },
+    "indexPriceKlines": {
+      "unique_rows": 516475,
+      "cross_file_duplicates": 2880,
+      "conflicts": 0
+    },
+    "markPriceKlines": {
+      "unique_rows": 516475,
+      "cross_file_duplicates": 2880,
+      "conflicts": 0
+    },
+    "premiumIndexKlines": {
+      "unique_rows": 516475,
+      "cross_file_duplicates": 2880,
+      "conflicts": 0
+    },
+    "funding": {
+      "unique_rows": 2127,
+      "cross_file_duplicates": 186,
+      "conflicts": 0,
+      "sum_rates_decimal": "0.11677058"
+    }
+  },
+  "ledgers": {
+    "trades_replayed": 44668,
+    "continuous_cells": 144,
+    "fold_cells": 1728,
+    "maximum_reference_rounding_error": "0",
+    "all_assertions_passed": true,
+    "actual_funding_replayed_from_normalized_sources": true
+  }
+}

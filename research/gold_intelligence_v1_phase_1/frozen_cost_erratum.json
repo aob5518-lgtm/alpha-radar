@@ -1,0 +1,20 @@
+{
+  "version": "gold-phase1-cost-evidence-erratum-1",
+  "reason": "Before first strategy backtest, official historical fee notice establishes an earlier promotional period omitted from original configuration. No strategy, exit, risk, sample partition or family changed; original file remains byte-identical.",
+  "original_config_sha256": "63ddbd78feb443f3d5be5e1fae797395426156827aa25c560f3ce35088c872d6",
+  "observed_local_date": "2026-12-06",
+  "source": "https://www.binance.com/en/support/announcement/detail/48edba3e6d0d465faaf9576067270514",
+  "source_publication_display": "2026-02-02 06:00 (zone unspecified)",
+  "source_updated_display": "2026-03-30 05:39 (zone unspecified)",
+  "source_extension_notes": ["2026-03-02 extended to March18 02:00 UTC", "2026-03-10 extended to March31 02:00 UTC"],
+  "effective_start_utc": "2026-02-04T02:00:00Z",
+  "effective_end_exclusive_utc": "2026-03-31T02:00:00Z",
+  "B_taker": "0.00025",
+  "C_taker": "0.000225",
+  "C_extra_bnb_bps_per_side": 0.2,
+  "eligibility": "Conditional eligible ordinary-user scenario; personal and regional eligibility not verified. No enrollment or account operations.",
+  "A_D": "Unchanged at 0.0005. Original cost eligibility gate unchanged.",
+  "before_start": "Original 0.0005 fallback unchanged. No unsupported earlier discount assumed.",
+  "after_end": "Original B0.0004 C0.00036 plus C BNB extra cost unchanged through data cutoff, supported by November4 notice.",
+  "bnb_inventory_note": "Extra conversion/inventory charge is assumed, not a reconstructed BNB inventory or hedge PnL. No rebate."
+}

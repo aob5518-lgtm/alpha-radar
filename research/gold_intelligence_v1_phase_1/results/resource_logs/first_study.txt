@@ -1,0 +1,94 @@
+G1 raw candidates 6814 random 6814
+G1 fixed_rr A regular done
+G1 fixed_rr A weekend_diagnostic done
+G1 fixed_rr B regular done
+G1 fixed_rr B weekend_diagnostic done
+G1 fixed_rr C regular done
+G1 fixed_rr C weekend_diagnostic done
+G1 fixed_rr D regular done
+G1 fixed_rr D weekend_diagnostic done
+G1 atr_trailing A regular done
+G1 atr_trailing A weekend_diagnostic done
+G1 atr_trailing B regular done
+G1 atr_trailing B weekend_diagnostic done
+G1 atr_trailing C regular done
+G1 atr_trailing C weekend_diagnostic done
+G1 atr_trailing D regular done
+G1 atr_trailing D weekend_diagnostic done
+G1 structure A regular done
+G1 structure A weekend_diagnostic done
+G1 structure B regular done
+G1 structure B weekend_diagnostic done
+G1 structure C regular done
+G1 structure C weekend_diagnostic done
+G1 structure D regular done
+G1 structure D weekend_diagnostic done
+G2 raw candidates 525 random 525
+G2 fixed_rr A regular done
+G2 fixed_rr A weekend_diagnostic done
+G2 fixed_rr B regular done
+G2 fixed_rr B weekend_diagnostic done
+G2 fixed_rr C regular done
+G2 fixed_rr C weekend_diagnostic done
+G2 fixed_rr D regular done
+G2 fixed_rr D weekend_diagnostic done
+G2 atr_trailing A regular done
+G2 atr_trailing A weekend_diagnostic done
+G2 atr_trailing B regular done
+G2 atr_trailing B weekend_diagnostic done
+G2 atr_trailing C regular done
+G2 atr_trailing C weekend_diagnostic done
+G2 atr_trailing D regular done
+G2 atr_trailing D weekend_diagnostic done
+G2 structure A regular done
+G2 structure A weekend_diagnostic done
+G2 structure B regular done
+G2 structure B weekend_diagnostic done
+G2 structure C regular done
+G2 structure C weekend_diagnostic done
+G2 structure D regular done
+G2 structure D weekend_diagnostic done
+G3 raw candidates 1715 random 1715
+G3 fixed_rr A regular done
+G3 fixed_rr A weekend_diagnostic done
+G3 fixed_rr B regular done
+G3 fixed_rr B weekend_diagnostic done
+G3 fixed_rr C regular done
+G3 fixed_rr C weekend_diagnostic done
+G3 fixed_rr D regular done
+G3 fixed_rr D weekend_diagnostic done
+G3 atr_trailing A regular done
+G3 atr_trailing A weekend_diagnostic done
+G3 atr_trailing B regular done
+G3 atr_trailing B weekend_diagnostic done
+G3 atr_trailing C regular done
+G3 atr_trailing C weekend_diagnostic done
+G3 atr_trailing D regular done
+G3 atr_trailing D weekend_diagnostic done
+G3 structure A regular done
+G3 structure A weekend_diagnostic done
+G3 structure B regular done
+G3 structure B weekend_diagnostic done
+G3 structure C regular done
+G3 structure C weekend_diagnostic done
+G3 structure D regular done
+G3 structure D weekend_diagnostic done
+{"wall_seconds": 119.07922529196367, "max_rss_platform_units": 387842048}
+      119.39 real       117.81 user         0.98 sys
+           407158784  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               45081  page reclaims
+                  47  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  18  voluntary context switches
+               19021  involuntary context switches
+       1586761083353  instructions retired
+        263574199933  cycles elapsed
+           396362496  peak memory footprint

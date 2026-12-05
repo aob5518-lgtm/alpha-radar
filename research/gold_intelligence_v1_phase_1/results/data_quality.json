@@ -1,0 +1,1772 @@
+{
+  "klines": {
+    "counts": {
+      "rows_read": 520795,
+      "unique_valid": 516475,
+      "zero_volume": 11538,
+      "cross_file_duplicates": 4320
+    },
+    "expected_start_inclusive": 1767225600000,
+    "expected_end_exclusive": 1796428800000,
+    "expected_minutes": 486720,
+    "missing_minutes": 0,
+    "missing_ratio": 0.0,
+    "missing_ranges": [],
+    "issues": [],
+    "source_keys": [
+      "data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2025-12.zip",
+      "data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-01.zip",
+      "data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-02.zip",
+      "data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-03.zip",
+      "data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-04.zip",
+      "data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-05.zip",
+      "data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-06.zip",
+      "data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-07.zip",
+      "data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-08.zip",
+      "data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-09.zip",
+      "data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-10.zip",
+      "data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-11.zip",
+      "data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-12-01.zip",
+      "data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-12-02.zip",
+      "data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-12-03.zip",
+      "data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-12-04.zip",
+      "data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-01-05.zip",
+      "data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-06-29.zip",
+      "data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-11-30.zip"
+    ],
+    "normalized_sha256": "9fb80ca1b29314a1bed9123f5a240982aef3d8d3bce3734670a47c98388223b5"
+  },
+  "indexPriceKlines": {
+    "counts": {
+      "rows_read": 519840,
+      "outside_research_and_warmup": 485,
+      "unique_valid": 516475,
+      "zero_volume": 0,
+      "cross_file_duplicates": 2880
+    },
+    "expected_start_inclusive": 1767225600000,
+    "expected_end_exclusive": 1796428800000,
+    "expected_minutes": 486720,
+    "missing_minutes": 0,
+    "missing_ratio": 0.0,
+    "missing_ranges": [],
+    "issues": [],
+    "source_keys": [
+      "data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2025-12.zip",
+      "data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-01.zip",
+      "data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-02.zip",
+      "data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-03.zip",
+      "data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-04.zip",
+      "data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-05.zip",
+      "data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-06.zip",
+      "data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-07.zip",
+      "data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-08.zip",
+      "data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-09.zip",
+      "data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-10.zip",
+      "data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-11.zip",
+      "data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-01.zip",
+      "data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-02.zip",
+      "data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-03.zip",
+      "data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-04.zip",
+      "data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-01-05.zip",
+      "data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-06-29.zip",
+      "data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-11-30.zip"
+    ],
+    "normalized_sha256": "0e3f3b07765f4d2fec916b1d9663d5d0be04346c860bd24868650b40ccfb0abb"
+  },
+  "markPriceKlines": {
+    "counts": {
+      "rows_read": 519472,
+      "outside_research_and_warmup": 117,
+      "unique_valid": 516475,
+      "zero_volume": 0,
+      "cross_file_duplicates": 2880
+    },
+    "expected_start_inclusive": 1767225600000,
+    "expected_end_exclusive": 1796428800000,
+    "expected_minutes": 486720,
+    "missing_minutes": 0,
+    "missing_ratio": 0.0,
+    "missing_ranges": [],
+    "issues": [],
+    "source_keys": [
+      "data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2025-12.zip",
+      "data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-01.zip",
+      "data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-02.zip",
+      "data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-03.zip",
+      "data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-04.zip",
+      "data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-05.zip",
+      "data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-06.zip",
+      "data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-07.zip",
+      "data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-08.zip",
+      "data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-09.zip",
+      "data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-10.zip",
+      "data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-11.zip",
+      "data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-01.zip",
+      "data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-02.zip",
+      "data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-03.zip",
+      "data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-04.zip",
+      "data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-01-05.zip",
+      "data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-06-29.zip",
+      "data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-11-30.zip"
+    ],
+    "normalized_sha256": "c04f67389d50c47788328fb1ad7cec6cb5a13bd0214da60a4a77bceaa9ed4944"
+  },
+  "premiumIndexKlines": {
+    "counts": {
+      "rows_read": 519472,
+      "outside_research_and_warmup": 117,
+      "unique_valid": 516475,
+      "zero_volume": 0,
+      "cross_file_duplicates": 2880
+    },
+    "expected_start_inclusive": 1767225600000,
+    "expected_end_exclusive": 1796428800000,
+    "expected_minutes": 486720,
+    "missing_minutes": 0,
+    "missing_ratio": 0.0,
+    "missing_ranges": [],
+    "issues": [],
+    "source_keys": [
+      "data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2025-12.zip",
+      "data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-01.zip",
+      "data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-02.zip",
+      "data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-03.zip",
+      "data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-04.zip",
+      "data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-05.zip",
+      "data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-06.zip",
+      "data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-07.zip",
+      "data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-08.zip",
+      "data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-09.zip",
+      "data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-10.zip",
+      "data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-11.zip",
+      "data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-01.zip",
+      "data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-02.zip",
+      "data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-03.zip",
+      "data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-04.zip",
+      "data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-01-05.zip",
+      "data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-06-29.zip",
+      "data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-11-30.zip"
+    ],
+    "normalized_sha256": "35044f0588e77b7b3371c4f3070d6747d668a64ea5526488989c619d6c41fc76"
+  },
+  "funding": {
+    "records": 2127,
+    "unique_timestamps": 2127,
+    "cross_file_duplicates": 186,
+    "conflicts": 0,
+    "sum_rates_decimal": "0.11677058",
+    "mean_rate_decimal": "0.00005489919134931828866948754114",
+    "min": "-0.00335043",
+    "max": "0.00500000",
+    "positive": 1015,
+    "negative": 130,
+    "zero": 982,
+    "interval_counts": {
+      "4": 2126,
+      "8": 1
+    },
+    "expected_4h_slots": 2028,
+    "missing_expected_slots": [
+      1782273600000,
+      1796083200000,
+      1796097600000,
+      1796112000000,
+      1796126400000,
+      1796140800000,
+      1796155200000,
+      1796169600000,
+      1796184000000,
+      1796198400000,
+      1796212800000,
+      1796227200000,
+      1796241600000,
+      1796256000000,
+      1796270400000,
+      1796284800000,
+      1796299200000,
+      1796313600000,
+      1796328000000,
+      1796342400000,
+      1796356800000,
+      1796371200000,
+      1796385600000,
+      1796400000000,
+      1796414400000
+    ],
+    "missing_ratio": 0.01232741617357002,
+    "errors": [
+      {
+        "key": "data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-12.zip",
+        "error": "HTTP Error 404: Not Found"
+      },
+      {
+        "url": "https://fapi.binance.com/fapi/v1/fundingRate?symbol=XAUUSDT&startTime=1782259200000&endTime=1782345599999&limit=1000",
+        "error": "<urlopen error timed out>"
+      },
+      {
+        "url": "https://fapi.binance.com/fapi/v1/fundingRate?symbol=XAUUSDT&startTime=1796083200000&endTime=1796428799999&limit=1000",
+        "error": "<urlopen error timed out>"
+      }
+    ],
+    "schedule_note": "4h grid is diagnostic; Jan30 temporary8h is registered separately; no fill.",
+    "normalized_sha256": "87e6ed960d270c39e2ba38a47780d8745c69728f81a320c95dc6bfc010788d86"
+  },
+  "resample": {
+    "5m": {
+      "compared": 288,
+      "mismatches": [],
+      "sha256": "641b859f409a8867fc57b968db6541ddeddf205f22fc594127b3c89e617b46f6"
+    },
+    "15m": {
+      "compared": 96,
+      "mismatches": [],
+      "sha256": "7cd208e98a09808552f16163bd55b946103181e67ca31e5f502a14655c369a32"
+    },
+    "1h": {
+      "compared": 24,
+      "mismatches": [],
+      "sha256": "82a438b1ab15b93fbb38f5a75d500f745055e8df2cd58db9870c65918a905315"
+    },
+    "4h": {
+      "compared": 6,
+      "mismatches": [],
+      "sha256": "af1343cfa7e255f944da9f59e6526d8473449d98c8c2fde2458f357c9634e644"
+    },
+    "1d": {
+      "compared": 1,
+      "mismatches": [],
+      "sha256": "09a3a921c7860ffe7e3fda6504d76cb2b2ff6f26882af022b4b8576f7781a976"
+    }
+  },
+  "sources": [
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2025-12.zip",
+      "fetched_at": "2026-12-05T19:11:17.047952+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 652242,
+      "sha256": "ed732c93d5cf892ddb3ad4e483a1f2d4de5d5fd9e38c0be5fe49f96a9002ca57"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2025-12.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:18.435789+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "9b7f3bfb9b17269c03d083747ff5b6984f3e5ac754a0509aaec7168100edba70"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-01.zip",
+      "fetched_at": "2026-12-05T19:11:19.222068+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1516336,
+      "sha256": "95fa017a7953f764de09331803d8229fa7ce97ba36588295654c18a7e692f7c8"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-01.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:20.135061+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "bc4a8c0c5a1aebff095ac8314ea40b881eb53987782376e38ffe6d28836c3d00"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-02.zip",
+      "fetched_at": "2026-12-05T19:11:20.826795+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1603900,
+      "sha256": "9392c853fdeb8360885ac34a43a8fc3c2268528b44baac542b08cd03bd13e5d6"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-02.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:21.698867+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "4ee979e23ff66aef289f22619a2caf12899dc24eb17c09d9901e7ed2e734241e"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-03.zip",
+      "fetched_at": "2026-12-05T19:11:22.389021+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1771023,
+      "sha256": "538cd1df26046e65d13da27ac6b1ee39da6e2bcd16289cce5130d7411e47bd8e"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-03.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:29.188343+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "0f2c3c6174a053e92de89b1532295b0d6d4c81ffbb080e5a74a01457d4556cab"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-04.zip",
+      "fetched_at": "2026-12-05T19:11:29.956433+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1645190,
+      "sha256": "f4b4dbcb81e99b47800b10c07d54bc55a3b2df925b587f033d5b5d410a2104a1"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-04.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:30.818943+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "674aa1b9c299bbc410a174233545152d186c14476b8b33d11def2e6229cd7eb0"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-05.zip",
+      "fetched_at": "2026-12-05T19:11:31.390586+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1673933,
+      "sha256": "8602d5a9a07753de61788f01f5f4e5b3d3a10142c7fe91be35aef187cd3b52fe"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-05.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:34.133897+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "b0341ef01935e3bf3bb1de032c76b17e01d3a5d89c181b91b65302bf6c13e0a6"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-06.zip",
+      "fetched_at": "2026-12-05T19:11:35.000837+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1675903,
+      "sha256": "d6795c80419b2017b5e4c0e5ebb784b43469e7a511429248aa8be61d799770d0"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-06.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:35.790218+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "c733a95d94118205112c282c51d061bf7526b646555864c3f7b29068c5de63e6"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-07.zip",
+      "fetched_at": "2026-12-05T19:11:36.499198+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1727144,
+      "sha256": "590a20bfb88a9b509175a3895f81f1aed0a03d0bb1d0b6d000cdc003af7a2455"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-07.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:37.522819+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "7c95aac5dfa1e9b2ff85bfa8319e58873e2feb6395fab6b8968d7d54f1eab281"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-08.zip",
+      "fetched_at": "2026-12-05T19:11:38.136008+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1732861,
+      "sha256": "cc2c746371e88aabf9b9808ddc88867117bdaf68e875e54156b4a68d51a7fc1d"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-08.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:38.927017+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "b94b88622d5b8c7cf15264a75b7d90fa0170bf1aba5921ac1a3f58a03baa985a"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-09.zip",
+      "fetched_at": "2026-12-05T19:11:39.465988+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1688317,
+      "sha256": "4d7817d708acba3011205c78cd228e09932ab8b008d03f9e3573a18aacc0f725"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-09.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:40.428843+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "fe50a377e9ff2eafe97d55db6153a254fbde49ea6f893cd6377be45e2371512e"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-10.zip",
+      "fetched_at": "2026-12-05T19:11:41.111959+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1722078,
+      "sha256": "396bae78baefcaea65dbcd8e35fcc99aa759c2f8443eb75e6f0b0c0c76f78ea1"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-10.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:41.817256+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "67936f650ecf94bd376e256c6020a2e5aeb314f57c7c4013db6f6558ae0cb4bd"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-11.zip",
+      "fetched_at": "2026-12-05T19:11:42.550432+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1724753,
+      "sha256": "70127ff04ad789807cdc81f5e725e6e787e0b2564600d6dfd0dce3e661fd4c73"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/XAUUSDT/1m/XAUUSDT-1m-2026-11.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:44.273298+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "c1e293b72e0db49063a39919bfe8ea93227adfeff04eb402d2caa4574db8d015"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-12-01.zip",
+      "fetched_at": "2026-12-05T19:11:44.963275+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 61106,
+      "sha256": "8854b5a9ccfc818157572295d3d81305a56697073ff8758bb316ae4749def2b4"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-12-01.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:45.449180+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "9b035ba615979464e457314860975f486ebbdd24efce633b7779fbb4cfb253d7"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-12-02.zip",
+      "fetched_at": "2026-12-05T19:11:45.744369+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 60793,
+      "sha256": "3ee72e35271a29452155309c043c743427494b1a8182b2e709c3f32565d45fde"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-12-02.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:46.055592+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "06fb7f8e98b3f0ae59dfb4fcc3d7a3edd6f5acb25266171362499d2a982f652e"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-12-03.zip",
+      "fetched_at": "2026-12-05T19:11:46.517340+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 62334,
+      "sha256": "2de3d391284763ae42c50668dc09e2d1952a321e00eb51fb2fa90c1b4c6ff4ef"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-12-03.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:47.089331+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "0ce4d1147824fdd6111a0e995bfe22d90a5750e73139c8109ac0b3fea13f87bf"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-12-04.zip",
+      "fetched_at": "2026-12-05T19:11:47.475657+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 62545,
+      "sha256": "db7748aa7c106fb20b00541fa88524c5d63194158e7c6e9e8e7337b545f866f6"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-12-04.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:47.909813+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "a82d0545a24e7d7d86a2c002d4b531fe3f781dcdfbb6bc37c5a3a6835df0ea20"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-01-05.zip",
+      "fetched_at": "2026-12-05T19:11:48.142635+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 49995,
+      "sha256": "80d63747180d3f4e03dab8b33f27f6cabec9e04a2794c037509b3fe9b4e571c2"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-01-05.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:48.460510+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "64c90ff4a5f502be79cffa94efb2c0973b465ff4dde9101e625b969f1c62d384"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-06-29.zip",
+      "fetched_at": "2026-12-05T19:21:40.273325+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 58685,
+      "sha256": "4daa297122da3d04c7c08a683c8d602f7d9fb3f68e6e12fc9357984547ddba9b"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-06-29.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:21:40.686757+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "422ad274d7f90a183133084f172e9d3682f94d09374c596d356811ae712d50c0"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-11-30.zip",
+      "fetched_at": "2026-12-05T19:11:48.701533+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 60598,
+      "sha256": "10c32320ed8276aabd9431efb822d576f2860c84da7e18d47d31e431522e87ef"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/1m/XAUUSDT-1m-2026-11-30.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:49.153380+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "2d071647ac0321389c2b6f50c98cfce2def7f82cd20a0cec60d3d685e83f259f"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2025-12.zip",
+      "fetched_at": "2026-12-05T19:11:49.648916+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 495090,
+      "sha256": "28591f8c9806c98add4d08b8fd26aa6ee33cf99389155a9735323aac96c0295e"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2025-12.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:50.408541+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "26476955f6f00042dbaf52ca0bb28437820d94953a3ac054eda3af4fb617df74"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-01.zip",
+      "fetched_at": "2026-12-05T19:11:50.966050+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 745714,
+      "sha256": "5aedafc197d3ac8cf25b50adaad8819e06af122f5dae959baa08a016885798f8"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-01.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:51.956766+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "b190415c942c882bc50ce6c9a7ca36df0b7976d6d3e85ee3dd9db0e2f055ece7"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-02.zip",
+      "fetched_at": "2026-12-05T19:11:56.656249+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 742447,
+      "sha256": "03cabc81e4f4505d0b29b7db12f44cc4f6a8eae4cb8a73cac8361a3cddee6512"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-02.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:57.447193+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "b7a793b79216c5db92e090bf6e6c3b5ea6ea9fe9b828ef97904fa87452b75c1c"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-03.zip",
+      "fetched_at": "2026-12-05T19:11:57.942327+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 841452,
+      "sha256": "8ee9e328d1a11455d24b9bedc1e6dc862f8cc22422dc1fbed5d336c976f5feea"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-03.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:11:58.597202+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "f70cc7ed9b4053cf0ee9fdba6425c1f5a9b46c084f6040a2fac0316218080acc"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-04.zip",
+      "fetched_at": "2026-12-05T19:11:59.286726+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 780551,
+      "sha256": "decb427c4d16563fefa10fbcb5d9e58747abbd72fcc35f759d901e1e4be55daf"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-04.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:00.169117+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "4eedd9f5552e2c84a36e09bc4f04d57e87274dad245dcc512fa0e4cf6eba4601"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-05.zip",
+      "fetched_at": "2026-12-05T19:12:00.693511+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 957831,
+      "sha256": "1f5e1f97ef7f41aa2eb7a51965b879d315812dcfa27325717d609503d94662c2"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-05.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:02.716578+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "768b70cd9f5c9e959d1b9894a0e17ee7348b76270f0563df855f38893f0e0c19"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-06.zip",
+      "fetched_at": "2026-12-05T19:12:03.326885+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1004430,
+      "sha256": "84fee5ff64e02b4f039b7e394f290a02860f50db15b4fa8d06f4e6464162ccda"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-06.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:04.130333+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "4b280a02304dfae7b29fcb9fa83442d43dc6f9be64d5d86400e3f840c94c8f8a"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-07.zip",
+      "fetched_at": "2026-12-05T19:12:06.666477+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1137947,
+      "sha256": "3af18e7c0fddf2bcb99b1bb9211d53bf8b036e439e4929c8ce9b20b0410a49c5"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-07.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:07.518745+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "ccb700e655508524afd1fa9f4605aeccc4695f13c38fc6419e15c11ede0582e0"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-08.zip",
+      "fetched_at": "2026-12-05T19:12:08.200362+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1180827,
+      "sha256": "1455cd75cc394fe49cd8e9048f42f66c95a4707a95939d971829cf539bcd1333"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-08.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:08.985386+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "4dd28ab9090941b1c926011d40db14c12e62a9d66411cab5cfdb677fe439bc2b"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-09.zip",
+      "fetched_at": "2026-12-05T19:12:09.730855+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1161955,
+      "sha256": "6bebcabcf27469b63081c702eb9b408de0c805d83cdfd6d828f6369911829b22"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-09.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:10.079679+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "111f35779a40f5e2cf26c157354622dd65e90f78a4eb22330051bd7a44dadaf1"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-10.zip",
+      "fetched_at": "2026-12-05T19:12:10.807847+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1190529,
+      "sha256": "df77a8a6b4cdfab0f2460a10f1db2526cd26a7ad56dccf27120da6a2124e44e4"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-10.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:11.189206+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "1c25b3155fad31ea23fa8efcbaf92db2e85d97aa4b5ef1380a7d7e49dd469e83"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-11.zip",
+      "fetched_at": "2026-12-05T19:12:11.734878+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1163196,
+      "sha256": "108db0981d2167eff93cb98c44bdf40d90e7fb8e19eb5538396152650d7332ad"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-11.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:14.639276+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "743de22eb9ec09cd8f1c0ec7129704fc2da44f6d66a7b7cfc23a60820fa73934"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-01.zip",
+      "fetched_at": "2026-12-05T19:12:18.323006+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 43537,
+      "sha256": "0bb223c162fbd9fafb1acdb1bed3c2a6b53e2cc8153e2caa034884fb65663233"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-01.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:18.789200+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "4dfad2ab8ca15eb1101c5783fb51c24195fb80c37aac805cc069766a474e13f8"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-02.zip",
+      "fetched_at": "2026-12-05T19:12:19.277004+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 43447,
+      "sha256": "611c776728389c113177681a250d397545279d8b3906e7b2d3318603c2ffcf65"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-02.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:19.727603+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "c1315c137fa763170d6c45ccb4a7a3e677a7b0c6e4e81efb2028d7c984b62d98"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-03.zip",
+      "fetched_at": "2026-12-05T19:12:20.118277+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 44464,
+      "sha256": "e16848ef0249bfe362629bc1c36a63ff521fd1ec51f0cd36b294a3ef920018e6"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-03.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:22.606991+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "719d79b027e30f2ffe67f1d9f4e56dd6b74a7a1a72709c8638c9d331eeac398b"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-04.zip",
+      "fetched_at": "2026-12-05T19:12:23.073117+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 43753,
+      "sha256": "3a99b15cdbc00d52a7cccc306b2ab6519a53cc721d7906f1b7a645e9c18cbc4b"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-04.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:23.540069+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "ddd87100a60b8c415539a22031ceaf245885ae0413a218f672cba91c5d96a134"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-01-05.zip",
+      "fetched_at": "2026-12-05T19:12:23.943515+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 30841,
+      "sha256": "7950eba2ea22d047e3defa9a0422662d996f9ee971e4c45f8e8da0a1e86f98b1"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-01-05.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:24.243358+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "d2771f01125ab2d2e27c484b856f8301f5d99e2eb9b05de2876398e46c1d1808"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-06-29.zip",
+      "fetched_at": "2026-12-05T19:25:22.314073+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 37336,
+      "sha256": "c89accc783fd2dd6927c8a059f6e63b07d3ae776b3df87364e0a4496a85e6e76"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-06-29.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:25:22.689301+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "5381cd006f3f1d28d855132970d610f76797d036e183cbc28bf1a4a04c92211a"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-11-30.zip",
+      "fetched_at": "2026-12-05T19:12:24.551166+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 43377,
+      "sha256": "5628860a2d6fb35e153b57c3767b4966a636a786141a63efb77993549433bb95"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/indexPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-11-30.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:25.012412+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "7c68d5ed538fae77ad68c97efefb39dfa30d36004ad26fac87e8635eb5bffae5"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2025-12.zip",
+      "fetched_at": "2026-12-05T19:12:25.325938+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 645909,
+      "sha256": "636f4a453412f6f405a478976369c5c87c5b41c53d1aa6a25c392adf2fc5f675"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2025-12.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:26.099813+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "423e8b5c633ed78f4c8b2e530a7ac878c0a6f6441410f766d4b24d6b4e2f434b"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-01.zip",
+      "fetched_at": "2026-12-05T19:12:26.598114+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 996760,
+      "sha256": "49a629da1cf345576dbdc86243d99d0919638ac175f6b8b35b74b26fbfcbb9f4"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-01.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:27.263122+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "ac1166423a761616e5648ce0b18e055a9997e36b76568aba8b14a327110f3b50"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-02.zip",
+      "fetched_at": "2026-12-05T19:12:27.922794+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 924784,
+      "sha256": "0b5d6269503cacec8baab13df843b048ee1d7951ce8f29ee28f9be59c9b01b55"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-02.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:28.836880+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "2c9b211a53bace7d61b25f55a19c59410446ba6d5ef10964eeec783f18eddcaf"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-03.zip",
+      "fetched_at": "2026-12-05T19:12:29.320042+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1040039,
+      "sha256": "a04bc93409d74544edb55942df5e9e8fae40238465f3a9b8d92d51b98a37601c"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-03.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:29.962353+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "bd8d1be30bb87ab9a756785b12194e7a4146a57861bf3b4b020f89db5cb5abfb"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-04.zip",
+      "fetched_at": "2026-12-05T19:12:30.489929+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 949336,
+      "sha256": "c396e410d270a761394c3c19ed0b61a932a081901ce1ee1b08cd4b2d92627e33"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-04.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:31.156403+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "35b66f553fdb3ff6b320bc5c844e941d4564eb735bbe9e29e26268a0f3eb7e0c"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-05.zip",
+      "fetched_at": "2026-12-05T19:12:31.815234+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 928826,
+      "sha256": "1a62c8d9a6ac6e924615590a84ba27d02c5e2e2973138c71eabc20f73fd7fab4"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-05.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:32.613415+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "832eea0b89e5caddb8faaa0020abefcbc72c85e81d60131adccfebccb55a476e"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-06.zip",
+      "fetched_at": "2026-12-05T19:12:33.196261+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 905751,
+      "sha256": "8da7f7f764dc083cc0bf5059dabcf9f2cecde6fcf0993b1306ae1f549de689f2"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-06.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:33.899499+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "71666451646c07929cd2b7a4e2df74eeb46adf9509d000504dbabaa9d279d7c7"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-07.zip",
+      "fetched_at": "2026-12-05T19:12:34.700588+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 985392,
+      "sha256": "1c5e53d2fa8ac865ea1b3cda9cd63f62ab7ab0ce5c7ba45b41080ae3bb720bc1"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-07.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:35.322186+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "0716e801c567ff8d7998007c5841efd6b8a1bb46b12d356d3648bb23d1131c70"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-08.zip",
+      "fetched_at": "2026-12-05T19:12:35.857304+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 978933,
+      "sha256": "b9ab67b2e2899816a2bd70cad9ba5a517c807e7dd36179d5b49c650c714cf1cc"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-08.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:36.649745+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "7d535001a559d2b70df53038ade7d9ad2779264ec6071e1b9fc1f738e302691b"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-09.zip",
+      "fetched_at": "2026-12-05T19:12:37.157330+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 933789,
+      "sha256": "c119b06c2cd88023c9af51b1652ffa7806a4018891d9db38318ef31d6c83fa85"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-09.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:37.932158+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "3dd0b58b0a347bd207fb86bba463799a5e2f0932d772c61b8fd6a0c113d6c6d5"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-10.zip",
+      "fetched_at": "2026-12-05T19:12:38.634019+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 943572,
+      "sha256": "0860cf63d43ddf672005dd482f2e89a9475810b795ca8ab25f8579f4c157b04d"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-10.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:40.430101+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "7b698796ff6c6e7f2b38894178ca8380f27707c592382b455021cc849fc87b7a"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-11.zip",
+      "fetched_at": "2026-12-05T19:12:40.964033+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 946086,
+      "sha256": "3dd90d5f7e09b3ee5c7a7962126321b28684bae12f7edd9526f5e9627c54fc4b"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-11.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:41.799176+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "7c036c2a4d0c6bb3f587059ff66947e52be0c6f22fc7e46c8a163319c60b179e"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-01.zip",
+      "fetched_at": "2026-12-05T19:12:42.324136+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 35252,
+      "sha256": "a8129b0511a994933f804787f0cced3a3ac45840fb46e0e8ec2871f97fd67015"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-01.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:42.629331+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "bc0a1adc2912cefa108575343fd3fa1838133e063f762ee531139d41ce758502"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-02.zip",
+      "fetched_at": "2026-12-05T19:12:42.915318+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 34950,
+      "sha256": "766d85d11b77ed29f2bc1c3151f6afffff4f44bab8c717bfa014a57006ebcca5"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-02.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:43.289035+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "392a479a29de36460d1ccca82612da06b56478e8416300255ccb8faacf6aa44e"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-03.zip",
+      "fetched_at": "2026-12-05T19:12:43.674083+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 36562,
+      "sha256": "c5a0636e8d814176256ca2385b09662800457d80d3866040019d9bd51eabb150"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-03.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:44.175117+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "8b5d277e2b2dd9822f329bcd0dfd1b25be82bdeae428224ee9bf920d5053cedf"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-04.zip",
+      "fetched_at": "2026-12-05T19:12:44.619922+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 37063,
+      "sha256": "82f3a18372d8cc7b3e3b3230c930aef145824039e7e9c2a91853ad26512f606b"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-04.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:45.068538+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "bb5a78ea5d1ca87306523e482f3f5cdd9a1a3f7b2406d8c9a248cfae804ab435"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-01-05.zip",
+      "fetched_at": "2026-12-05T19:12:45.302608+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 32612,
+      "sha256": "423b170e1e07e4d90fd8edbcfd0a9ed96663b602f2bf875b73683c305ba78c1a"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-01-05.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:45.798588+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "e3d79f13b0c05f437730baf8117a843ef30a4348a995b56f4d6858c13d063ec4"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-06-29.zip",
+      "fetched_at": "2026-12-05T19:25:30.399362+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 34318,
+      "sha256": "6e7f7905c8744a555e967257d29b36e399f6def0334835f9e92435bb4dbbe562"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-06-29.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:25:30.893329+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "740ba06d615906a3ae6a80c1db641cb7d35ab02260f1224a4280953e63eb7091"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-11-30.zip",
+      "fetched_at": "2026-12-05T19:12:46.045426+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 35273,
+      "sha256": "1003dd538483880da49ec217019bc1ebbe37cca0f8dfd225d3c7ff877c9d3b7f"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/markPriceKlines/XAUUSDT/1m/XAUUSDT-1m-2026-11-30.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:46.340312+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "d94673633ae8c1a8dffdca7023162d847dcfeb14ec08b65f4f2a47a76c48ade3"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2025-12.zip",
+      "fetched_at": "2026-12-05T19:12:47.840767+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 417485,
+      "sha256": "aabe869ae9fed9633c7c3dd47cfab2508550c56fdc8d9ea60a1ae4f09d7f185c"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2025-12.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:48.532974+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "faee3eca5b9415f5e76a1364c500a529d75653d85194af68beb8ac0163c25e0c"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-01.zip",
+      "fetched_at": "2026-12-05T19:12:49.066265+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 817766,
+      "sha256": "2b550ddaf2e661d3ad7f7acbe92c42b110263ffbbf98b1afb28135e73464d459"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-01.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:49.880119+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "a53c6743ead2aaef5d0054565a1bb4175f0aaf43ca777a4e41c3058c12b20b73"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-02.zip",
+      "fetched_at": "2026-12-05T19:12:50.401302+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 728006,
+      "sha256": "4176169bf32f44ee91ac4e74cde33317bc39840b2e7c1364a13b732876039ad2"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-02.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:51.025068+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "ad64ca10ef5adcf4d2a854ba8869494e407371d3807e9ad0a605e9dc4218736b"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-03.zip",
+      "fetched_at": "2026-12-05T19:12:54.553013+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 805081,
+      "sha256": "a7455a2169007a8f8d5081e10b21663f4eb075bce429bb4d07b54f683e0bf18d"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-03.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:56.399034+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "6758ac2fd4580def821993e28407f8fd43002361987d61a63598e07f2841c103"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-04.zip",
+      "fetched_at": "2026-12-05T19:12:58.056137+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 725017,
+      "sha256": "f1a6444c59bd13cd4f4c964cbc023431899d9d15317834131a5d7561981b21b0"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-04.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:12:58.769221+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "f0b9d216bf9e161de29714d29230b0b71d82fc52d230d8bafd8d823ffeebd874"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-05.zip",
+      "fetched_at": "2026-12-05T19:12:59.422475+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 805713,
+      "sha256": "787c6db2a7fafa3e7ff4d6add34fd34a37f1f7c44efddb3d4a3d8e67194531ed"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-05.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:00.277181+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "5216c9f55dc540b798305d64028d133a7cb29aae7786db76e9d3efaa5daba3cf"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-06.zip",
+      "fetched_at": "2026-12-05T19:13:00.785904+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 792913,
+      "sha256": "95b8d46e7156181cb1cfecfa8ad8d3a87f2e5ab3cff42e2bc58c9c5d0bd56e88"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-06.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:01.422104+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "d09e74612d197a1ace04b59657345177231627ab85f363f519b7d246db65ae7b"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-07.zip",
+      "fetched_at": "2026-12-05T19:13:03.901517+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 835376,
+      "sha256": "76f41f19b079170ec0eacdb02461e17a1280ed23b736130511b0095d4a29719c"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-07.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:05.104557+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "47dadf9ed737cfc3e9f13b46cb4fb71e2d27cbe84c0f0258782516c4a27fd0f5"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-08.zip",
+      "fetched_at": "2026-12-05T19:13:08.730737+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 833727,
+      "sha256": "470d4aff5a2835d7c2f388fcb1b72ef9e5eb6ad27bbeb4fd38a68618f4608739"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-08.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:09.360270+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "c4841f6eb5b3dff45a527f0d9796bbe345390be2a9bc7ba2ea4e29cb987017f4"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-09.zip",
+      "fetched_at": "2026-12-05T19:13:09.923861+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 803339,
+      "sha256": "c845a24cf81863bb86a2cc2b55599b730650a219eda74c1cd416034375a7e81c"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-09.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:10.744112+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "153f5526ee1aac498656b4dc1fe9453aa87a374a2f146149779837c9b33b0398"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-10.zip",
+      "fetched_at": "2026-12-05T19:13:11.262536+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 824797,
+      "sha256": "c337d4b32bba43b45d2059e3a1c5e39d6cbc8d8905963f36abbffff57062a612"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-10.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:11.634064+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "1bcd4364259991e40cad4c8c3334adf9e85e4d2777f1baf622369737219d1e96"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-11.zip",
+      "fetched_at": "2026-12-05T19:13:12.280762+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 820234,
+      "sha256": "251ac6ddb3125923326bf72fbbfa868be9b4eb7d735d3bd524ef1e4e31759940"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-11.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:15.081127+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 89,
+      "sha256": "748405595470d37e0f5c4e4dbc876c41f855557b0b08aa2d320f4a13a3ffbe2b"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-01.zip",
+      "fetched_at": "2026-12-05T19:13:15.741613+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 28480,
+      "sha256": "fff003d0e90e2c412920e2dcb78d809734ec523dabe9f7faedf9ef0a750d68f0"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-01.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:18.107510+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "2c8a58675cb54f8e9c0d2ab99a42b215d3586a249be78f4d7d1a6d0cd6d3c916"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-02.zip",
+      "fetched_at": "2026-12-05T19:13:18.347339+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 28380,
+      "sha256": "195e850c910a129ecbc6479f0ae2005a2930c6e4bfd0a694743dbdf6d17bd78b"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-02.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:18.650580+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "634982e6f30f4eb0ca18ab8447976f95e8ce8202dcfd60642e94391217f7e8e8"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-03.zip",
+      "fetched_at": "2026-12-05T19:13:19.049870+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 29129,
+      "sha256": "50f0934ca4bbcdec6213cad6f5d997b86060234db870b6339176833bfb057d4b"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-03.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:19.530124+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "8837bc7a0e90588baf56d1a0ecbbd21eac2a304a88615d44b0222e364c53731e"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-04.zip",
+      "fetched_at": "2026-12-05T19:13:19.920549+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 28998,
+      "sha256": "6f7a9a4255876c180814c554846e2c04b8b8d9566c9de2d093097fb8f299aaaa"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-12-04.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:20.194561+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "39fb87b0bd48cf07f20a2b644bc54ef780da879a32ed1ce97e7440a65de7d9b5"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-01-05.zip",
+      "fetched_at": "2026-12-05T19:13:20.579795+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 26370,
+      "sha256": "71ad5912d2da610301a1287a3f4675f20448db83a639e2cb071be4cefd099d8d"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-01-05.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:21.056473+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "d0a9ff5745a3dbf0c56cc4fbcb5d36ad2828c7beb09c42769a8e48301ae75c7e"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-06-29.zip",
+      "fetched_at": "2026-12-05T19:25:38.253331+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 28397,
+      "sha256": "04fc923f78d62f72f76d0278ebfb4fbc3bb95b41e0cef23e445e1e7a79455ad3"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-06-29.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:25:38.720049+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "90b59049e8862317c335d13e4904dafec54d9b505a886d1bbbab00bf1688998d"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-11-30.zip",
+      "fetched_at": "2026-12-05T19:13:21.427805+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 28609,
+      "sha256": "e8ab60426751db02a4be75dfb0fac0e81324e991c92866e76057a3f5030650ac"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/premiumIndexKlines/XAUUSDT/1m/XAUUSDT-1m-2026-11-30.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:25.899709+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "4c6ce0c450e95ef00b8df8223227d61d7074132f8e2ca517246252909763d7e2"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2025-12.zip",
+      "fetched_at": "2026-12-05T19:13:26.370484+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1021,
+      "sha256": "871c39856aa1b9e3236d46bc078c41061dfdec8462214a6799fbbe4526bf8dbb"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2025-12.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:26.608496+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 98,
+      "sha256": "5ef26d260f8df067d7e16981108019aa278b9446efaf374e81cb37a46341011a"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-01.zip",
+      "fetched_at": "2026-12-05T19:13:27.861447+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1354,
+      "sha256": "8d9e53a33ca45c89607ec2db1a766a57ce8e7422d6269e592fa7af67d8e39fb6"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-01.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:28.228263+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 98,
+      "sha256": "8240abf8cde90014afc3ce68b3b72117fb76dbaf8a04335ce0d34d35dd36cebb"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-02.zip",
+      "fetched_at": "2026-12-05T19:13:28.498596+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1203,
+      "sha256": "a645dafaee6561bb6afaf497973cb70d00a40ffcf3a5c645c2c52f26e97b8cda"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-02.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:28.901983+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 98,
+      "sha256": "28235573edda6def96a43c894b9dc20a8e356981b86d85bbee3d482e025cbec0"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-03.zip",
+      "fetched_at": "2026-12-05T19:13:29.275231+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1324,
+      "sha256": "6758ac547abf8f2ff559da0f202f26f05934268ac3279d91993586fb1939cb9d"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-03.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:29.571071+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 98,
+      "sha256": "7d0b91c23667557bc26ab4b96ff9998995ef2690405b010a36b7d2ec9bf95836"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-04.zip",
+      "fetched_at": "2026-12-05T19:13:29.970990+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1316,
+      "sha256": "5de19d9e92015cb56d0d1f54435a5c8dbc0232c6e28d31ca9941bbc2a7be9c44"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-04.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:30.358924+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 98,
+      "sha256": "04e60093f25a71b79ba918ddcc99bf34cbfc8d13a0f2c00d9bdbdf037e596452"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-05.zip",
+      "fetched_at": "2026-12-05T19:13:30.747870+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1306,
+      "sha256": "2522e1c74286e7248ca09d428531ef7ea76e13e5df3a2d1188be6d87fc18526d"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-05.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:31.116259+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 98,
+      "sha256": "bab9e8ba8aa3a6f1502793d7a23439070ca503c34608353ce7ebecb374af1d85"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-06.zip",
+      "fetched_at": "2026-12-05T19:13:31.523202+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1285,
+      "sha256": "29467081b6ab8c784fd8da6dd775958af61b27a093c877c1f8ccb765061b5b14"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-06.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:31.765308+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 98,
+      "sha256": "33e384636b0e195e5465fb28ce79e2a9b26e6b120de5b93069eb1d5669b0f60f"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-07.zip",
+      "fetched_at": "2026-12-05T19:13:32.046810+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1211,
+      "sha256": "f7ca02a0919b146ff64a8ae0d1337b83f4f0560cd8ddcbcbed4bf291f449a0e5"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-07.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:36.413919+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 98,
+      "sha256": "be8faac8ced6083a8da2af1164dd6ea76c66d86561b15df307f99649c6c74fcd"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-08.zip",
+      "fetched_at": "2026-12-05T19:13:36.888614+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1122,
+      "sha256": "dd267d6081d7cbafce8672fd9cfe476aac79203e607f755ab2486f0fd121bece"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-08.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:37.293381+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 98,
+      "sha256": "1fd7583b81a877c81b5b1b8d2ab6b553db335a3c56fb3be7ce73281af0e3a33f"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-09.zip",
+      "fetched_at": "2026-12-05T19:13:37.511535+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1370,
+      "sha256": "d445025c0749d0428afc07c1f8251c5c66da65ec53cc2f982fa79b82ca2ffc5c"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-09.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:37.896459+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 98,
+      "sha256": "967cac7bf6098e14f2557f2335545ae300158e8b5635b46959b03df47a0a80b6"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-10.zip",
+      "fetched_at": "2026-12-05T19:13:38.113750+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1282,
+      "sha256": "c5481228451ff43cd9dc746fe920f5d437e33c8ab020d8cff79dc4cc512549cd"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-10.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:38.504006+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 98,
+      "sha256": "880ea64c1849a342280f1c1d097fb9ac1788a76eabf948c142d5452ccbf8791c"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-11.zip",
+      "fetched_at": "2026-12-05T19:13:38.716060+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1282,
+      "sha256": "d186db73aa7522a2d75347a0cc323db2d0d89966e28ff39828d9dcc6fee922e8"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-11.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:39.164686+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 98,
+      "sha256": "b6912144ccc41150c537adf04e89a393b12bbe1e53e546ad89ac997eb086e9d9"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-12.zip",
+      "fetched_at": "2026-12-05T19:13:39.530788+00:00",
+      "status": "error",
+      "error": "HTTP Error 404: Not Found"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-01.zip",
+      "fetched_at": "2026-12-05T19:13:27.861447+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1354,
+      "sha256": "8d9e53a33ca45c89607ec2db1a766a57ce8e7422d6269e592fa7af67d8e39fb6"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/fundingRate/XAUUSDT/XAUUSDT-fundingRate-2026-01.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:13:28.228263+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 98,
+      "sha256": "8240abf8cde90014afc3ce68b3b72117fb76dbaf8a04335ce0d34d35dd36cebb"
+    },
+    {
+      "url": "https://fapi.binance.com/fapi/v1/fundingRate?symbol=XAUUSDT&startTime=1782259200000&endTime=1782345599999&limit=1000",
+      "fetched_at": "2026-12-05T19:13:43.829615+00:00",
+      "status": "error",
+      "error": "<urlopen error timed out>"
+    },
+    {
+      "url": "https://fapi.binance.com/fapi/v1/fundingRate?symbol=XAUUSDT&startTime=1796083200000&endTime=1796428799999&limit=1000",
+      "fetched_at": "2026-12-05T19:13:53.846864+00:00",
+      "status": "error",
+      "error": "<urlopen error timed out>"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/5m/XAUUSDT-5m-2026-11-30.zip",
+      "fetched_at": "2026-12-05T19:14:06.184939+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 13596,
+      "sha256": "b321a4f90537052bd7c819ecd9e9f997063537377ee603294a4e6cd2334d3a13"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/5m/XAUUSDT-5m-2026-11-30.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:14:06.569496+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "9e2c3df3b5ef4b89edce54c4e918814da60104aff58812830eacf77837514279"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/15m/XAUUSDT-15m-2026-11-30.zip",
+      "fetched_at": "2026-12-05T19:14:08.759214+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 5006,
+      "sha256": "ff8e216385812ad0ac7996f684d673e1c62862a8395527c88ebf67540c624b40"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/15m/XAUUSDT-15m-2026-11-30.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:14:09.128192+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 93,
+      "sha256": "477f51ccef20c149aab4b202ff85a32879999ba988953ae5f9e793a418434010"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/1h/XAUUSDT-1h-2026-11-30.zip",
+      "fetched_at": "2026-12-05T19:14:11.398691+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 1552,
+      "sha256": "bbc208bde24a2733ea6cb5f44016272a3d0d2a4d4e2588dfa6c6488b8672f9ef"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/1h/XAUUSDT-1h-2026-11-30.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:14:11.795119+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "f21314d774c85dcae8f2dae997e5d45ced4b085054fc742b9d59e2a2612e2aa9"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/4h/XAUUSDT-4h-2026-11-30.zip",
+      "fetched_at": "2026-12-05T19:14:14.087902+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 631,
+      "sha256": "f6a6ff26d6b9df56615ae0fb89823147fb943e6ea92fe364a84f6eb672732dd5"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/4h/XAUUSDT-4h-2026-11-30.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:14:14.511886+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "ce24b2490a37ea3169be3d15708fbf868d4dcf55971127dc825c19568175cb7f"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/1d/XAUUSDT-1d-2026-11-30.zip",
+      "fetched_at": "2026-12-05T19:14:16.545798+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 354,
+      "sha256": "207497ab3fb5fb86f4a306d7dd1820cd6f172335b850bbb75e2256605c5943d0"
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/XAUUSDT/1d/XAUUSDT-1d-2026-11-30.zip.CHECKSUM",
+      "fetched_at": "2026-12-05T19:14:16.935471+00:00",
+      "status": "ok",
+      "http_status": 200,
+      "bytes": 92,
+      "sha256": "526df5a69f55694488559b7b0372e9e7d89d66bf6824067b35086ec7cb202e44"
+    }
+  ],
+  "resources": {
+    "requests": 6,
+    "download_bytes": 100327,
+    "offline": false
+  },
+  "config_sha256": "63ddbd78feb443f3d5be5e1fae797395426156827aa25c560f3ce35088c872d6"
+}
