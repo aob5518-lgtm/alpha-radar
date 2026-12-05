@@ -1,0 +1,19 @@
+{"archives": {"klines": {"unique_rows": 516475, "cross_file_duplicates": 4320, "conflicts": 0}, "indexPriceKlines": {"unique_rows": 516475, "cross_file_duplicates": 2880, "conflicts": 0}, "markPriceKlines": {"unique_rows": 516475, "cross_file_duplicates": 2880, "conflicts": 0}, "premiumIndexKlines": {"unique_rows": 516475, "cross_file_duplicates": 2880, "conflicts": 0}, "funding": {"unique_rows": 2127, "cross_file_duplicates": 186, "conflicts": 0, "sum_rates_decimal": "0.11677058"}}}
+       22.94 real        14.35 user         8.38 sys
+            28459008  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                1989  page reclaims
+                  71  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 510  voluntary context switches
+                5558  involuntary context switches
+        232424111020  instructions retired
+         49773217401  cycles elapsed
+            16712208  peak memory footprint

@@ -4,7 +4,8 @@
     "engine.py",
     "study.py",
     "test_phase1.py",
-    "verify.py"
+    "verify.py",
+    "reproduce.py"
   ],
   "pythonVersion": "3.12",
   "typeCheckingMode": "strict",

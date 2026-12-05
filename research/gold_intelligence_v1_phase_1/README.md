@@ -23,6 +23,7 @@ python research/gold_intelligence_v1_phase_1/verify.py --data-only
 pytest -q research/gold_intelligence_v1 research/gold_intelligence_v1_phase_1
 python research/gold_intelligence_v1_phase_1/study.py
 python research/gold_intelligence_v1_phase_1/verify.py
+python research/gold_intelligence_v1_phase_1/reproduce.py
 ```
 
 `data.py --offline` replays immutable cached bytes, including recorded failures, without

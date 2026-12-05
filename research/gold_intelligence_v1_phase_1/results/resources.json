@@ -1,0 +1,57 @@
+{
+  "host": "local macOS research workspace; no production resources",
+  "recorded_runs": {
+    "data_final": {
+      "wall_seconds": 41.64,
+      "user_seconds": 37.81,
+      "sys_seconds": 1.25,
+      "max_rss_bytes": 111034368,
+      "log_sha256": "172e7bcaf30256d6700f48a9e4a70d022871e241c8a5407dabc6b81d6bafe78b"
+    },
+    "first_study": {
+      "wall_seconds": 119.39,
+      "user_seconds": 117.81,
+      "sys_seconds": 0.98,
+      "max_rss_bytes": 407158784,
+      "log_sha256": "ea10f8aa96735bbd6d0bafaf1abd53a9edd76640aae0136f8ddb3fab7bf41835"
+    },
+    "independent_data": {
+      "wall_seconds": 22.94,
+      "user_seconds": 14.35,
+      "sys_seconds": 8.38,
+      "max_rss_bytes": 28459008,
+      "log_sha256": "a2fcf70786b56041b771172067e9d55498bd1a180227a7ee69e167bfa9eda7bf"
+    },
+    "independent_full": {
+      "wall_seconds": 28.91,
+      "user_seconds": 20.51,
+      "sys_seconds": 8.27,
+      "max_rss_bytes": 50118656,
+      "log_sha256": "6ab5673dbe5726e8a4f68e8a2e34adea4210cc10174011ae764423bff899f7c8"
+    },
+    "repeat_study": {
+      "wall_seconds": 118.74,
+      "user_seconds": 117.36,
+      "sys_seconds": 0.86,
+      "max_rss_bytes": 422100992,
+      "log_sha256": "67f34e44b6b8c13acfc2838c4a2b66e9037078a8e0800a7439bb9aa79f0f289b"
+    }
+  },
+  "network": {
+    "initial_requests": 181,
+    "initial_bytes": 51957080,
+    "repair_requests": 6,
+    "repair_bytes": 100327,
+    "recorded_total_requests": 189,
+    "recorded_total_bytes": 52116184,
+    "interrupted_preparation_requests": 2,
+    "interrupted_preparation_bytes": 58777,
+    "reconciled_against_unique_cache_metadata": true
+  },
+  "disk_bytes": {
+    "raw": 52174452,
+    "data": 215915179,
+    "results": 12376825
+  },
+  "limitations": "Initial full audit wall/RSS and preliminary debugging total not captured; totals above are recorded runs only. CI resource billing not inferred."
+}

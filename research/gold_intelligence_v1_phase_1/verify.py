@@ -12,7 +12,7 @@ import sqlite3
 import tempfile
 import zipfile
 from collections import defaultdict
-from decimal import Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from pathlib import Path
 from typing import cast
 
@@ -99,7 +99,7 @@ def archive_duplicates() -> dict[str, object]:
     return result
 
 
-def replay() -> dict[str, object]:
+def replay(with_market_data: bool = False) -> dict[str, object]:
     payload = json.loads((ROOT / "results/study.json").read_text())
     assert sha(ROOT / "results/trades.jsonl.gz") == payload["ledger_sha256"]
     cash: dict[tuple[str, str], Decimal] = defaultdict(lambda: D(10000))
@@ -107,15 +107,37 @@ def replay() -> dict[str, object]:
     previous_exit: dict[tuple[str, str], int] = {}
     n = 0
     max_rounding_error = D(0)
+    settlements: list[tuple[int, Decimal]] = []
+    settlement_opens: dict[int, Decimal] = {}
+    if with_market_data:
+        with (ROOT / "data/funding.csv").open() as f:
+            settlements = [(int(r["event_time"]), D(r["rate"])) for r in csv.DictReader(f)]
+        needed = {t // 60000 * 60000 for t, _ in settlements}
+        with (ROOT / "data/klines.csv").open() as f:
+            for r in csv.DictReader(f):
+                if int(r["open_time"]) in needed:
+                    settlement_opens[int(r["open_time"])] = D(r["open"])
+
+    def rate(scenario: str, t: int) -> Decimal:
+        # Independent dated fee table, not imported from the execution implementation.
+        if scenario in ("A", "D") or t < 1770170400000:
+            return D("0.0005")
+        if t < 1774922400000:
+            return D("0.00025") if scenario == "B" else D("0.000225")
+        return D("0.0004") if scenario == "B" else D("0.00036")
+
     with gzip.open(ROOT / "results/trades.jsonl.gz", "rt") as f:
         for line in f:
             r = json.loads(line)
             key = (str(r["cell"]), str(r["fold"]))
             qty, entry, exit_price = D(r["quantity"]), D(r["entry"]), D(r["exit"])
+            scenario = key[0].split("/")[2]
+            entry_t, exit_t = int(r["entry_t"]), int(r["exit_t"])
             assert qty > 0 and qty % D("0.001") == 0
             assert qty <= D(r["requested_quantity"])
             assert D(r["theoretical_stop_risk"]) <= D(r["risk_budget"])
             assert qty * entry <= cash[key]
+            assert D(r["risk_budget"]) == cash[key] * D("0.0025")
             assert int(r["entry_t"]) == int(r["signal_t"]) + 60000
             assert int(r["exit_t"]) >= int(r["entry_t"])
             assert int(r["entry_t"]) > previous_exit.get(key, 0)
@@ -131,6 +153,43 @@ def replay() -> dict[str, object]:
             assert cash[key] == D(r["cash_after"])
             assert abs(float(net / D(r["theoretical_stop_risk"])) - r["net_R"]) < 1e-10
             assert r["config_sha256"] == payload["manifest"]["config_sha256"]
+            assert r["cost_erratum_sha256"] == payload["manifest"]["cost_erratum_sha256"]
+            expected_fees = (qty * entry * rate(scenario, entry_t)).quantize(Q) + (
+                qty * exit_price * rate(scenario, exit_t)
+            ).quantize(Q)
+            assert expected_fees == D(r["fees"])
+            expected_bnb = sum(
+                (
+                    (qty * price * D("0.00002")).quantize(Q)
+                    for t, price in [(entry_t, entry), (exit_t, exit_price)]
+                    if scenario == "C" and t >= 1770170400000
+                ),
+                D(0),
+            )
+            assert expected_bnb == D(r["bnb_cost"])
+            for direction, reference, price, is_exit in [
+                (r["side"], D(r["reference_entry"]), entry, False),
+                (-r["side"], D(r["reference_exit"]), exit_price, True),
+            ]:
+                bp = 31 if scenario == "D" else 3
+                if scenario == "D" and is_exit and r["reason"] in ("stop", "cap", "gap_data_stop"):
+                    bp += 50
+                expected_price = reference * (1 + D(direction) * D(bp) / 10000)
+                expected_price = (expected_price / D("0.01")).to_integral_value(
+                    rounding=ROUND_CEILING if direction > 0 else ROUND_FLOOR
+                ) * D("0.01")
+                assert price == expected_price
+            if with_market_data:
+                funding = D(0)
+                for event, actual_rate in settlements:
+                    if entry_t < event < exit_t // 60000 * 60000 + 60000:
+                        signed = D(r["side"]) * actual_rate
+                        if scenario == "D":
+                            signed = max(signed, D("0.001"))
+                        funding += (
+                            qty * settlement_opens[event // 60000 * 60000] * signed
+                        ).quantize(Q)
+                assert funding == D(r["funding_cost"])
             previous_exit[key] = int(r["exit_t"])
             count[key] += 1
             n += 1
@@ -151,6 +210,7 @@ def replay() -> dict[str, object]:
         "fold_cells": len(payload["walk_forward"]),
         "maximum_reference_rounding_error": str(max_rounding_error),
         "all_assertions_passed": True,
+        "actual_funding_replayed_from_normalized_sources": with_market_data,
     }
 
 
@@ -163,7 +223,7 @@ if __name__ == "__main__":
     if not args.ledgers_only:
         result["archives"] = archive_duplicates()
     if not args.data_only:
-        result["ledgers"] = replay()
+        result["ledgers"] = replay(with_market_data=not args.ledgers_only)
     name = (
         "independent_data.json"
         if args.data_only
