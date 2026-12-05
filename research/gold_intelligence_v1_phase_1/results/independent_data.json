@@ -1,0 +1,30 @@
+{
+  "archives": {
+    "klines": {
+      "unique_rows": 516475,
+      "cross_file_duplicates": 4320,
+      "conflicts": 0
+    },
+    "indexPriceKlines": {
+      "unique_rows": 516475,
+      "cross_file_duplicates": 2880,
+      "conflicts": 0
+    },
+    "markPriceKlines": {
+      "unique_rows": 516475,
+      "cross_file_duplicates": 2880,
+      "conflicts": 0
+    },
+    "premiumIndexKlines": {
+      "unique_rows": 516475,
+      "cross_file_duplicates": 2880,
+      "conflicts": 0
+    },
+    "funding": {
+      "unique_rows": 2127,
+      "cross_file_duplicates": 186,
+      "conflicts": 0,
+      "sum_rates_decimal": "0.11677058"
+    }
+  }
+}

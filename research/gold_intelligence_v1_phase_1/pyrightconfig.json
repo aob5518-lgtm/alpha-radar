@@ -1,0 +1,14 @@
+{
+  "include": [
+    "data.py",
+    "engine.py",
+    "study.py",
+    "test_phase1.py",
+    "verify.py"
+  ],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "strict",
+  "extraPaths": [
+    "../gold_intelligence_v1"
+  ]
+}
