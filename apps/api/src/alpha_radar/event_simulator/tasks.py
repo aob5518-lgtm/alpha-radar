@@ -19,7 +19,9 @@ async def sync_simulation() -> dict[str, int]:
         return {}
     try:
         async with async_session_factory() as session:
-            result = await process_tick(session)
+            result = await process_tick(
+                session, ordinary_enabled=settings.event_ordinary_signals_enabled
+            )
         async with Redis.from_url(settings.redis_url, socket_timeout=1) as redis:  # pyright: ignore[reportUnknownMemberType]
             await redis.set(LAST_TICK_KEY, datetime.now(UTC).isoformat(), ex=180)
         if any(result.values()):

@@ -5,6 +5,7 @@ from uuid import UUID
 import structlog
 from sqlalchemy import select, update
 
+from alpha_radar.config import get_settings
 from alpha_radar.db.session import async_session_factory, engine
 from alpha_radar.event_alerts.early_dispatch import run_early_dispatch
 from alpha_radar.event_alerts.models import PushDevice, SignalAlert, SignalDelivery
@@ -91,7 +92,12 @@ async def run_dispatch() -> None:
         async with async_session_factory() as db:
             now = datetime.now(UTC)
             push_available = bool(public_key())
-            await enqueue(db, now, push_available)
+            await enqueue(
+                db,
+                now,
+                push_available,
+                ordinary_enabled=get_settings().event_ordinary_signals_enabled,
+            )
             if not push_available:
                 await db.commit()
                 return

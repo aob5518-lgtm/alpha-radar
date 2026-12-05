@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import Table, select
+import structlog
+from sqlalchemy import Table, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +19,12 @@ from alpha_radar.market_data.models import (
     MarketInstrument,
     MarketQuote,
 )
+
+logger = structlog.get_logger(__name__)
+
+
+def _utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 class MarketDataRepository:
@@ -176,6 +183,7 @@ class MarketDataRepository:
         identity = ["provider", "market_instrument_id", "interval", "open_time"]
         for offset in range(0, len(rows), 200):
             chunk = rows[offset : offset + 200]
+            revisions = await self._index_price_revisions(chunk)
             statement = insert_factory(table).values(chunk)
             excluded = statement.excluded
             statement = statement.on_conflict_do_update(
@@ -183,6 +191,59 @@ class MarketDataRepository:
                 set_={key: getattr(excluded, key) for key in chunk[0] if key not in set(identity)},
             )
             await self.session.execute(statement)
+            for revision in revisions:
+                logger.info("binance_index_minute_price_revision_observed", **revision)
+
+    async def _index_price_revisions(self, rows: list[dict[str, Any]]) -> list[dict[str, str]]:
+        incoming: dict[tuple[UUID, datetime], dict[str, Any]] = {
+            (row["market_instrument_id"], _utc(row["open_time"])): row
+            for row in rows
+            if row["provider"] == "binance_index"
+            and row["interval"] == MarketInterval.ONE_MINUTE
+            and row.get("is_closed") is True
+        }
+        if not incoming:
+            return []
+        existing = await self.session.execute(
+            select(
+                MarketCandle.market_instrument_id,
+                MarketCandle.open_time,
+                MarketCandle.open,
+                MarketCandle.close,
+                MarketCandle.ingested_at,
+            ).where(
+                MarketCandle.provider == "binance_index",
+                MarketCandle.interval == MarketInterval.ONE_MINUTE,
+                MarketCandle.is_closed.is_(True),
+                tuple_(MarketCandle.market_instrument_id, MarketCandle.open_time).in_(
+                    list(incoming)
+                ),
+            )
+        )
+        revisions: list[dict[str, str]] = []
+        for (
+            instrument_id,
+            open_time,
+            previous_open,
+            previous_close,
+            previous_ingested_at,
+        ) in existing:
+            row = incoming[(instrument_id, _utc(open_time))]
+            if (previous_open, previous_close) != (row["open"], row["close"]):
+                revisions.append(
+                    {
+                        "market_instrument_id": str(instrument_id),
+                        "open_time": _utc(open_time).isoformat(),
+                        "close_time": _utc(row["close_time"]).isoformat(),
+                        "previous_open": str(previous_open),
+                        "previous_close": str(previous_close),
+                        "incoming_open": str(row["open"]),
+                        "incoming_close": str(row["close"]),
+                        "previous_ingested_at": _utc(previous_ingested_at).isoformat(),
+                        "incoming_ingested_at": _utc(row["ingested_at"]).isoformat(),
+                    }
+                )
+        return revisions
 
     async def commit(self) -> None:
         await self.session.commit()

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.errors import AppError
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
-from alpha_radar.event_contracts.shadow_rules import SETTLEMENT_VERSION
+from alpha_radar.event_contracts.shadow_rules import ORDINARY_MIN, SETTLEMENT_VERSION
 from alpha_radar.event_contracts.shadow_rules import VERSION as SIGNAL_VERSION
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment
 from alpha_radar.event_contracts.strategy import utc
@@ -18,12 +18,48 @@ from alpha_radar.event_simulator.rules import (
     RATIO,
     SimulationStats,
     cash_result,
+    eligibility,
     frozen_assessment,
+    is_ordinary,
     roll_day,
     settled_outcome,
     stake_for,
 )
-from alpha_radar.event_simulator.schemas import PAYOUT_SOURCE, VERSION, SimulationSettings
+from alpha_radar.event_simulator.schemas import (
+    PAYOUT_SOURCE,
+    VERSION,
+    DecisionReason,
+    SimulationCohort,
+    SimulationSettings,
+)
+
+
+def build_run(
+    settings: SimulationSettings, now: datetime, cohort: SimulationCohort
+) -> SimulationSession:
+    amount = settings.starting_bankroll
+    return SimulationSession(
+        cohort=cohort,
+        created_at=now,
+        started_at=now,
+        accept_after=now,
+        status="running",
+        starting_bankroll=amount,
+        current_bankroll=amount,
+        max_bankroll=amount,
+        max_drawdown=Decimal(0),
+        day=now.date(),
+        day_start_bankroll=amount,
+        risk_loss_count=0,
+        cooldown_until=None,
+        strategy_version=VERSION,
+        signal_version=SIGNAL_VERSION,
+        settlement_version=SETTLEMENT_VERSION,
+        settings_snapshot=settings.model_dump(mode="json"),
+        stats=SimulationStats().model_dump(mode="json"),
+        total_bets=0,
+        settled_bets=0,
+    )
 
 
 async def new_run(
@@ -50,28 +86,7 @@ async def new_run(
             episode.ended_at = now
             episode.end_reason = "session_archived"
         await session.flush()
-    amount = settings.starting_bankroll
-    run = SimulationSession(
-        created_at=now,
-        started_at=now,
-        accept_after=now,
-        status="running",
-        starting_bankroll=amount,
-        current_bankroll=amount,
-        max_bankroll=amount,
-        max_drawdown=Decimal(0),
-        day=now.date(),
-        day_start_bankroll=amount,
-        risk_loss_count=0,
-        cooldown_until=None,
-        strategy_version=VERSION,
-        signal_version=SIGNAL_VERSION,
-        settlement_version=SETTLEMENT_VERSION,
-        settings_snapshot=settings.model_dump(mode="json"),
-        stats=SimulationStats().model_dump(mode="json"),
-        total_bets=0,
-        settled_bets=0,
-    )
+    run = build_run(settings, now, "strong")
     session.add(run)
     await session.commit()
     return run
@@ -186,7 +201,56 @@ def settle_bet(
     return True
 
 
-async def process_tick(session: AsyncSession, *, at: datetime | None = None) -> dict[str, int]:
+async def process_ordinary(
+    repo: SimulatorRepository, strong: SimulationSession, now: datetime
+) -> int:
+    run = await repo.current("ordinary")
+    if run is None:
+        settings = SimulationSettings.model_validate(strong.settings_snapshot).model_copy(
+            update={"allow_regular_signals": True, "minimum_score": ORDINARY_MIN}
+        )
+        repo.session.add(build_run(settings, now, "ordinary"))
+        return 0
+    if run.status != "running":
+        return 0
+    roll_day(run, now)
+    settings = SimulationSettings.model_validate(run.settings_snapshot)
+    stats = SimulationStats.model_validate(run.stats)
+    active = await repo.active(run.id)
+    opened = 0
+    for signal in await repo.undecided(run, now):
+        assessment = frozen_assessment(signal)
+        reason: DecisionReason = "invalid_signal"
+        if assessment and is_ordinary(signal):
+            reason = eligibility(run, settings, signal, assessment, active, now)
+            if reason == "opened":
+                if await repo.has_closed_trigger(signal):
+                    bet = open_bet(run, settings, signal, assessment, now)
+                    repo.session.add(bet)
+                    active.append(bet)
+                    run.total_bets += 1
+                    stats.opened(bet)
+                    opened += 1
+                else:
+                    reason = "invalid_signal"
+        if signal.symbol in ("BTCUSDT", "ETHUSDT"):
+            repo.session.add(
+                SimulationDecision(
+                    simulation_session_id=run.id,
+                    event_signal_id=signal.id,
+                    symbol=signal.symbol,
+                    horizon_minutes=signal.horizon_minutes,
+                    reason=reason,
+                    decided_at=now,
+                )
+            )
+    run.stats = stats.model_dump(mode="json")
+    return opened
+
+
+async def process_tick(
+    session: AsyncSession, *, at: datetime | None = None, ordinary_enabled: bool = False
+) -> dict[str, int]:
     repo = SimulatorRepository(session)
     await repo.lock()
     now = at or datetime.now(UTC)
@@ -224,13 +288,17 @@ async def process_tick(session: AsyncSession, *, at: datetime | None = None) -> 
         pending_shadow = bool(episode and await recovery.pending_shadow(session, run.id))
         for signal in await repo.undecided(run, now):
             assessment = frozen_assessment(signal)
-            reason = (
-                recovery.decision(
+            reason: DecisionReason = "invalid_signal"
+            if assessment:
+                reason = recovery.decision(
                     run, settings, signal, assessment, active, now, switch, episode, pending_shadow
                 )
-                if assessment
-                else "invalid_signal"
-            )
+                if (
+                    ordinary_enabled
+                    and is_ordinary(signal)
+                    and reason in ("opened", "shadow_opened")
+                ):
+                    reason = "signal_not_strong"
             if reason in ("opened", "shadow_opened") and not await repo.has_closed_trigger(signal):
                 reason = "invalid_signal"
             if reason == "opened" and assessment:
@@ -260,11 +328,15 @@ async def process_tick(session: AsyncSession, *, at: datetime | None = None) -> 
                     )
                 )
         run.stats = stats.model_dump(mode="json")
+    ordinary_opened = await process_ordinary(repo, run, now) if run and ordinary_enabled else 0
     await session.commit()
-    return {
+    result = {
         "opened": opened,
         "settled": settled,
         "skipped": skipped,
         "shadow_opened": shadow_opened,
         "shadow_settled": shadow_settled,
     }
+    if ordinary_enabled:
+        result["ordinary_opened"] = ordinary_opened
+    return result

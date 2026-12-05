@@ -11,6 +11,7 @@ from alpha_radar.event_contracts.strategy import Horizon
 
 Market = Literal["BTCUSDT", "ETHUSDT"]
 SessionStatus = Literal["running", "paused", "archived"]
+SimulationCohort = Literal["strong", "ordinary"]
 BetStatus = Literal["active", "win", "loss", "void"]
 DecisionReason = Literal[
     "opened",
@@ -219,6 +220,16 @@ class RecoveryView(BaseModel):
     history: list[ShadowBetView]
 
 
+class OrdinarySimulationSummary(BaseModel):
+    session_id: UUID
+    started_at: datetime
+    status: SessionStatus
+    starting_bankroll: Decimal
+    current_bankroll: Decimal
+    total_bets: int
+    performance: Performance
+
+
 class SimulatorState(BaseModel):
     last_tick_at: datetime | None = None
     current_session_id: UUID | None
@@ -237,6 +248,7 @@ class SimulatorState(BaseModel):
     equity: list[EquityPoint]
     decisions: list[Decision]
     recovery: RecoveryView | None = None
+    ordinary: OrdinarySimulationSummary | None = None
 
 
 class NewSimulation(BaseModel):
