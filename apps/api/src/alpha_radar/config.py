@@ -129,6 +129,7 @@ class Settings(BaseSettings):
     event_contracts_enabled: bool = False
     event_signal_shadow_enabled: bool = False
     event_simulator_enabled: bool = False
+    event_ordinary_signals_enabled: bool = False
     event_simulator_admin_token: SecretStr = SecretStr("")
     event_alerts_enabled: bool = False
     event_push_enabled: bool = False

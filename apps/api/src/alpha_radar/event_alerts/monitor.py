@@ -93,7 +93,7 @@ async def read_monitor(db: AsyncSession, redis: Redis, now: datetime) -> Monitor
                     and signal.symbol == symbol
                     and signal.horizon_minutes == horizon
                     and (direction == "higher" or direction == "lower")
-                    and (expiry := reference_expiry(signal, now)) is not None
+                    and (expiry := reference_expiry(signal, now, allow_ordinary=True)) is not None
                     and (deadline := min(expiry, utc(alert.expires_at))) > now
                 ):
                     view.confirmed = ConfirmedSignal(

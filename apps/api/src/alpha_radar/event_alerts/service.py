@@ -4,7 +4,7 @@ from uuid import UUID
 
 import structlog
 from pydantic import BaseModel
-from sqlalchemy import Select, select
+from sqlalchemy import Select, and_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,9 +12,11 @@ from alpha_radar.config import get_settings
 from alpha_radar.event_alerts.models import AlertActivation, PushDevice, SignalAlert, SignalDelivery
 from alpha_radar.event_alerts.push import key_string
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
-from alpha_radar.event_contracts.shadow_rules import STRONG_MIN, VERSION
+from alpha_radar.event_contracts.shadow_rules import FRESHNESS, ORDINARY_MIN, STRONG_MIN, VERSION
 from alpha_radar.event_contracts.strategy import utc
 from alpha_radar.event_simulator.recovery_views import LiveRecoveryMode, live_status
+from alpha_radar.event_simulator.repository import SimulatorRepository
+from alpha_radar.event_simulator.rules import frozen_assessment, is_ordinary
 from alpha_radar.event_simulator.schemas import DecisionReason
 
 MAX_DEVICES = 8
@@ -29,24 +31,38 @@ def alerts_enabled() -> bool:
     return settings.event_alerts_enabled and settings.event_signal_shadow_enabled
 
 
-def reference_expiry(signal: EventShadowSignal, now: datetime) -> datetime | None:
+def reference_expiry(
+    signal: EventShadowSignal, now: datetime, *, allow_ordinary: bool = False
+) -> datetime | None:
     seconds = WINDOWS.get(signal.horizon_minutes)
+    ordinary = allow_ordinary and is_ordinary(signal)
     if (
         signal.version != VERSION
         or signal.symbol not in ("BTCUSDT", "ETHUSDT")
         or seconds is None
         or signal.result != "pending"
-        or signal.score < STRONG_MIN
         or signal.direction not in ("higher", "lower")
-        or signal.assessment.get("state") != f"STRONG_{signal.direction.upper()}"
+        or (
+            not ordinary
+            and (
+                signal.score < STRONG_MIN
+                or signal.assessment.get("state") != f"STRONG_{signal.direction.upper()}"
+            )
+        )
         or utc(signal.generated_at) > now
     ):
         return None
     deadline = min(utc(signal.expires_at), utc(signal.generated_at) + timedelta(seconds=seconds))
+    if ordinary:
+        if frozen_assessment(signal) is None:
+            return None
+        deadline = min(deadline, utc(signal.confirmed_at) + FRESHNESS)
     return deadline if now < deadline else None
 
 
-async def enqueue(db: AsyncSession, now: datetime, push_available: bool) -> int:
+async def enqueue(
+    db: AsyncSession, now: datetime, push_available: bool, *, ordinary_enabled: bool = False
+) -> int:
     # The first enabled worker tick is the activation boundary. This persists
     # across worker restarts and excludes signals from the legacy rollout.
     await db.execute(
@@ -54,6 +70,23 @@ async def enqueue(db: AsyncSession, now: datetime, push_available: bool) -> int:
     )
     started = await db.scalar(select(AlertActivation.activated_at).where(AlertActivation.id == 1))
     assert started is not None
+    repo = SimulatorRepository(db)
+    ordinary_run = await repo.current("ordinary") if ordinary_enabled else None
+    strong_scope = and_(
+        EventShadowSignal.score >= STRONG_MIN,
+        EventShadowSignal.assessment["state"].as_string().in_(ACTIVE_STATES),
+    )
+    scope = strong_scope
+    if ordinary_run is not None:
+        scope = or_(
+            strong_scope,
+            and_(
+                EventShadowSignal.confirmed_at >= ordinary_run.started_at,
+                EventShadowSignal.score >= ORDINARY_MIN,
+                EventShadowSignal.score < STRONG_MIN,
+                EventShadowSignal.assessment["state"].as_string().in_(("HIGHER", "LOWER")),
+            ),
+        )
     signals = await db.scalars(
         select(EventShadowSignal)
         .where(
@@ -62,8 +95,7 @@ async def enqueue(db: AsyncSession, now: datetime, push_available: bool) -> int:
             EventShadowSignal.generated_at <= now,
             EventShadowSignal.expires_at > now,
             EventShadowSignal.result == "pending",
-            EventShadowSignal.score >= STRONG_MIN,
-            EventShadowSignal.assessment["state"].as_string().in_(ACTIVE_STATES),
+            scope,
             ~select(SignalAlert.signal_id)
             .where(SignalAlert.signal_id == EventShadowSignal.id)
             .exists(),
@@ -84,8 +116,11 @@ async def enqueue(db: AsyncSession, now: datetime, push_available: bool) -> int:
     )
     count = 0
     for signal in signals:
-        deadline = reference_expiry(signal, now)
+        ordinary = ordinary_run is not None and is_ordinary(signal)
+        deadline = reference_expiry(signal, now, allow_ordinary=ordinary)
         if deadline is None:
+            continue
+        if ordinary and not await repo.has_closed_trigger(signal):
             continue
         created = await db.scalar(
             insert(SignalAlert)
@@ -254,8 +289,11 @@ def push_payload(
             f"{signal.symbol}｜{duration}｜{direction if zh else signal.direction.upper()}\n"
             f"{score}：{signal.score}/100"
         )
+    title = "ALPHA RADAR · 新信号" if zh else "ALPHA RADAR · New signal"
+    if ORDINARY_MIN <= signal.score < STRONG_MIN:
+        title = "ALPHA RADAR · 普通信号" if zh else "ALPHA RADAR · Ordinary signal"
     return {
-        "title": "ALPHA RADAR · 新信号" if zh else "ALPHA RADAR · New signal",
+        "title": title,
         "body": body,
         "signal": str(signal.id),
         # Installed legacy workers can open the same UUID via the archived-link alias.

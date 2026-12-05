@@ -141,6 +141,15 @@ export interface SimulatorPerformance {
 }
 
 export interface SimulatorState {
+  ordinary?: {
+    session_id: string;
+    started_at: string;
+    status: SimulatorSessionSummary["status"];
+    starting_bankroll: string;
+    current_bankroll: string;
+    total_bets: number;
+    performance: SimulatorPerformance;
+  } | null;
   recovery?: Recovery | null;
   last_tick_at: string | null;
   current_session_id: string | null;

@@ -31,7 +31,11 @@ class LedgerSlice:
 async def session_for(db: AsyncSession, session_id: UUID | None) -> SimulationSession | None:
     if session_id is not None:
         return await db.get(SimulationSession, session_id)
-    return await db.scalar(select(SimulationSession).where(SimulationSession.status != "archived"))
+    return await db.scalar(
+        select(SimulationSession).where(
+            SimulationSession.status != "archived", SimulationSession.cohort == "strong"
+        )
+    )
 
 
 async def ledger(db: AsyncSession, run: SimulationSession, window: Window) -> LedgerSlice:

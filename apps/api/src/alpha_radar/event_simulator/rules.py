@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, ValidationError
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_rules import (
     FRESHNESS,
+    ORDINARY_MIN,
     PROXY,
     SETTLEMENT_VERSION,
     STRONG_MIN,
@@ -26,6 +27,14 @@ from alpha_radar.event_simulator.schemas import (
 CENT = Decimal(".01")
 RATIO = Decimal(".0000000001")
 PERCENT = Decimal(100)
+
+
+def is_ordinary(signal: EventShadowSignal) -> bool:
+    return (
+        ORDINARY_MIN <= signal.score < STRONG_MIN
+        and signal.direction in ("higher", "lower")
+        and signal.assessment.get("state") == signal.direction.upper()
+    )
 
 
 class SimulationStats(BaseModel):

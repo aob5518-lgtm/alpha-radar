@@ -5,9 +5,16 @@ from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
-from alpha_radar.event_contracts.shadow_rules import RULES, SYMBOLS, VERSION
+from alpha_radar.event_contracts.shadow_rules import (
+    ORDINARY_MIN,
+    RULES,
+    STRONG_MIN,
+    SYMBOLS,
+    VERSION,
+)
 from alpha_radar.event_contracts.strategy import utc
 from alpha_radar.event_simulator.models import SimulationBet, SimulationDecision, SimulationSession
+from alpha_radar.event_simulator.schemas import SimulationCohort
 from alpha_radar.market_data.models import MarketCandle, MarketInstrument
 
 PAGE_SIZE = 25
@@ -23,18 +30,20 @@ class SimulatorRepository:
             text("SELECT pg_advisory_xact_lock(:key)"), {"key": SIMULATOR_LOCK}
         )
 
-    async def current(self) -> SimulationSession | None:
+    async def current(self, cohort: SimulationCohort = "strong") -> SimulationSession | None:
         return await self.session.scalar(
-            select(SimulationSession).where(SimulationSession.status != "archived")
+            select(SimulationSession).where(
+                SimulationSession.status != "archived", SimulationSession.cohort == cohort
+            )
         )
 
     async def sessions_page(
         self, before: UUID | None
     ) -> tuple[list[SimulationSession], UUID | None]:
-        query = select(SimulationSession)
+        query = select(SimulationSession).where(SimulationSession.cohort == "strong")
         if before is not None:
             cursor = await self.session.get(SimulationSession, before)
-            if cursor is None:
+            if cursor is None or cursor.cohort != "strong":
                 return [], None
             query = query.where(
                 or_(
@@ -91,19 +100,23 @@ class SimulatorRepository:
             SimulationDecision.simulation_session_id == run.id,
             SimulationDecision.event_signal_id == EventShadowSignal.id,
         )
+        query = select(EventShadowSignal).where(
+            EventShadowSignal.version == VERSION,
+            EventShadowSignal.symbol.in_(SYMBOLS),
+            EventShadowSignal.confirmed_at >= run.created_at,
+            EventShadowSignal.generated_at <= now,
+            ~decided.exists(),
+        )
+        if run.cohort == "ordinary":
+            query = query.where(
+                EventShadowSignal.score >= ORDINARY_MIN,
+                EventShadowSignal.score < STRONG_MIN,
+                EventShadowSignal.assessment["state"].as_string().in_(("HIGHER", "LOWER")),
+            )
         return list(
             (
                 await self.session.scalars(
-                    select(EventShadowSignal)
-                    .where(
-                        EventShadowSignal.version == VERSION,
-                        EventShadowSignal.symbol.in_(SYMBOLS),
-                        EventShadowSignal.confirmed_at >= run.created_at,
-                        EventShadowSignal.generated_at <= now,
-                        ~decided.exists(),
-                    )
-                    .order_by(EventShadowSignal.generated_at, EventShadowSignal.id)
-                    .limit(100)
+                    query.order_by(EventShadowSignal.generated_at, EventShadowSignal.id).limit(100)
                 )
             ).all()
         )

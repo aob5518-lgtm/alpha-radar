@@ -42,7 +42,7 @@ async def live_status(
                 (RecoveryEpisode.simulation_session_id == SimulationSession.id)
                 & RecoveryEpisode.ended_at.is_(None),
             )
-            .where(SimulationSession.status != "archived")
+            .where(SimulationSession.cohort == "strong", SimulationSession.status != "archived")
         )
     ).one_or_none()
     if current is None:

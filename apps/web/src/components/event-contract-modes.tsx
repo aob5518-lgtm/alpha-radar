@@ -198,15 +198,15 @@ function LiveSignals({
       monitor ? availableWarnings(monitor.signals, monitor.clock.serverAt) : [],
     [monitor],
   );
-  const hasStrong = ordered.length > 0;
+  const hasConfirmed = ordered.length > 0;
   const hasWarning = currentWarnings.length > 0;
   useEffect(() => {
-    if (!monitor || hasStrong || !hasWarning) stopPreparation();
+    if (!monitor || hasConfirmed || !hasWarning) stopPreparation();
     else if (audioReady) prepare(preparing, monitor.clock);
     return stopPreparation;
   }, [
     monitor,
-    hasStrong,
+    hasConfirmed,
     hasWarning,
     preparing,
     audioReady,
@@ -248,7 +248,7 @@ function LiveSignals({
                 now={now}
                 locale={locale}
               >
-                {feed?.simulator_recovery && (
+                {signal.score >= 85 && feed?.simulator_recovery && (
                   <p className="text-xs text-[var(--muted)]">
                     {t("模拟风控", "Paper risk")} ·{" "}
                     {riskLabels[feed.simulator_recovery]}

@@ -610,6 +610,43 @@ export function EventSimulator({
       {!result && !failed && <p role="status">{copy.loading}</p>}
       {result && perf && (
         <>
+          {result.ordinary && (
+            <section className={box + " space-y-3"} data-ordinary-paper>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-semibold">
+                  {locale === "zh-CN"
+                    ? "普通信号模拟 · 75–84 分"
+                    : "Ordinary paper signals · 75–84"}
+                </h2>
+                <span className="text-sm">{copy[result.ordinary.status]}</span>
+              </div>
+              <Metrics
+                values={[
+                  [
+                    locale === "zh-CN" ? "总单量" : "Total orders",
+                    result.ordinary.total_bets,
+                  ],
+                  [
+                    copy.bankroll,
+                    format.amount(result.ordinary.current_bankroll),
+                  ],
+                  [
+                    copy.winRate,
+                    format.percent(result.ordinary.performance.win_rate),
+                  ],
+                  [
+                    copy.pnl,
+                    format.amount(result.ordinary.performance.net_pnl),
+                  ],
+                  [
+                    locale === "zh-CN" ? "当前连亏" : "Current loss streak",
+                    result.ordinary.performance.current_losing_streak,
+                  ],
+                  [copy.streak, result.ordinary.performance.max_losing_streak],
+                ]}
+              />
+            </section>
+          )}
           <section className={box + " space-y-3"}>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-semibold">{copy.status}</h2>

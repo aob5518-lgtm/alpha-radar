@@ -31,6 +31,7 @@ from alpha_radar.event_simulator.schemas import (
     DecisionReason,
     EquityPoint,
     Market,
+    OrdinarySimulationSummary,
     PaperBet,
     SessionSummary,
     SessionView,
@@ -212,6 +213,22 @@ async def state(
                 last_tick = datetime.fromisoformat(raw.decode())
         except (RedisError, ValueError):
             pass
+    ordinary = await repo.current("ordinary")
+    ordinary_summary = (
+        OrdinarySimulationSummary(
+            session_id=ordinary.id,
+            started_at=utc(ordinary.started_at),
+            status=ordinary.status if get_settings().event_ordinary_signals_enabled else "paused",
+            starting_bankroll=ordinary.starting_bankroll,
+            current_bankroll=ordinary.current_bankroll,
+            total_bets=ordinary.total_bets,
+            performance=performance(
+                SimulationStats.model_validate(ordinary.stats).overall, ordinary.starting_bankroll
+            ),
+        )
+        if ordinary is not None
+        else None
+    )
     return SimulatorState(
         last_tick_at=last_tick,
         current_session_id=current.id if current else None,
@@ -239,4 +256,5 @@ async def state(
         equity=equity,
         decisions=[Decision.model_validate(item) for item in decisions],
         recovery=await recovery_view(db, run, switch) if run and switch else None,
+        ordinary=ordinary_summary,
     )

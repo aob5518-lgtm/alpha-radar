@@ -17,7 +17,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 from alpha_radar.assets.models import json_type, uuid_type
 from alpha_radar.db.base import Base
 from alpha_radar.event_contracts.shadow_rules import Direction, State
-from alpha_radar.event_simulator.schemas import BetStatus, DecisionReason, Market, SessionStatus
+from alpha_radar.event_simulator.schemas import (
+    BetStatus,
+    DecisionReason,
+    Market,
+    SessionStatus,
+    SimulationCohort,
+)
 from alpha_radar.market_data.models import financial_numeric
 
 cash = Numeric(28, 2)
@@ -29,11 +35,13 @@ class SimulationSession(Base):
     __table_args__ = (
         CheckConstraint("status IN ('running','paused','archived')", name="ck_sim_status"),
         CheckConstraint("current_bankroll >= 0", name="ck_sim_bankroll"),
+        CheckConstraint("cohort IN ('strong','ordinary')", name="ck_sim_cohort"),
         Index(
-            "uq_sim_current",
-            text("(1)"),
+            "uq_sim_current_cohort",
+            "cohort",
             unique=True,
             postgresql_where=text("status <> 'archived'"),
+            sqlite_where=text("status <> 'archived'"),
         ),
         Index("ix_sim_created", "created_at", "id"),
     )
@@ -44,6 +52,7 @@ class SimulationSession(Base):
     stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     accept_after: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[SessionStatus] = mapped_column(String(12))
+    cohort: Mapped[SimulationCohort] = mapped_column(String(12), server_default="strong")
     starting_bankroll: Mapped[Decimal] = mapped_column(cash)
     current_bankroll: Mapped[Decimal] = mapped_column(cash)
     max_bankroll: Mapped[Decimal] = mapped_column(cash)
