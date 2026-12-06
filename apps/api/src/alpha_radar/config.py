@@ -175,6 +175,8 @@ class Settings(BaseSettings):
     )
     crypto_social_recent_limit: int = Field(default=10, ge=5, le=100)
     ai_provider: Literal["disabled", "openai"] = "disabled"
+    paper_review_web_url: str = "http://web:3000"
+    paper_review_internal_token: SecretStr = SecretStr("")
     ai_model: str = ""
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"

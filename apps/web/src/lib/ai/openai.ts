@@ -12,6 +12,7 @@ import { analystResponseSchema } from "./schema";
 
 type Content = { type?: string; text?: string };
 type Output = { content?: Content[] };
+type Usage = { input_tokens: number; output_tokens: number };
 
 export class OpenAIAnalystProvider implements AnalystProvider {
   readonly name = "openai";
@@ -57,6 +58,24 @@ export class OpenAIAnalystProvider implements AnalystProvider {
     schema: object,
     maxOutputTokens?: number,
   ): Promise<Record<string, unknown>> {
+    return (
+      await this.structuredWithUsage(
+        name,
+        system,
+        input,
+        schema,
+        maxOutputTokens,
+      )
+    ).value;
+  }
+
+  async structuredWithUsage(
+    name: string,
+    system: string,
+    input: object,
+    schema: object,
+    maxOutputTokens?: number,
+  ): Promise<{ value: Record<string, unknown>; usage: Usage | null }> {
     const response = await fetch(
       `${this.baseUrl.replace(/\/$/, "")}/responses`,
       {
@@ -101,7 +120,10 @@ export class OpenAIAnalystProvider implements AnalystProvider {
       throw new AnalystUnavailableError(
         `AI provider returned ${response.status}`,
       );
-    const payload = (await response.json()) as { output?: Output[] };
+    const payload = (await response.json()) as {
+      output?: Output[];
+      usage?: Usage;
+    };
     const text = payload.output
       ?.flatMap((item) => item.content ?? [])
       .find((item) => item.type === "output_text")?.text;
@@ -109,7 +131,21 @@ export class OpenAIAnalystProvider implements AnalystProvider {
       throw new AnalystUnavailableError(
         "AI provider returned no structured output",
       );
-    return JSON.parse(text) as Record<string, unknown>;
+    const usage = payload.usage;
+    return {
+      value: JSON.parse(text) as Record<string, unknown>,
+      usage:
+        usage &&
+        Number.isSafeInteger(usage.input_tokens) &&
+        usage.input_tokens >= 0 &&
+        Number.isSafeInteger(usage.output_tokens) &&
+        usage.output_tokens >= 0
+          ? {
+              input_tokens: usage.input_tokens,
+              output_tokens: usage.output_tokens,
+            }
+          : null,
+    };
   }
 }
 

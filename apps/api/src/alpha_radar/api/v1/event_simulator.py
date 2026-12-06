@@ -2,7 +2,7 @@ from secrets import compare_digest
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from alpha_radar.config import get_settings
 from alpha_radar.db.session import get_db_session
 from alpha_radar.errors import AppError
+from alpha_radar.event_simulator.history import HistoryFilter, HistoryPage, history_page
 from alpha_radar.event_simulator.schemas import (
     ControlSimulation,
     NewSimulation,
@@ -49,10 +50,25 @@ async def read_simulation(
     session_id: UUID | None = None,
     before: UUID | None = None,
     sessions_before: UUID | None = None,
+    include_history: bool = True,
 ) -> SimulatorState:
     response.headers["Cache-Control"] = "no-store"
     await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
-    return await state(db, session_id, before, sessions_before)
+    return await state(db, session_id, before, sessions_before, include_history=include_history)
+
+
+@router.get("/history", response_model=HistoryPage, dependencies=[Depends(enabled)])
+async def read_history(
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    session_id: UUID,
+    page: Annotated[int, Query(ge=1)] = 1,
+    category: HistoryFilter = "all",
+) -> HistoryPage:
+    response.headers["Cache-Control"] = "no-store"
+    await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
+    await db.execute(text("SET LOCAL statement_timeout = '2500ms'"))
+    return await history_page(db, session_id, page, category)
 
 
 @router.post("", response_model=SessionSummary, status_code=201, dependencies=[Depends(operator)])

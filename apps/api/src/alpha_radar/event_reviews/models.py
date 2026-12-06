@@ -1,11 +1,13 @@
-from datetime import datetime
+from datetime import date, datetime
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from alpha_radar.assets.models import uuid_type
+from alpha_radar.assets.models import json_type, uuid_type
 from alpha_radar.db.base import Base
+from alpha_radar.event_reviews.periods import Period
 
 
 class WarningFact(Base):
@@ -29,3 +31,21 @@ class WarningFact(Base):
     first_observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     strategy_version: Mapped[str] = mapped_column(String(32))
+
+
+class PaperAIReview(Base):
+    __tablename__ = "event_paper_ai_reviews"
+    __table_args__ = (
+        CheckConstraint("period IN ('daily','weekly','monthly')", name="ck_paper_ai_period"),
+        CheckConstraint("state IN ('running','ready','failed')", name="ck_paper_ai_state"),
+    )
+
+    session_id: Mapped[UUID] = mapped_column(
+        uuid_type, ForeignKey("event_simulation_sessions.id"), primary_key=True
+    )
+    period: Mapped[Period] = mapped_column(String(8), primary_key=True)
+    period_start: Mapped[date] = mapped_column(primary_key=True)
+    attempt: Mapped[int]
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    state: Mapped[Literal["running", "ready", "failed"]] = mapped_column(String(12))
+    report: Mapped[dict[str, object] | None] = mapped_column(json_type)

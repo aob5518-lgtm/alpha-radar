@@ -10,6 +10,38 @@ type PostRecovery = {
 };
 
 export type ReviewPeriod = "daily" | "weekly" | "monthly";
+
+export interface PaperReview {
+  period: ReviewPeriod;
+  date: string;
+  previous_date: string;
+  next_date: string;
+  end: string;
+  closed: boolean;
+  configured: boolean;
+  attempt: number;
+  state: "absent" | "running" | "ready" | "failed";
+  stats: {
+    performance: ReviewPerformance;
+    groups: ReviewGroup[];
+    manual_shadow: ShadowTotals;
+    automatic_shadow: ShadowTotals;
+  };
+  report: {
+    sections: Record<
+      | "overall"
+      | "comparisons"
+      | "losses"
+      | "risk_and_recovery"
+      | "suggestions",
+      string
+    >;
+    generated_at: string;
+    statistics_cutoff: string;
+    model: string;
+    usage: { input_tokens: number; output_tokens: number } | null;
+  } | null;
+}
 type Value = string | null;
 
 export type ReviewGroup = {

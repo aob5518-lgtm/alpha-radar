@@ -20,6 +20,7 @@ import type { Locale } from "@/lib/i18n/config";
 import type { Messages } from "@/lib/i18n/messages";
 import { StrategyReviewPanel } from "@/components/strategy-review";
 import { EventRecoveryPanel } from "@/components/event-recovery-panel";
+import { PaperOrderHistory } from "@/components/paper-order-history";
 
 type Copy = Messages["eventSimulator"];
 type Shadow = Messages["eventContracts"]["shadow"];
@@ -518,7 +519,6 @@ export function EventSimulator({
 }) {
   const [result, setResult] = useState<SimulatorState | null>(null);
   const [sessionId, setSessionId] = useState("");
-  const [before, setBefore] = useState("");
   const [sessionsBefore, setSessionsBefore] = useState("");
   const [revision, setRevision] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -529,9 +529,8 @@ export function EventSimulator({
 
   useEffect(() => {
     const controller = new AbortController();
-    const query = new URLSearchParams();
+    const query = new URLSearchParams({ include_history: "false" });
     if (sessionId) query.set("session_id", sessionId);
-    if (before) query.set("before", before);
     if (sessionsBefore) query.set("sessions_before", sessionsBefore);
     let interval: ReturnType<typeof setTimeout>;
     async function refresh() {
@@ -557,7 +556,7 @@ export function EventSimulator({
       controller.abort();
       clearTimeout(interval);
     };
-  }, [sessionId, before, sessionsBefore, revision]);
+  }, [sessionId, sessionsBefore, revision]);
 
   async function mutate(method: "POST" | "PATCH", payload: object) {
     const secret = token.current?.value.trim();
@@ -580,7 +579,6 @@ export function EventSimulator({
       });
       if (response.ok) {
         setSessionId("");
-        setBefore("");
         setSessionsBefore("");
         setRevision((value) => value + 1);
       } else {
@@ -738,7 +736,6 @@ export function EventSimulator({
                   value={sessionId}
                   onChange={(event) => {
                     setSessionId(event.target.value);
-                    setBefore("");
                   }}
                 >
                   <option value="">{copy.current}</option>
@@ -955,39 +952,26 @@ export function EventSimulator({
           {session && (
             <StrategyReviewPanel
               key={session.id}
-              locale={locale}
               sessionId={session.id}
-              settled={session.settled_bets}
-              opened={session.total_bets}
-              renderCurve={(points, title, formatter) => (
-                <Equity points={points} title={title} format={formatter} />
-              )}
+              operatorToken={() => token.current?.value.trim() ?? ""}
             />
           )}
           <section className={box + " space-y-2"}>
             <h2 className="font-semibold">{copy.history}</h2>
-            {result.history.length ? (
-              <Bets
-                bets={result.history}
-                copy={copy}
-                shadow={shadow}
-                format={format}
+            {session ? (
+              <PaperOrderHistory
+                key={session.id}
+                sessionId={session.id}
+                version={
+                  session.settled_bets +
+                  (result.recovery?.totals.wins ?? 0) +
+                  (result.recovery?.totals.losses ?? 0) +
+                  (result.recovery?.totals.voids ?? 0)
+                }
+                locale={locale}
               />
             ) : (
               <p className="text-sm text-[var(--muted)]">{copy.empty}</p>
-            )}
-            {before && (
-              <button className={button} onClick={() => setBefore("")}>
-                {copy.latest}
-              </button>
-            )}
-            {result.next_cursor && (
-              <button
-                className={button}
-                onClick={() => setBefore(result.next_cursor ?? "")}
-              >
-                {copy.older}
-              </button>
             )}
             {result.decisions.length > 0 && (
               <details className="text-xs">

@@ -88,7 +88,11 @@ def bet_view(bet: RecoveryBet, signal: EventShadowSignal) -> ShadowBetView:
 
 
 async def recovery_view(
-    db: AsyncSession, run: SimulationSession, switch: RecoverySwitch | None
+    db: AsyncSession,
+    run: SimulationSession,
+    switch: RecoverySwitch | None,
+    *,
+    include_history: bool = True,
 ) -> RecoveryView | None:
     episode = await active_episode(db, run.id) if switch else None
     counts = await db.execute(
@@ -120,11 +124,14 @@ async def recovery_view(
         .join(EventShadowSignal, EventShadowSignal.id == RecoveryBet.event_signal_id)
         .where(RecoveryBet.simulation_session_id == run.id)
     )
-    rows = await db.execute(
-        query.where(RecoveryBet.status != "active")
-        .order_by(RecoveryBet.created_at.desc(), RecoveryBet.id.desc())
-        .limit(25)
-    )
+    history: list[ShadowBetView] = []
+    if include_history:
+        rows = await db.execute(
+            query.where(RecoveryBet.status != "active")
+            .order_by(RecoveryBet.created_at.desc(), RecoveryBet.id.desc())
+            .limit(25)
+        )
+        history = [bet_view(bet, signal) for bet, signal in rows.tuples()]
     active = (
         (await db.execute(query.where(RecoveryBet.status == "active"))).tuples().one_or_none()
         if totals.pending
@@ -147,5 +154,5 @@ async def recovery_view(
         recovery_count=recoveries or 0,
         totals=totals,
         active_bet=bet_view(*active) if active else None,
-        history=[bet_view(bet, signal) for bet, signal in rows.tuples()],
+        history=history,
     )

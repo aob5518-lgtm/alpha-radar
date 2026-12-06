@@ -75,6 +75,7 @@ jobs:
           python scripts/verify-event-simulator.py
           docker compose exec -T api python -m alpha_radar.event_reviews.integration_verify
           python scripts/verify-strategy-review.py
+          docker compose exec -T api python -m alpha_radar.event_reviews.ai_integration_verify
       - name: Verify research alert privacy, lifecycle and retired execution routes
         env:
           EVENT_SIGNAL_SHADOW_ENABLED: "true"

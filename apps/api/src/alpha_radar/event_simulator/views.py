@@ -140,6 +140,8 @@ async def state(
     run_id: UUID | None,
     before: UUID | None,
     sessions_before: UUID | None,
+    *,
+    include_history: bool = True,
 ) -> SimulatorState:
     now = datetime.now(UTC)
     repo = SimulatorRepository(db)
@@ -183,7 +185,8 @@ async def state(
             active_bets=len(active),
             net_pnl=run.current_bankroll - starting,
         )
-        history, next_cursor = await repo.history(run.id, before)
+        if include_history:
+            history, next_cursor = await repo.history(run.id, before)
         decisions = await repo.decisions(run.id)
         equity = [EquityPoint(at=run.started_at, bankroll=starting)]
         for trade in await repo.equity(run):
@@ -274,7 +277,9 @@ async def state(
         },
         equity=equity,
         decisions=[Decision.model_validate(item) for item in decisions],
-        recovery=await recovery_view(db, run, switch) if run else None,
+        recovery=await recovery_view(db, run, switch, include_history=include_history)
+        if run
+        else None,
         unified_admission=unified,
         signal_classes=classes,
     )
