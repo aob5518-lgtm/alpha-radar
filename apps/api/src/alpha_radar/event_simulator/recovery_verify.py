@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 
 from alpha_radar.config import get_settings
 from alpha_radar.db.session import async_session_factory, engine
+from alpha_radar.errors import AppError
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_rules import Result
 from alpha_radar.event_contracts.strategy import Horizon
@@ -26,9 +27,9 @@ from alpha_radar.event_simulator.service import control_run, new_run
 AT = datetime(2026, 11, 16, 15, 45, tzinfo=UTC)
 
 
-async def frozen(symbol: Market, horizon: Horizon, at: datetime) -> UUID:
+async def frozen(symbol: Market, horizon: Horizon, at: datetime, *, strong: bool = True) -> UUID:
     async with async_session_factory() as db:
-        row = await freeze(db, symbol, horizon, "higher", at)
+        row = await freeze(db, symbol, horizon, "higher", at, strong=strong)
         await db.commit()
         return row.id
 
@@ -170,6 +171,7 @@ async def verify_recovery(prior: UUID) -> None:
         assert await recovery.active_episode(db, run_id) is None
         switch = await recovery.activate(db, run_id, at=third_expiry)
         view = await recovery_view(db, current, switch)
+        assert view is not None
         assert (view.totals.wins, view.totals.losses, view.totals.voids) == (1, 1, 1)
         assert view.totals.hypothetical_pnl == Decimal("-19.76")
         assert view.recovery_count == 1
@@ -221,6 +223,117 @@ async def verify_recovery(prior: UUID) -> None:
     print("PostgreSQL shadow recovery ordering, concurrency and bankroll isolation passed.")
 
 
+async def verify_manual_controls() -> None:
+    start = AT + timedelta(days=2)
+    async with async_session_factory() as db:
+        prior = await SimulatorRepository(db).current()
+        assert prior is not None
+        run = await new_run(db, SimulationSettings(), prior.id, at=start - timedelta(seconds=1))
+        run_id = run.id
+
+    formal = await frozen("BTCUSDT", 10, start)
+    assert (await tick(start))["opened"] == 1
+    pause_at = start + timedelta(seconds=1)
+    async with async_session_factory() as db:
+        await control_run(db, run_id, running=False, at=pause_at)
+        try:
+            await new_run(db, SimulationSettings(), run_id, at=pause_at)
+        except AppError as exc:
+            assert exc.code == "simulation_resume_required"
+        else:
+            raise AssertionError("New sessions cannot bypass a manual stop")
+
+    paused = await frozen("ETHUSDT", 10, start + timedelta(minutes=1))
+    expiry = start + timedelta(minutes=10)
+    await result(formal, "win", expiry)
+    after_pause = await tick(expiry)
+    assert (after_pause["opened"], after_pause["shadow_opened"], after_pause["settled"]) == (
+        0,
+        0,
+        1,
+    )
+    async with async_session_factory() as db:
+        run = await db.get(SimulationSession, run_id)
+        assert run and run.status == "paused" and run.manual_shadow_at is None
+        decision = await db.get(SimulationDecision, (run_id, paused))
+        assert decision and decision.reason == "simulation_paused"
+        formal_stats, balance = run.stats, run.current_bankroll
+        assert balance == Decimal(10080)
+
+    manual_at = expiry + timedelta(minutes=1)
+    old = await frozen("BTCUSDT", 10, manual_at - timedelta(seconds=1))
+    async with async_session_factory() as db:
+        await control_run(db, run_id, running=False, shadow=True, at=manual_at)
+    await engine.dispose()  # A new pool must read the stored control state.
+    ordinary_at = manual_at + timedelta(seconds=1)
+    ordinary = await frozen("ETHUSDT", 10, ordinary_at, strong=False)
+    concurrent = await asyncio.gather(tick(ordinary_at), tick(ordinary_at))
+    assert sum(item["opened"] for item in concurrent) == 0
+    assert sum(item["shadow_opened"] for item in concurrent) == 1
+    async with async_session_factory() as db:
+        run = await db.get(SimulationSession, run_id)
+        assert run and run.status == "paused" and run.manual_shadow_at == manual_at
+        decision = await db.get(SimulationDecision, (run_id, old))
+        assert decision and decision.reason == "before_shadow"
+        pending = await recovery.pending_shadow(db, run_id)
+        assert pending and pending.event_signal_id == ordinary and pending.episode_id is None
+
+    ordinary_expiry = ordinary_at + timedelta(minutes=10)
+    await result(ordinary, "win", ordinary_expiry)
+    assert (await tick(ordinary_expiry))["shadow_settled"] == 1
+    async with async_session_factory() as db:
+        run = await db.get(SimulationSession, run_id)
+        assert run and run.status == "paused" and run.stats == formal_stats
+        assert run.manual_shadow_at == manual_at and run.current_bankroll == balance
+        view = await recovery_view(db, run, None)
+        assert view and view.totals.wins == 1 and view.history[0].manual
+        assert view.recovery_count == 0
+        switch = await recovery.activate(db, run_id, at=ordinary_expiry)
+        episode = recovery.trigger(db, run, ordinary_expiry, "legacy_cooldown", None)
+        await db.commit()
+        episode_id = episode.id
+        assert switch.recovered_at is None
+
+    strong_at = ordinary_expiry + timedelta(minutes=1)
+    strong = await frozen("BTCUSDT", 10, strong_at)
+    assert (await tick(strong_at))["shadow_opened"] == 1
+    strong_expiry = strong_at + timedelta(minutes=10)
+    await result(strong, "win", strong_expiry)
+    assert (await tick(strong_expiry))["shadow_settled"] == 1
+    # Manual shadow wins must leave the underlying automatic episode in force.
+    async with async_session_factory() as db:
+        run = await db.get(SimulationSession, run_id)
+        episode = await recovery.active_episode(db, run_id)
+        assert run and run.manual_shadow_at == manual_at and run.stats == formal_stats
+        assert episode and episode.id == episode_id and episode.ended_at is None
+        await control_run(db, run_id, running=False, at=strong_expiry)
+        assert run.status == "paused" and run.manual_shadow_at is None
+    resumed_at = strong_expiry + timedelta(minutes=1)
+    before_resume = await frozen("ETHUSDT", 10, resumed_at - timedelta(seconds=1))
+    async with async_session_factory() as db:
+        await control_run(db, run_id, running=True, at=resumed_at)
+    assert (await tick(resumed_at))["shadow_opened"] == 0
+    async with async_session_factory() as db:
+        decision = await db.get(SimulationDecision, (run_id, before_resume))
+        assert decision and decision.reason == "simulation_paused"
+        assert await live_status(db, []) == ("shadow", {})
+    auto_at = resumed_at + timedelta(minutes=1)
+    auto = await frozen("ETHUSDT", 10, auto_at)
+    assert (await tick(auto_at))["shadow_opened"] == 1
+    auto_expiry = auto_at + timedelta(minutes=10)
+    await result(auto, "win", auto_expiry)
+    assert (await tick(auto_expiry))["shadow_settled"] == 1
+    ready_at = auto_expiry + timedelta(minutes=1)
+    fresh = await frozen("BTCUSDT", 10, ready_at)
+    assert (await tick(ready_at))["opened"] == 1
+    async with async_session_factory() as db:
+        assert await live_status(db, []) == ("normal", {})
+        active = await SimulatorRepository(db).active(run_id)
+        assert len(active) == 1 and active[0].event_signal_id == fresh
+
+    print("PostgreSQL manual pause, shadow, persistence and resume passed.")
+
+
 async def verify() -> None:
     settings = get_settings()
     if settings.app_env == "production" or settings.market_data_provider != "mock":
@@ -231,6 +344,7 @@ async def verify() -> None:
             assert prior is not None, "Run the paper integration fixture first"
             prior_id = prior.id
         await verify_recovery(prior_id)
+        await verify_manual_controls()
     finally:
         await engine.dispose()
 

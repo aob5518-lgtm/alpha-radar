@@ -94,9 +94,9 @@ class RecoveryBet(Base):
 
     id: Mapped[UUID] = mapped_column(uuid_type, primary_key=True, default=uuid4)
     simulation_session_id: Mapped[UUID] = mapped_column(
-        uuid_type, ForeignKey("event_simulation_risk_switches.simulation_session_id")
+        uuid_type, ForeignKey("event_simulation_sessions.id", name="fk_recovery_bet_session")
     )
-    episode_id: Mapped[UUID] = mapped_column(
+    episode_id: Mapped[UUID | None] = mapped_column(
         uuid_type, ForeignKey("event_shadow_recovery_episodes.id")
     )
     event_signal_id: Mapped[UUID] = mapped_column(uuid_type, ForeignKey("event_shadow_signals.id"))

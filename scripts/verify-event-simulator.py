@@ -38,4 +38,29 @@ for method in ("POST", "PATCH"):
             raise AssertionError("Unauthenticated change was allowed")
     except HTTPError as exc:
         assert exc.code == 401, exc.code
+if os.environ.get("EVENT_SIMULATOR_ADMIN_TOKEN") == "disposable-compose-test-operator-token":
+    session_id = state["current_session_id"]
+    assert session_id and state["session"]["status"] == "running"
+    for action, status, manual in (
+        ("pause", "paused", False),
+        ("shadow", "paused", True),
+        ("start", "running", False),
+    ):
+        request = Request(
+            path,
+            method="PATCH",
+            data=json.dumps({"session_id": session_id, "action": action}).encode(),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": "Bearer disposable-compose-test-operator-token",
+            },
+        )
+        with urlopen(request, timeout=10) as response:
+            patched = json.load(response)
+        with urlopen(path, timeout=10) as response:
+            reloaded = json.load(response)["session"]
+        for session in (patched, reloaded):
+            assert session["id"] == session_id and session["status"] == status
+            assert (session["manual_shadow_at"] is not None) == manual
+    print("Authenticated paper controls persisted across independent HTTP requests.")
 print("Bilingual simulator route, protected controls, and four live card identities verified.")

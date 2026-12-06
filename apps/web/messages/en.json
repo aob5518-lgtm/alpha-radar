@@ -31,6 +31,17 @@
     "sources": "Sources"
   },
   "eventSimulator": {
+    "controlActions": {
+      "pause": "Pause paper betting",
+      "shadow": "Start shadow testing",
+      "start": "Resume paper betting"
+    },
+    "controlModes": {
+      "normal": "Running normally",
+      "manualPause": "Manually paused",
+      "manualShadow": "Manual shadow",
+      "autoShadow": "Automatic shadow"
+    },
     "title": "Event Contracts · Automated Paper Betting",
     "badge": "PAPER MODE",
     "disclaimer": "Simulation only. No real orders will be sent.",

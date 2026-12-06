@@ -1,12 +1,33 @@
-import type { EventContractHorizon, EventSignalShadow, EventSignalState } from "./event-contracts";
+import type {
+  EventContractHorizon,
+  EventSignalShadow,
+  EventSignalState,
+} from "./event-contracts";
 
 export type SimulatorMarket = "BTCUSDT" | "ETHUSDT";
 export type SimulatorDecision =
-  | "opened" | "eligible" | "no_session" | "signal_unavailable" | "invalid_signal"
-  | "signal_expired" | "signal_not_strong" | "score_below_threshold" | "existing_active_bet"
-  | "daily_loss_limit" | "cooldown" | "market_disabled" | "horizon_disabled"
-  | "simulation_paused" | "duplicate_signal" | "max_active_bets" | "insufficient_bankroll"
-  | "recovery_draining" | "recovery_pending" | "shadow_opened" | "before_recovery" | "before_shadow";
+  | "opened"
+  | "eligible"
+  | "no_session"
+  | "signal_unavailable"
+  | "invalid_signal"
+  | "signal_expired"
+  | "signal_not_strong"
+  | "score_below_threshold"
+  | "existing_active_bet"
+  | "daily_loss_limit"
+  | "cooldown"
+  | "market_disabled"
+  | "horizon_disabled"
+  | "simulation_paused"
+  | "duplicate_signal"
+  | "max_active_bets"
+  | "insufficient_bankroll"
+  | "recovery_draining"
+  | "recovery_pending"
+  | "shadow_opened"
+  | "before_recovery"
+  | "before_shadow";
 
 export interface SimulationSettings {
   starting_bankroll: string;
@@ -32,7 +53,10 @@ export interface SimulatorSessionSummary {
   stopped_at: string | null;
   status: "running" | "paused" | "archived";
   cohort?: "strong" | "ordinary";
+  manual_shadow_at?: string | null;
 }
+
+export type SimulatorAction = "pause" | "shadow" | "start";
 
 export interface SimulatorSession extends SimulatorSessionSummary {
   strategy_version: string;
@@ -102,6 +126,7 @@ export type ShadowOrder = {
   status: PaperBet["status"];
   hypothetical_stake: string;
   hypothetical_pnl: string | null;
+  manual?: boolean;
 };
 
 export type ShadowTotals = {
@@ -143,7 +168,15 @@ export interface SimulatorPerformance {
 
 export interface SimulatorState {
   unified_admission?: boolean;
-  signal_classes?: Partial<Record<"ordinary" | "strong", Pick<SimulatorPerformance, "bets" | "wins" | "losses" | "win_rate" | "net_pnl">>>;
+  signal_classes?: Partial<
+    Record<
+      "ordinary" | "strong",
+      Pick<
+        SimulatorPerformance,
+        "bets" | "wins" | "losses" | "win_rate" | "net_pnl"
+      >
+    >
+  >;
   recovery?: Recovery | null;
   last_tick_at: string | null;
   current_session_id: string | null;

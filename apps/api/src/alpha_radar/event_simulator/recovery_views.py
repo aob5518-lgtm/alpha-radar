@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_simulator.models import SimulationDecision, SimulationSession
-from alpha_radar.event_simulator.recovery import active_episode
+from alpha_radar.event_simulator.recovery import MANUAL_SHADOW, active_episode
 from alpha_radar.event_simulator.recovery_models import (
     LOSS_LIMIT,
     RecoveryBet,
@@ -83,19 +83,22 @@ def bet_view(bet: RecoveryBet, signal: EventShadowSignal) -> ShadowBetView:
         status=bet.status,
         hypothetical_stake=bet.hypothetical_stake,
         hypothetical_pnl=bet.hypothetical_pnl,
+        manual=bet.episode_id is None,
     )
 
 
 async def recovery_view(
-    db: AsyncSession, run: SimulationSession, switch: RecoverySwitch
-) -> RecoveryView:
-    episode = await active_episode(db, run.id)
+    db: AsyncSession, run: SimulationSession, switch: RecoverySwitch | None
+) -> RecoveryView | None:
+    episode = await active_episode(db, run.id) if switch else None
     counts = await db.execute(
         select(RecoveryBet.status, func.count(), func.sum(RecoveryBet.hypothetical_pnl))
         .where(RecoveryBet.simulation_session_id == run.id)
         .group_by(RecoveryBet.status)
     )
     grouped = list(counts.tuples())
+    if switch is None and run.manual_shadow_at is None and not grouped:
+        return None
     by_status = {status: n for status, n, _ in grouped}
     totals = ShadowTotals(
         wins=by_status.get("win", 0),
@@ -128,7 +131,7 @@ async def recovery_view(
         else None
     )
     return RecoveryView(
-        version=switch.version,
+        version=switch.version if switch else MANUAL_SHADOW,
         state="archived"
         if run.status == "archived"
         else "normal"
@@ -140,7 +143,7 @@ async def recovery_view(
         loss_limit=LOSS_LIMIT,
         triggered_at=episode.triggered_at if episode else None,
         trigger_reason=episode.trigger_reason if episode else None,
-        recovered_at=switch.recovered_at,
+        recovered_at=switch.recovered_at if switch else None,
         recovery_count=recoveries or 0,
         totals=totals,
         active_bet=bet_view(*active) if active else None,

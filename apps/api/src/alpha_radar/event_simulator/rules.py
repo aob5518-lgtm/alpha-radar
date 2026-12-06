@@ -163,8 +163,11 @@ def eligibility(
     *,
     shadow: bool = False,
     unified: bool = False,
+    manual_shadow: bool = False,
 ) -> DecisionReason:
-    if run.status != "running" or utc(signal.confirmed_at) < utc(run.accept_after):
+    if not manual_shadow and (
+        run.status != "running" or utc(signal.confirmed_at) < utc(run.accept_after)
+    ):
         return "simulation_paused"
     if (
         not utc(signal.generated_at) <= now < utc(signal.confirmed_at) + FRESHNESS
@@ -196,7 +199,7 @@ def eligibility(
         else settings.minimum_score
     ):
         return "score_below_threshold"
-    if run.cooldown_until and now < utc(run.cooldown_until):
+    if not manual_shadow and run.cooldown_until and now < utc(run.cooldown_until):
         return "cooldown"
     if any(
         bet.market_instrument_id == signal.market_instrument_id

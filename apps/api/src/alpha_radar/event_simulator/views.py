@@ -101,7 +101,7 @@ async def snapshot(
         decision = await shadow.session.get(SimulationDecision, (run.id, sample.signal.id))
         if decision is not None:
             reason = decision.reason
-        elif run.status == "running":
+        elif run.status == "running" or run.manual_shadow_at is not None:
             signal = await shadow.session.get(EventShadowSignal, sample.signal.id)
             assembly = frozen_assessment(signal) if signal else None
             if signal and assembly:
@@ -118,7 +118,7 @@ async def snapshot(
                     unified=unified,
                 )
                 if (
-                    unified
+                    (unified or run.manual_shadow_at is not None)
                     and is_ordinary(signal)
                     and reason in ("opened", "shadow_opened")
                     and await SimulatorRepository(shadow.session).has_experimental_bet(signal.id)
@@ -200,7 +200,9 @@ async def state(
     current_switch = await db.get(RecoverySwitch, current.id) if current else None
     episode = await recovery.active_episode(db, current.id) if current and current_switch else None
     shadow_pending = bool(
-        episode and await recovery.pending_shadow(db, episode.simulation_session_id)
+        current
+        and (episode or current.manual_shadow_at is not None)
+        and await recovery.pending_shadow(db, current.id)
     )
     switch = (
         current_switch
@@ -272,7 +274,7 @@ async def state(
         },
         equity=equity,
         decisions=[Decision.model_validate(item) for item in decisions],
-        recovery=await recovery_view(db, run, switch) if run and switch else None,
+        recovery=await recovery_view(db, run, switch) if run else None,
         unified_admission=unified,
         signal_classes=classes,
     )

@@ -78,6 +78,12 @@ async def new_run(
             status_code=409, code="stale_simulation", message="Reload the current simulation."
         )
     if current:
+        if current.status == "paused":
+            raise AppError(
+                status_code=409,
+                code="simulation_resume_required",
+                message="Resume the current simulation before opening a new session.",
+            )
         await recovery.require_reconciled(session, current.id)
         current.status = "archived"
         current.stopped_at = current.stopped_at or now
@@ -97,6 +103,7 @@ async def control_run(
     expected: UUID,
     *,
     running: bool,
+    shadow: bool = False,
     at: datetime | None = None,
 ) -> SimulationSession:
     repo = SimulatorRepository(session)
@@ -107,14 +114,23 @@ async def control_run(
         raise AppError(
             status_code=409, code="stale_simulation", message="Reload the current simulation."
         )
-    if running and current.status == "paused":
+    if shadow:
+        await recovery.require_reconciled(session, current.id)
+        if current.manual_shadow_at is None:
+            current.status = "paused"
+            current.stopped_at = current.stopped_at or now
+            current.manual_shadow_at = now
+    elif running and current.status == "paused":
         await recovery.require_reconciled(session, current.id)
         current.status = "running"
         current.stopped_at = None
         current.accept_after = now
-    elif not running and current.status == "running":
-        current.status = "paused"
-        current.stopped_at = now
+        current.manual_shadow_at = None
+    elif not running:
+        if current.status == "running":
+            current.status = "paused"
+            current.stopped_at = now
+        current.manual_shadow_at = None
     await session.commit()
     return current
 
@@ -243,7 +259,10 @@ async def process_tick(
             episode = None
         if episode and not active and episode.shadow_started_at is None:
             episode.shadow_started_at = now
-        pending_shadow = bool(episode and await recovery.pending_shadow(session, run.id))
+        manual_shadow = run.status == "paused" and run.manual_shadow_at is not None
+        pending_shadow = bool(
+            (episode or manual_shadow) and await recovery.pending_shadow(session, run.id)
+        )
         for signal in await repo.undecided(run, now):
             assessment = frozen_assessment(signal)
             reason: DecisionReason = "invalid_signal"
@@ -261,7 +280,7 @@ async def process_tick(
                     unified=ordinary_enabled,
                 )
                 if (
-                    ordinary_enabled
+                    (ordinary_enabled or manual_shadow)
                     and is_ordinary(signal)
                     and reason in ("opened", "shadow_opened")
                     and await repo.has_experimental_bet(signal.id)
@@ -278,8 +297,12 @@ async def process_tick(
                 run.total_bets += 1
                 stats.opened(bet)
                 opened += 1
-            elif reason == "shadow_opened" and episode is not None:
-                session.add(recovery.open_shadow(run, settings, episode, signal, now))
+            elif reason == "shadow_opened":
+                session.add(
+                    recovery.open_shadow(
+                        run, settings, None if manual_shadow else episode, signal, now
+                    )
+                )
                 pending_shadow = True
                 shadow_opened += 1
             else:

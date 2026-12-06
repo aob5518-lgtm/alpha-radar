@@ -21,12 +21,15 @@ from alpha_radar.event_simulator.recovery_models import (
 from alpha_radar.event_simulator.repository import SimulatorRepository
 from alpha_radar.event_simulator.rules import (
     SimulationStats,
+    admission_settings,
     cash_result,
     eligibility,
     settled_outcome,
     stake_for,
 )
 from alpha_radar.event_simulator.schemas import DecisionReason, SimulationSettings
+
+MANUAL_SHADOW = "manual-shadow-v1"
 
 
 async def active_episode(db: AsyncSession, run_id: UUID) -> RecoveryEpisode | None:
@@ -146,6 +149,7 @@ async def rollback(
     else:
         run.status = "paused"
         run.stopped_at = run.stopped_at or now
+        run.manual_shadow_at = None
         if switch and switch.rollback_checkpoint is None:
             switch.rollback_checkpoint = {
                 "settled": run.settled_bets,
@@ -202,6 +206,25 @@ def decision(
     *,
     unified: bool = False,
 ) -> DecisionReason:
+    if run.status == "paused" and run.manual_shadow_at is not None:
+        if utc(signal.confirmed_at) < utc(run.manual_shadow_at) or utc(signal.generated_at) <= utc(
+            run.manual_shadow_at
+        ):
+            return "before_shadow"
+        reason = eligibility(
+            run,
+            admission_settings(run.settings_snapshot, True),
+            signal,
+            assessment,
+            [],
+            now,
+            shadow=True,
+            unified=True,
+            manual_shadow=True,
+        )
+        return (
+            ("recovery_pending" if pending else "shadow_opened") if reason == "opened" else reason
+        )
     shadow = episode is not None
     reason = eligibility(
         run, settings, signal, assessment, active, now, shadow=shadow, unified=unified
@@ -222,7 +245,7 @@ def decision(
 def open_shadow(
     run: SimulationSession,
     settings: SimulationSettings,
-    episode: RecoveryEpisode,
+    episode: RecoveryEpisode | None,
     signal: EventShadowSignal,
     now: datetime,
 ) -> RecoveryBet:
@@ -230,9 +253,9 @@ def open_shadow(
         raise ValueError("Unsupported frozen horizon")
     return RecoveryBet(
         simulation_session_id=run.id,
-        episode_id=episode.id,
+        episode_id=episode.id if episode else None,
         event_signal_id=signal.id,
-        version=episode.version,
+        version=episode.version if episode else MANUAL_SHADOW,
         created_at=now,
         expiry_at=utc(signal.expires_at),
         hypothetical_stake=stake_for(settings, run.current_bankroll),
@@ -277,7 +300,7 @@ async def settle_shadows(db: AsyncSession, now: datetime) -> int:
         bet.settlement_price = signal.settled_price
         bet.hypothetical_pnl = pnl
         count += 1
-        if result != "win":
+        if result != "win" or bet.episode_id is None:
             continue
         episode = await db.get(RecoveryEpisode, bet.episode_id)
         if episode is None or episode.ended_at is not None:
