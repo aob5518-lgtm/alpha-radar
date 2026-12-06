@@ -12,7 +12,7 @@ from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment
 from alpha_radar.event_contracts.strategy import utc
 from alpha_radar.event_simulator import recovery
 from alpha_radar.event_simulator.models import SimulationBet, SimulationDecision, SimulationSession
-from alpha_radar.event_simulator.recovery_models import LOSS_LIMIT, RecoverySwitch
+from alpha_radar.event_simulator.recovery_models import RecoverySwitch
 from alpha_radar.event_simulator.repository import SimulatorRepository
 from alpha_radar.event_simulator.rules import (
     RATIO,
@@ -29,6 +29,7 @@ from alpha_radar.event_simulator.schemas import (
     PAYOUT_SOURCE,
     VERSION,
     DecisionReason,
+    RecoverySettings,
     SimulationCohort,
     SimulationSettings,
 )
@@ -68,6 +69,7 @@ async def new_run(
     expected: UUID | None,
     *,
     at: datetime | None = None,
+    initialize_recovery: bool = False,
 ) -> SimulationSession:
     repo = SimulatorRepository(session)
     await repo.lock()
@@ -94,6 +96,9 @@ async def new_run(
         await session.flush()
     run = build_run(settings, now, "strong")
     session.add(run)
+    if initialize_recovery:
+        await session.flush()
+        await recovery.configure(session, run, now, RecoverySettings(), [])
     await session.commit()
     return run
 
@@ -245,7 +250,13 @@ async def process_tick(
         dynamic = switch is not None and owner.id == switch.simulation_session_id
         if settle_bet(owner, bet, signal, now, dynamic=dynamic):
             settled += 1
-            if dynamic and episode is None and owner.risk_loss_count >= LOSS_LIMIT:
+            if (
+                dynamic
+                and switch
+                and switch.enabled
+                and episode is None
+                and owner.risk_loss_count >= switch.loss_limit
+            ):
                 episode = recovery.trigger(session, owner, now, "loss_streak", bet.id)
     shadow_settled = 0 if checkpoint else await recovery.settle_shadows(session, now)
     await session.flush()
@@ -257,6 +268,15 @@ async def process_tick(
         active = await repo.active(run.id)
         if episode and episode.ended_at is not None:
             episode = None
+        if (
+            not episode
+            and switch
+            and switch.enabled
+            and run.status == "running"
+            and run.risk_loss_count >= switch.loss_limit
+        ):
+            episode = recovery.trigger(session, run, now, "loss_streak", None)
+            await session.flush()
         if episode and not active and episode.shadow_started_at is None:
             episode.shadow_started_at = now
         manual_shadow = run.status == "paused" and run.manual_shadow_at is not None

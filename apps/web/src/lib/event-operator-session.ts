@@ -1,5 +1,6 @@
 // Keep the old cookie path so already authorized browsers retain access.
 export const alertWebApi = "/api/event-semi-auto";
+export const paperOperatorApi = alertWebApi + "/simulator";
 const sessionPath = alertWebApi + "/session";
 
 export async function operatorSession(

@@ -12,10 +12,12 @@ export function EventRecoveryPanel({
   recovery,
   session,
   locale,
+  automaticEnabled,
 }: {
   recovery: Recovery;
   session: SimulatorSession;
   locale: Locale;
+  automaticEnabled?: boolean;
 }) {
   const active = recovery.active_bet;
   const activeOrderId = active?.id;
@@ -85,15 +87,14 @@ export function EventRecoveryPanel({
           {" · "}
           {time.format(new Date(recovery.triggered_at))}
           {" · "}
-          {t(
-            "恢复条件：一笔影子单结算命中",
-            "Resumes after one settled shadow hit",
-          )}
+          {t("影子连胜", "Consecutive shadow wins")}{" "}
+          {recovery.shadow_win_streak}/{recovery.win_target}
         </p>
       ) : recovery.state === "normal" ? (
         <p>
-          {t("当前风控连亏", "Current risk loss streak")} {recovery.loss_count}/
-          {recovery.loss_limit}
+          {automaticEnabled === false
+            ? t("自动影子单已关闭", "Automatic shadow orders are off")
+            : `${t("当前风控连亏", "Current risk loss streak")} ${recovery.loss_count}/${recovery.loss_limit}`}
         </p>
       ) : null}
       {session.daily_limit_reached &&

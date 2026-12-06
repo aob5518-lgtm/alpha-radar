@@ -5,6 +5,7 @@ import type {
   ReviewPeriod,
 } from "@alpha-radar/types/event-reviews";
 import { useEffect, useRef, useState } from "react";
+import { paperOperatorApi } from "@/lib/event-operator-session";
 
 const periods: Record<ReviewPeriod, string> = {
   daily: "每日AI复盘",
@@ -35,10 +36,10 @@ function value(raw: string | null, percent = false) {
 
 export function StrategyReviewPanel({
   sessionId,
-  operatorToken,
+  authenticated,
 }: {
   sessionId: string;
-  operatorToken: () => string;
+  authenticated: boolean;
 }) {
   const [period, setPeriod] = useState<ReviewPeriod>("daily");
   const [date, setDate] = useState("");
@@ -83,19 +84,14 @@ export function StrategyReviewPanel({
 
   async function generate() {
     if (!data || submitting.current) return;
-    const token = operatorToken();
-    if (!token) {
-      setMessage("请先在模拟设置中填写操作员令牌。");
-      return;
-    }
+    if (!authenticated) return;
     submitting.current = true;
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch(endpoint, {
+      const response = await fetch(paperOperatorApi + "/review", {
         method: "POST",
         headers: {
-          Authorization: "Bearer " + token,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -105,8 +101,8 @@ export function StrategyReviewPanel({
           expected_attempt: data.attempt,
         }),
       });
-      if (response.status === 401) {
-        setMessage("操作员令牌无效。");
+      if (response.status === 401 || response.status === 403) {
+        setMessage("请重新授权此浏览器。");
         return;
       }
       if (!response.ok) throw new Error("review unavailable");
@@ -255,6 +251,7 @@ export function StrategyReviewPanel({
               className={button}
               disabled={
                 busy ||
+                !authenticated ||
                 data.state === "running" ||
                 !data.closed ||
                 !data.configured

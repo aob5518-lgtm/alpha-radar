@@ -39,6 +39,7 @@ from alpha_radar.event_simulator.schemas import (
     EquityPoint,
     Market,
     PaperBet,
+    RecoverySettings,
     SessionSummary,
     SessionView,
     SignalClassPerformance,
@@ -280,6 +281,15 @@ async def state(
         recovery=await recovery_view(db, run, switch, include_history=include_history)
         if run
         else None,
+        recovery_settings=(
+            RecoverySettings(
+                enabled=switch.enabled, loss_limit=switch.loss_limit, win_target=switch.win_target
+            )
+            if switch
+            else RecoverySettings(enabled=False)
+            if run and run.cohort == "strong"
+            else None
+        ),
         unified_admission=unified,
         signal_classes=classes,
     )

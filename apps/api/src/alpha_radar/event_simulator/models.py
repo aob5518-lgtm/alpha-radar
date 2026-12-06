@@ -88,6 +88,7 @@ class SimulationBet(Base):
             "horizon_minutes",
             unique=True,
             postgresql_where=text("status = 'active'"),
+            sqlite_where=text("status = 'active'"),
         ),
         Index("ix_paper_history", "simulation_session_id", "bet_created_at", "id"),
         Index("ix_paper_equity", "simulation_session_id", "settlement_sequence"),

@@ -6,23 +6,32 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.assets.seed import seed_assets
+from alpha_radar.errors import AppError
 from alpha_radar.event_alerts import tasks as alert_tasks
 from alpha_radar.event_alerts.models import PushDevice, SignalAlert, SignalDelivery
 from alpha_radar.event_alerts.service import enqueue
 from alpha_radar.event_contracts.service import seed_indices
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment
+from alpha_radar.event_contracts.strategy import utc
 from alpha_radar.event_simulator import recovery
 from alpha_radar.event_simulator.integration_verify import freeze
 from alpha_radar.event_simulator.models import SimulationBet, SimulationDecision
 from alpha_radar.event_simulator.recovery_models import RecoveryBet, RecoverySwitch
 from alpha_radar.event_simulator.repository import SimulatorRepository
 from alpha_radar.event_simulator.rules import SimulationStats, is_ordinary
-from alpha_radar.event_simulator.schemas import SimulationSettings
-from alpha_radar.event_simulator.service import build_run, new_run, open_bet, process_tick
+from alpha_radar.event_simulator.schemas import RecoverySettings, SimulationSettings
+from alpha_radar.event_simulator.service import (
+    build_run,
+    control_run,
+    new_run,
+    open_bet,
+    process_tick,
+)
 from alpha_radar.market_data.seed import seed_market_instruments
 
 AT = datetime(2026, 12, 5, tzinfo=UTC)
@@ -177,3 +186,98 @@ async def test_ordinary_score_bounds(session: AsyncSession, score: int, eligible
     ordinary = await freeze(session, "BTCUSDT", 10, "higher", AT, strong=False)
     ordinary.score = score
     assert is_ordinary(ordinary) is eligible
+
+
+@pytest.mark.parametrize("value", [0, 11, 1.5, True, "2"])
+def test_recovery_thresholds_require_bounded_integers(value: object) -> None:
+    for field in ("loss_limit", "win_target"):
+        with pytest.raises(ValidationError):
+            RecoverySettings.model_validate({field: value})
+
+
+async def test_recovery_settings_preserve_manual_state_and_settlement(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(SimulatorRepository, "lock", AsyncMock())
+    await seed_assets(session)
+    await seed_market_instruments(session)
+    await seed_indices(session)
+    primary = await new_run(
+        session, SimulationSettings(), None, at=AT - timedelta(hours=1), initialize_recovery=True
+    )
+    original = await freeze(session, "BTCUSDT", 10, "higher", AT, strong=False)
+    await session.commit()
+    assert (await process_tick(session, at=AT, ordinary_enabled=True))["opened"] == 1
+    bet = await session.scalar(select(SimulationBet))
+    assert bet is not None
+    terms = bet.settings_snapshot.copy(), bet.virtual_stake, bet.payout_multiplier
+
+    settings = RecoverySettings(enabled=False, loss_limit=1, win_target=10)
+    with pytest.raises(AppError) as stale:
+        await recovery.save_settings(session, uuid4(), settings)
+    assert stale.value.status_code == 409
+    await control_run(session, primary.id, running=False, at=AT + timedelta(seconds=1))
+    await recovery.save_settings(session, primary.id, settings)
+    assert primary.status == "paused" and primary.manual_shadow_at is None
+    await control_run(session, primary.id, running=False, shadow=True, at=AT + timedelta(seconds=2))
+    manual_at = primary.manual_shadow_at
+    await recovery.save_settings(session, primary.id, settings)
+    assert primary.status == "paused" and manual_at and primary.manual_shadow_at == manual_at
+    switch = await session.get(RecoverySwitch, primary.id, populate_existing=True)
+    assert switch and (switch.enabled, switch.loss_limit, switch.win_target) == (False, 1, 10)
+    assert (bet.settings_snapshot, bet.virtual_stake, bet.payout_multiplier) == terms
+    assert primary.current_bankroll == Decimal(10000)
+    end = AT + timedelta(minutes=10)
+    original.settled_at, original.settled_price, original.result = end, Decimal(99), "loss"
+    await session.commit()
+    assert (await process_tick(session, at=end, ordinary_enabled=True))["settled"] == 1
+    assert primary.current_bankroll == Decimal(9900) and primary.status == "paused"
+    assert primary.manual_shadow_at == manual_at
+    assert await recovery.active_episode(session, primary.id) is None
+    await control_run(session, primary.id, running=True, at=end)
+    assert primary.status == "running" and primary.manual_shadow_at is None
+    candidate = await freeze(session, "BTCUSDT", 10, "higher", end + timedelta(minutes=1))
+    await session.commit()
+    assert (await process_tick(session, at=utc(candidate.generated_at), ordinary_enabled=True))[
+        "opened"
+    ]
+    assert await recovery.active_episode(session, primary.id) is None
+
+
+async def test_automatic_shadow_counts_consecutive_wins_and_keeps_active_phase(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(SimulatorRepository, "lock", AsyncMock())
+    await seed_assets(session)
+    await seed_market_instruments(session)
+    await seed_indices(session)
+    primary = await new_run(
+        session, SimulationSettings(), None, at=AT - timedelta(hours=1), initialize_recovery=True
+    )
+    primary.risk_loss_count = 1
+    await recovery.save_settings(session, primary.id, RecoverySettings(loss_limit=1, win_target=2))
+    assert await recovery.active_episode(session, primary.id) is None
+    await process_tick(session, at=AT, ordinary_enabled=True)
+    episode = await recovery.active_episode(session, primary.id)
+    assert episode and episode.shadow_started_at
+    for offset, (result, price, streak) in enumerate(
+        [("win", 101, 1), ("missing", None, 1), ("loss", 99, 0), ("win", 101, 1), ("win", 101, 2)]
+    ):
+        at = AT + timedelta(minutes=1 + offset * 11)
+        signal = await freeze(session, "BTCUSDT", 10, "higher", at, strong=False)
+        await session.commit()
+        assert (await process_tick(session, at=at, ordinary_enabled=True))["shadow_opened"] == 1
+        if offset == 0:
+            await recovery.save_settings(
+                session, primary.id, RecoverySettings(enabled=False, loss_limit=10, win_target=2)
+            )
+            assert episode.ended_at is None and primary.status == "running"
+        signal.settled_at, signal.result = signal.expires_at, result
+        signal.settled_price = Decimal(price) if price is not None else None
+        await session.commit()
+        assert (await process_tick(session, at=utc(signal.expires_at), ordinary_enabled=True))[
+            "shadow_settled"
+        ] == 1
+        assert episode.shadow_win_streak == streak
+        assert (episode.ended_at is None) == (streak < 2)
+        assert primary.current_bankroll == Decimal(10000)

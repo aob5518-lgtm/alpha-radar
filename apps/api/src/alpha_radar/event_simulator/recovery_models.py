@@ -11,6 +11,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     text,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -23,12 +24,17 @@ from alpha_radar.market_data.models import financial_numeric
 FIXED_COOLDOWN = "fixed-cooldown-v1"
 SHADOW_RECOVERY = "shadow-recovery-v1"
 LOSS_LIMIT = 2
+WIN_TARGET = 1
 Trigger = Literal["loss_streak", "legacy_cooldown"]
 EndReason = Literal["shadow_win", "session_archived"]
 
 
 class RecoverySwitch(Base):
     __tablename__ = "event_simulation_risk_switches"
+    __table_args__ = (
+        CheckConstraint("loss_limit BETWEEN 1 AND 10", name="ck_recovery_loss_limit"),
+        CheckConstraint("win_target BETWEEN 1 AND 10", name="ck_recovery_win_target"),
+    )
 
     simulation_session_id: Mapped[UUID] = mapped_column(
         uuid_type, ForeignKey("event_simulation_sessions.id"), primary_key=True
@@ -43,16 +49,21 @@ class RecoverySwitch(Base):
     opening_cooldown_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     recovered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     rollback_checkpoint: Mapped[dict[str, int] | None] = mapped_column(json_type)
+    enabled: Mapped[bool] = mapped_column(default=True, server_default=true())
+    loss_limit: Mapped[int] = mapped_column(default=LOSS_LIMIT, server_default="2")
+    win_target: Mapped[int] = mapped_column(default=WIN_TARGET, server_default="1")
 
 
 class RecoveryEpisode(Base):
     __tablename__ = "event_shadow_recovery_episodes"
     __table_args__ = (
+        CheckConstraint("shadow_win_streak >= 0", name="ck_recovery_win_streak"),
         Index(
             "uq_recovery_active",
             "simulation_session_id",
             unique=True,
             postgresql_where=text("ended_at IS NULL"),
+            sqlite_where=text("ended_at IS NULL"),
         ),
         Index("ix_recovery_trigger", "simulation_session_id", "triggered_at"),
     )
@@ -72,6 +83,7 @@ class RecoveryEpisode(Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     end_reason: Mapped[EndReason | None] = mapped_column(String(24))
     recovery_bet_id: Mapped[UUID | None] = mapped_column(uuid_type)
+    shadow_win_streak: Mapped[int] = mapped_column(default=0, server_default="0")
 
 
 class RecoveryBet(Base):
@@ -87,6 +99,7 @@ class RecoveryBet(Base):
             "simulation_session_id",
             unique=True,
             postgresql_where=text("status = 'active'"),
+            sqlite_where=text("status = 'active'"),
         ),
         Index("ix_recovery_bet_history", "simulation_session_id", "created_at", "id"),
         Index("ix_recovery_bet_due", "expiry_at", postgresql_where=text("status = 'active'")),

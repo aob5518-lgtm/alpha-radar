@@ -2,6 +2,7 @@
 
 import type {
   PaperBet,
+  RecoverySettings,
   SimulationSettings,
   SimulatorAssessment,
   SimulatorAction,
@@ -21,6 +22,8 @@ import type { Messages } from "@/lib/i18n/messages";
 import { StrategyReviewPanel } from "@/components/strategy-review";
 import { EventRecoveryPanel } from "@/components/event-recovery-panel";
 import { PaperOrderHistory } from "@/components/paper-order-history";
+import { useEventAlerts } from "@/components/event-alert-provider";
+import { paperOperatorApi } from "@/lib/event-operator-session";
 
 type Copy = Messages["eventSimulator"];
 type Shadow = Messages["eventContracts"]["shadow"];
@@ -389,8 +392,8 @@ function SettingsForm({
       payout_10m: payout10,
       payout_30m: payout30,
       max_daily_loss_percent: value("max_daily_loss_percent"),
-      max_consecutive_losses: Number(value("max_consecutive_losses")),
-      cooldown_minutes: Number(value("cooldown_minutes")),
+      max_consecutive_losses: defaults.max_consecutive_losses,
+      cooldown_minutes: defaults.cooldown_minutes,
       max_active_bets: Number(value("max_active_bets")),
     });
   }
@@ -401,8 +404,6 @@ function SettingsForm({
       ["stake_percent", copy.percentage, 0.01, 2, 0.01],
       ["fixed_stake", copy.fixed, 0.01, 200000, 0.01],
       ["max_daily_loss_percent", copy.dailyLoss, 0.01, 100, 0.01],
-      ["max_consecutive_losses", copy.lossLimit, 1, 50, 1],
-      ["cooldown_minutes", copy.cooldownMinutes, 1, 1440, 1],
       ["max_active_bets", copy.activeLimit, 1, 4, 1],
     ];
   return (
@@ -508,6 +509,66 @@ function SettingsForm({
   );
 }
 
+function RecoveryForm({
+  settings,
+  busy,
+  copy,
+  submit,
+}: {
+  settings: RecoverySettings;
+  busy: boolean;
+  copy: Copy["shadowSettings"];
+  submit: (settings: RecoverySettings) => void;
+}) {
+  return (
+    <form
+      data-recovery-settings
+      className="mt-3 space-y-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const values = new FormData(event.currentTarget);
+        submit({
+          enabled: values.has("enabled"),
+          loss_limit: Number(values.get("loss_limit")),
+          win_target: Number(values.get("win_target")),
+        });
+      }}
+    >
+      <fieldset disabled={busy} className="space-y-3">
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="enabled"
+            defaultChecked={settings.enabled}
+          />
+          {copy.enabled}
+        </label>
+        <div className="grid max-w-lg gap-3 sm:grid-cols-2">
+          {(["loss_limit", "win_target"] as const).map((name) => (
+            <label key={name} className="text-xs">
+              {copy[name]}
+              <input
+                className={input}
+                type="number"
+                name={name}
+                min={1}
+                max={10}
+                step={1}
+                defaultValue={settings[name]}
+                required
+              />
+            </label>
+          ))}
+        </div>
+        <p className="text-xs text-[var(--muted)]">{copy.hint}</p>
+        <button type="submit" className={button} disabled={busy}>
+          {copy.save}
+        </button>
+      </fieldset>
+    </form>
+  );
+}
+
 export function EventSimulator({
   locale,
   copy,
@@ -524,7 +585,8 @@ export function EventSimulator({
   const [failed, setFailed] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const token = useRef<HTMLInputElement>(null);
+  const { authenticated, checkingSession } = useEventAlerts();
+  const mutating = useRef(false);
   const format = formats(locale);
 
   useEffect(() => {
@@ -558,32 +620,41 @@ export function EventSimulator({
     };
   }, [sessionId, sessionsBefore, revision]);
 
-  async function mutate(method: "POST" | "PATCH", payload: object) {
-    const secret = token.current?.value.trim();
-    if (!secret) {
+  async function mutate(method: "POST" | "PATCH" | "PUT", payload: object) {
+    if (!authenticated) {
       setMessage(copy.auth);
-      token.current?.focus();
       return;
     }
+    if (mutating.current) return;
+    mutating.current = true;
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch(api, {
-        method,
-        body: JSON.stringify(payload),
-        headers: {
-          "content-type": "application/json",
-          authorization: "Bearer " + secret,
+      const response = await fetch(
+        paperOperatorApi + (method === "PUT" ? "/recovery-settings" : ""),
+        {
+          method,
+          body: JSON.stringify(payload),
+          headers: {
+            "content-type": "application/json",
+          },
+          signal: AbortSignal.timeout(8000),
         },
-        signal: AbortSignal.timeout(8000),
-      });
+      );
       if (response.ok) {
+        if (method === "PUT") {
+          const settings = (await response.json()) as RecoverySettings;
+          setResult(
+            (current) => current && { ...current, recovery_settings: settings },
+          );
+          setMessage(copy.shadowSettings.saved);
+        }
         setSessionId("");
         setSessionsBefore("");
         setRevision((value) => value + 1);
       } else {
         setMessage(
-          response.status === 401
+          response.status === 401 || response.status === 403
             ? copy.auth
             : response.status === 409
               ? copy.stale
@@ -596,6 +667,7 @@ export function EventSimulator({
     } catch {
       setMessage(copy.error);
     } finally {
+      mutating.current = false;
       setBusy(false);
     }
   }
@@ -678,6 +750,7 @@ export function EventSimulator({
                       disabled={
                         busy ||
                         failed ||
+                        !authenticated ||
                         (action === "pause" && mode === "manualPause") ||
                         (action === "shadow" && mode === "manualShadow") ||
                         (action === "start" && session.status !== "paused")
@@ -690,6 +763,14 @@ export function EventSimulator({
                     </button>
                   ))}
                 </div>
+              )}
+            {session &&
+              session.id === result.current_session_id &&
+              !sessionId &&
+              !authenticated && (
+                <p className="text-xs text-[var(--muted)]" role="status">
+                  {checkingSession ? copy.shadowSettings.checking : copy.auth}
+                </p>
               )}
             {session && (
               <Metrics
@@ -726,6 +807,7 @@ export function EventSimulator({
                 recovery={result.recovery}
                 session={session}
                 locale={locale}
+                automaticEnabled={result.recovery_settings?.enabled}
               />
             )}
             <div className="flex flex-wrap items-end gap-2">
@@ -953,7 +1035,7 @@ export function EventSimulator({
             <StrategyReviewPanel
               key={session.id}
               sessionId={session.id}
-              operatorToken={() => token.current?.value.trim() ?? ""}
+              authenticated={authenticated}
             />
           )}
           <section className={box + " space-y-2"}>
@@ -992,39 +1074,56 @@ export function EventSimulator({
             <summary className="cursor-pointer font-semibold">
               {copy.settings}
             </summary>
-            <label className="mt-3 block max-w-sm text-xs">
-              {copy.operator}
-              <input
-                ref={token}
-                type="password"
-                autoComplete="off"
-                className={input}
-              />
-            </label>
+            {session &&
+              session.id === result.current_session_id &&
+              result.recovery_settings && (
+                <RecoveryForm
+                  key={`${session.id}-${result.recovery_settings.enabled}-${result.recovery_settings.loss_limit}-${result.recovery_settings.win_target}`}
+                  settings={result.recovery_settings}
+                  busy={busy || failed || !authenticated}
+                  copy={copy.shadowSettings}
+                  submit={(settings) =>
+                    void mutate("PUT", { session_id: session.id, settings })
+                  }
+                />
+              )}
             {message && (
               <p className="mt-2 text-sm text-amber-200" role="alert">
                 {message}
               </p>
             )}
-            <SettingsForm
-              key={session?.id ?? "initial"}
-              defaults={session?.settings_snapshot ?? result.defaults}
-              copy={copy}
-              busy={busy || (!sessionId && session?.status === "paused")}
-              unified={Boolean(result.unified_admission)}
-              submit={(settings) => {
-                if (!settings.markets.length || !settings.horizons.length) {
-                  setMessage(copy.invalid);
-                  return;
+            <details className="mt-3">
+              <summary className="cursor-pointer text-sm">
+                {copy.newRun}
+              </summary>
+              <SettingsForm
+                key={session?.id ?? "initial"}
+                defaults={session?.settings_snapshot ?? result.defaults}
+                copy={copy}
+                busy={
+                  busy ||
+                  failed ||
+                  !authenticated ||
+                  (!sessionId && session?.status === "paused")
                 }
-                if (result.current_session_id && !window.confirm(copy.archive))
-                  return;
-                void mutate("POST", {
-                  current_session_id: result.current_session_id,
-                  settings,
-                });
-              }}
-            />
+                unified={Boolean(result.unified_admission)}
+                submit={(settings) => {
+                  if (!settings.markets.length || !settings.horizons.length) {
+                    setMessage(copy.invalid);
+                    return;
+                  }
+                  if (
+                    result.current_session_id &&
+                    !window.confirm(copy.archive)
+                  )
+                    return;
+                  void mutate("POST", {
+                    current_session_id: result.current_session_id,
+                    settings,
+                  });
+                }}
+              />
+            </details>
           </details>
         </>
       )}
