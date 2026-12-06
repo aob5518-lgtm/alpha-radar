@@ -111,7 +111,9 @@
       "hint": "Turning this off prevents new automatic shadow phases. An active phase continues using the saved recovery target.",
       "save": "Save settings",
       "saved": "Settings saved.",
-      "checking": "Checking this browser’s authorization…"
+      "checking": "Checking this browser’s authorization…",
+      "authorizationRequired": "Open the one-time Event Alerts authorization link in this browser to save settings.",
+      "authorizationUnavailable": "Browser authorization is temporarily unavailable. Return to this page to try again."
     },
     "newSettings": "These settings apply to a new session. Each previous session retains its own settings and history.",
     "markets": "Enabled markets",

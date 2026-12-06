@@ -509,14 +509,16 @@ function SettingsForm({
   );
 }
 
-function RecoveryForm({
+export function RecoveryForm({
   settings,
   busy,
+  saveBlockedReason,
   copy,
   submit,
 }: {
   settings: RecoverySettings;
   busy: boolean;
+  saveBlockedReason: string | null;
   copy: Copy["shadowSettings"];
   submit: (settings: RecoverySettings) => void;
 }) {
@@ -526,6 +528,7 @@ function RecoveryForm({
       className="mt-3 space-y-3"
       onSubmit={(event) => {
         event.preventDefault();
+        if (busy || saveBlockedReason) return;
         const values = new FormData(event.currentTarget);
         submit({
           enabled: values.has("enabled"),
@@ -561,10 +564,26 @@ function RecoveryForm({
           ))}
         </div>
         <p className="text-xs text-[var(--muted)]">{copy.hint}</p>
-        <button type="submit" className={button} disabled={busy}>
-          {copy.save}
-        </button>
       </fieldset>
+      {saveBlockedReason && (
+        <p
+          id="recovery-settings-save-status"
+          className="text-sm text-amber-200"
+          role="status"
+        >
+          {saveBlockedReason}
+        </p>
+      )}
+      <button
+        type="submit"
+        className={button}
+        disabled={busy || Boolean(saveBlockedReason)}
+        aria-describedby={
+          saveBlockedReason ? "recovery-settings-save-status" : undefined
+        }
+      >
+        {copy.save}
+      </button>
     </form>
   );
 }
@@ -585,7 +604,14 @@ export function EventSimulator({
   const [failed, setFailed] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const { authenticated, checkingSession } = useEventAlerts();
+  const { authenticated, checkingSession, sessionError } = useEventAlerts();
+  let saveBlockedReason: string | null = null;
+  if (checkingSession) saveBlockedReason = copy.shadowSettings.checking;
+  else if (sessionError)
+    saveBlockedReason = copy.shadowSettings.authorizationUnavailable;
+  else if (!authenticated)
+    saveBlockedReason = copy.shadowSettings.authorizationRequired;
+  else if (failed) saveBlockedReason = copy.error;
   const mutating = useRef(false);
   const format = formats(locale);
 
@@ -1080,7 +1106,8 @@ export function EventSimulator({
                 <RecoveryForm
                   key={`${session.id}-${result.recovery_settings.enabled}-${result.recovery_settings.loss_limit}-${result.recovery_settings.win_target}`}
                   settings={result.recovery_settings}
-                  busy={busy || failed || !authenticated}
+                  busy={busy}
+                  saveBlockedReason={saveBlockedReason}
                   copy={copy.shadowSettings}
                   submit={(settings) =>
                     void mutate("PUT", { session_id: session.id, settings })

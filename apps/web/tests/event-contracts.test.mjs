@@ -265,6 +265,66 @@ test("zh-CN research directions and horizons are correct", () => {
   assert.equal(copy.thirtyMinutes, "30分钟");
 });
 
+test("shadow thresholds stay editable before browser authorization, but submission is gated", () => {
+  const copy = JSON.parse(
+    readFileSync(new URL("../messages/zh-CN.json", import.meta.url), "utf8"),
+  ).eventSimulator.shadowSettings;
+  const source = readFileSync(
+    new URL("../src/components/event-simulator.tsx", import.meta.url),
+    "utf8",
+  );
+  const exports = {};
+  runInNewContext(
+    ts.transpileModule(source, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        jsx: ts.JsxEmit.ReactJSX,
+      },
+    }).outputText,
+    {
+      exports,
+      require: (name) => (name === "react/jsx-runtime" ? jsx : {}),
+      FormData: class {
+        get(name) {
+          return { loss_limit: "10", win_target: "4" }[name];
+        }
+        has(name) {
+          return name === "enabled";
+        }
+      },
+    },
+  );
+  const saved = [];
+  const props = {
+    settings: { enabled: true, loss_limit: 2, win_target: 1 },
+    busy: false,
+    copy,
+    submit: (settings) => saved.push({ ...settings }),
+  };
+  const attempt = { currentTarget: {}, preventDefault: () => {} };
+  const locked = exports.RecoveryForm({
+    ...props,
+    saveBlockedReason: copy.authorizationRequired,
+  });
+  const html = renderToStaticMarkup(locked);
+  assert.doesNotMatch(html, /<(?:fieldset|input)[^>]*\sdisabled=""/);
+  assert.match(html, /<button[^>]*\sdisabled=""/);
+  assert.ok(html.includes(copy.authorizationRequired));
+  locked.props.onSubmit(attempt);
+  assert.deepEqual(saved, []);
+
+  const authorized = exports.RecoveryForm({
+    ...props,
+    saveBlockedReason: null,
+  });
+  assert.doesNotMatch(
+    renderToStaticMarkup(authorized),
+    /<button[^>]*\sdisabled=""/,
+  );
+  authorized.props.onSubmit(attempt);
+  assert.deepEqual(saved, [{ enabled: true, loss_limit: 10, win_target: 4 }]);
+});
+
 test("same-origin research transport validates identity and never calls a provider", async () => {
   const previous = global.fetch;
   const calls = [];

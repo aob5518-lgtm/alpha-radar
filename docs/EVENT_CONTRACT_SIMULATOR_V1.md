@@ -104,4 +104,6 @@ See [Signal V1](EVENT_SIGNAL_V1.md) and [historical audit](EVENT_SIGNAL_V1_AUDIT
 
 当前会话的「保存设置」通过 `PUT /api/v1/event-simulator/recovery-settings` 写入 PostgreSQL。两项阈值接受 1–10 的整数，默认连亏 2 单触发、影子连胜 1 单恢复。保存使用与 Worker 相同的事务锁，并校验当前会话身份。
 
+数字可先编辑。若「保存设置」提示此浏览器尚未授权，请在同一个浏览器中打开[事件提醒的一次性授权链接](EVENT_CONTRACT_SIGNAL_ONLY.md#browser-access)，然后回到设置页保存。
+
 下次风险判断读取新设置。关闭开关会阻止新的自动影子阶段，已经启动的阶段继续按保存后的恢复条件验证。自动影子结算命中时检查连胜目标，未命中时清零，作废保持原计数。手动影子单单独结算。保存保留会话、手动状态、自动阶段、余额和订单快照。
