@@ -58,6 +58,12 @@ export interface SimulatorSessionSummary {
 
 export type SimulatorAction = "pause" | "shadow" | "start";
 
+export interface RecoverySettings {
+  enabled: boolean;
+  loss_limit: number;
+  win_target: number;
+}
+
 export interface SimulatorSession extends SimulatorSessionSummary {
   strategy_version: string;
   signal_version: string;
@@ -142,6 +148,8 @@ export type Recovery = {
   state: "normal" | "draining" | "shadow" | "archived";
   loss_count: number;
   loss_limit: number;
+  win_target: number;
+  shadow_win_streak: number;
   triggered_at: string | null;
   trigger_reason: "loss_streak" | "legacy_cooldown" | null;
   recovered_at: string | null;
@@ -178,6 +186,7 @@ export interface SimulatorState {
     >
   >;
   recovery?: Recovery | null;
+  recovery_settings: RecoverySettings | null;
   last_tick_at: string | null;
   current_session_id: string | null;
   session: SimulatorSession | null;

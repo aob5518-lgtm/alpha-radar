@@ -147,7 +147,9 @@ async def recovery_view(
         if episode.shadow_started_at
         else "draining",
         loss_count=run.risk_loss_count,
-        loss_limit=LOSS_LIMIT,
+        loss_limit=switch.loss_limit if switch else LOSS_LIMIT,
+        win_target=switch.win_target if switch else 1,
+        shadow_win_streak=episode.shadow_win_streak if episode else 0,
         triggered_at=episode.triggered_at if episode else None,
         trigger_reason=episode.trigger_reason if episode else None,
         recovered_at=switch.recovered_at if switch else None,

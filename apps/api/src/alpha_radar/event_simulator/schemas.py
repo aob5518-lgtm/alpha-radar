@@ -209,11 +209,35 @@ class ShadowTotals(BaseModel):
     hypothetical_pnl: Decimal = Decimal(0)
 
 
+class RecoverySettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    enabled: bool = Field(default=True, strict=True)
+    loss_limit: int = Field(default=2, ge=1, le=10, strict=True)
+    win_target: int = Field(default=1, ge=1, le=10, strict=True)
+
+
+class SaveRecoverySettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: UUID
+    settings: RecoverySettings
+
+    @field_validator("settings")
+    @classmethod
+    def require_explicit_settings(cls, settings: RecoverySettings) -> RecoverySettings:
+        if settings.model_fields_set != set(RecoverySettings.model_fields):
+            raise ValueError("Provide all three automatic shadow settings.")
+        return settings
+
+
 class RecoveryView(BaseModel):
     version: str
     state: Literal["normal", "draining", "shadow", "archived"]
     loss_count: int
     loss_limit: int
+    win_target: int = 1
+    shadow_win_streak: int = 0
     triggered_at: datetime | None
     trigger_reason: Literal["loss_streak", "legacy_cooldown"] | None
     recovered_at: datetime | None
@@ -249,6 +273,7 @@ class SimulatorState(BaseModel):
     equity: list[EquityPoint]
     decisions: list[Decision]
     recovery: RecoveryView | None = None
+    recovery_settings: RecoverySettings | None = None
     unified_admission: bool = False
     signal_classes: dict[str, SignalClassPerformance] = Field(default_factory=dict)
 

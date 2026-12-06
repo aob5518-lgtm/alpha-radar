@@ -41,7 +41,37 @@ cookie = headers["Set-Cookie"].split(";", 1)[0]
 assert "HttpOnly" in headers["Set-Cookie"] and "Secure" in headers["Set-Cookie"]
 request(api + "/session", 204, cookie=cookie)
 request(api + "/alerts/devices", 200, cookie=cookie)
+state, _ = request("/api/v1/event-simulator", 200)
+session = json.loads(state)["session"]
+session_id = session["id"]
+settings = {"enabled": False, "loss_limit": 10, "win_target": 1}
+settings_path = api + "/simulator/recovery-settings"
+payload = {"session_id": session_id, "settings": settings}
+request(settings_path, 401, method="PUT", body=payload, origin=base)
+request(settings_path, 403, method="PUT", cookie=cookie, body=payload, origin="https://example.org")
+request(
+    settings_path, 422, method="PUT", cookie=cookie, origin=base,
+    body={"session_id": session_id, "settings": {**settings, "loss_limit": 11}},
+)
+controls = api + "/simulator"
+for action in ("pause", "shadow", "start"):
+    control, _ = request(
+        controls, 200, method="PATCH", cookie=cookie,
+        body={"session_id": session_id, "action": action}, origin=base,
+    )
+    changed = json.loads(control)
+    assert changed["status"] == ("running" if action == "start" else "paused")
+    assert bool(changed["manual_shadow_at"]) == (action == "shadow")
+    if action == "shadow":
+        saved, _ = request(settings_path, 200, method="PUT", cookie=cookie, body=payload, origin=base)
+        assert json.loads(saved) == settings
+        state, _ = request("/api/v1/event-simulator", 200)
+        readback = json.loads(state)
+        assert readback["recovery_settings"] == settings
+        assert readback["session"]["manual_shadow_at"] == changed["manual_shadow_at"]
+        assert readback["session"]["current_bankroll"] == session["current_bankroll"]
 request(api + "/session", 401, method="POST", body={"code": code}, origin=base)
 request(api + "/session", 204, method="DELETE", cookie=cookie, origin=base)
 request(api + "/alerts/devices", 401, cookie=cookie)
-print("Live default, archive compatibility, retired routes and private notification session verified.")
+request(settings_path, 401, method="PUT", cookie=cookie, body=payload, origin=base)
+print("Browser authorization, revocation, simulator controls and recovery settings verified.")

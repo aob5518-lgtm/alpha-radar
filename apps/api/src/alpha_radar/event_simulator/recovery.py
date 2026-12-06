@@ -11,7 +11,6 @@ from alpha_radar.event_contracts.strategy import utc
 from alpha_radar.event_simulator.models import SimulationBet, SimulationSession
 from alpha_radar.event_simulator.recovery_models import (
     FIXED_COOLDOWN,
-    LOSS_LIMIT,
     SHADOW_RECOVERY,
     RecoveryBet,
     RecoveryEpisode,
@@ -27,7 +26,7 @@ from alpha_radar.event_simulator.rules import (
     settled_outcome,
     stake_for,
 )
-from alpha_radar.event_simulator.schemas import DecisionReason, SimulationSettings
+from alpha_radar.event_simulator.schemas import DecisionReason, RecoverySettings, SimulationSettings
 
 MANUAL_SHADOW = "manual-shadow-v1"
 
@@ -78,25 +77,11 @@ async def activate(
         await db.commit()
         return previous
     outstanding = await repo.active(run.id)
-    actual_losses = SimulationStats.model_validate(run.stats).overall.current_losing_streak
-    old_cooldown = run.cooldown_until
-    still_cooling = old_cooldown is not None and utc(old_cooldown) > now
-    switch = RecoverySwitch(
-        simulation_session_id=run.id,
-        activated_at=now,
-        previous_version=FIXED_COOLDOWN,
-        version=SHADOW_RECOVERY,
-        opening_bankroll=run.current_bankroll,
-        opening_bet_count=run.total_bets,
-        opening_active_bets=[str(bet.id) for bet in outstanding],
-        opening_loss_count=actual_losses,
-        opening_cooldown_until=old_cooldown,
+    switch = await configure(db, run, now, RecoverySettings(), outstanding)
+    still_cooling = (
+        switch.opening_cooldown_until is not None and utc(switch.opening_cooldown_until) > now
     )
-    db.add(switch)
-    await db.flush()
-    run.risk_loss_count = actual_losses
-    run.cooldown_until = None
-    if actual_losses >= LOSS_LIMIT or still_cooling:
+    if run.risk_loss_count >= switch.loss_limit or still_cooling:
         last_loss_id = await db.scalar(
             select(SimulationBet.id)
             .where(SimulationBet.simulation_session_id == run.id, SimulationBet.status == "loss")
@@ -113,6 +98,56 @@ async def activate(
         )
     await db.commit()
     return switch
+
+
+async def configure(
+    db: AsyncSession,
+    run: SimulationSession,
+    now: datetime,
+    settings: RecoverySettings,
+    outstanding: list[SimulationBet],
+) -> RecoverySwitch:
+    actual_losses = SimulationStats.model_validate(run.stats).overall.current_losing_streak
+    switch = RecoverySwitch(
+        simulation_session_id=run.id,
+        activated_at=now,
+        previous_version=FIXED_COOLDOWN,
+        version=SHADOW_RECOVERY,
+        opening_bankroll=run.current_bankroll,
+        opening_bet_count=run.total_bets,
+        opening_active_bets=[str(bet.id) for bet in outstanding],
+        opening_loss_count=actual_losses,
+        opening_cooldown_until=run.cooldown_until,
+        **settings.model_dump(),
+    )
+    db.add(switch)
+    await db.flush()
+    run.risk_loss_count = actual_losses
+    run.cooldown_until = None
+    return switch
+
+
+async def save_settings(
+    db: AsyncSession, expected: UUID, settings: RecoverySettings, *, at: datetime | None = None
+) -> RecoverySettings:
+    repo = SimulatorRepository(db)
+    await repo.lock()
+    run = await repo.current()
+    if run is None or run.id != expected:
+        raise AppError(
+            status_code=409, code="stale_simulation", message="Reload the current simulation."
+        )
+    switch = await db.get(RecoverySwitch, run.id)
+    if switch is None:
+        await configure(db, run, at or datetime.now(UTC), settings, await repo.active(run.id))
+    elif switch.rollback_checkpoint is not None:
+        raise reconciliation_required()
+    else:
+        switch.enabled = settings.enabled
+        switch.loss_limit = settings.loss_limit
+        switch.win_target = settings.win_target
+    await db.commit()
+    return settings
 
 
 def reconciliation_required() -> AppError:
@@ -187,7 +222,7 @@ async def reconcile_settlements(
             run.risk_loss_count = 0
         elif bet.status == "loss":
             run.risk_loss_count += 1
-            if episode is None and run.risk_loss_count >= LOSS_LIMIT:
+            if switch.enabled and episode is None and run.risk_loss_count >= switch.loss_limit:
                 episode = trigger(db, run, utc(bet.settled_at), "loss_streak", bet.id)
     run.cooldown_until = None
     switch.rollback_checkpoint = None
@@ -300,14 +335,23 @@ async def settle_shadows(db: AsyncSession, now: datetime) -> int:
         bet.settlement_price = signal.settled_price
         bet.hypothetical_pnl = pnl
         count += 1
-        if result != "win" or bet.episode_id is None:
+        if result == "void" or bet.episode_id is None:
             continue
         episode = await db.get(RecoveryEpisode, bet.episode_id)
         if episode is None or episode.ended_at is not None:
             continue
+        if result == "loss":
+            episode.shadow_win_streak = 0
+            continue
+        episode.shadow_win_streak += 1
         switch = await db.get(RecoverySwitch, bet.simulation_session_id)
         owner = await db.get(SimulationSession, bet.simulation_session_id)
-        if switch and owner and owner.status != "archived":
+        if (
+            switch
+            and owner
+            and owner.status != "archived"
+            and (episode.shadow_win_streak >= switch.win_target)
+        ):
             owner.risk_loss_count = 0
             episode.ended_at = switch.recovered_at = now
             episode.end_reason = "shadow_win"

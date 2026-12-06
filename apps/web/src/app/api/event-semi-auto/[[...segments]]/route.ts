@@ -9,6 +9,12 @@ const alertRoutes: Record<string, RegExp> = {
   POST: new RegExp(`^alerts/devices(?:/${uuid}/test)?$`, "i"),
   DELETE: new RegExp(`^alerts/devices/${uuid}$`, "i"),
 };
+const simulatorRoutes: Record<string, string> = {
+  "POST simulator": "/event-simulator",
+  "PATCH simulator": "/event-simulator",
+  "PUT simulator/recovery-settings": "/event-simulator/recovery-settings",
+  "POST simulator/review": "/event-reviews/ai",
+};
 
 async function proxy(request: Request, context: Context): Promise<Response> {
   const headers = {
@@ -21,10 +27,17 @@ async function proxy(request: Request, context: Context): Promise<Response> {
   const { method } = request;
   const sessionRoute = path === "session";
   const alerts = alertRoutes[method]?.test(path);
+  const simulator = Object.hasOwn(simulatorRoutes, method + " " + path)
+    ? simulatorRoutes[method + " " + path]
+    : undefined;
   if (
     process.env.EVENT_ALERTS_ENABLED !== "true" ||
     process.env.EVENT_SIGNAL_SHADOW_ENABLED !== "true" ||
-    !(alerts || (sessionRoute && ["GET", "POST", "DELETE"].includes(method)))
+    !(
+      alerts ||
+      (simulator && process.env.EVENT_SIMULATOR_ENABLED === "true") ||
+      (sessionRoute && ["GET", "POST", "DELETE"].includes(method))
+    )
   )
     return error(404, "alerts_unavailable");
   const origin = request.headers.get("origin");
@@ -47,7 +60,7 @@ async function proxy(request: Request, context: Context): Promise<Response> {
     (!origin || request.headers.get("sec-fetch-site") === "same-site")
   )
     return error(403, "operator_required");
-  const mutating = method === "POST";
+  const mutating = method === "POST" || method === "PATCH" || method === "PUT";
   if (
     mutating &&
     !request.headers.get("content-type")?.startsWith("application/json")
@@ -55,8 +68,10 @@ async function proxy(request: Request, context: Context): Promise<Response> {
     return error(415, "invalid_request");
   try {
     const target = new URL(
-      "/api/v1/event-alerts" +
-        (sessionRoute ? "/session" : path.slice("alerts".length)),
+      "/api/v1" +
+        (simulator ??
+          "/event-alerts" +
+            (sessionRoute ? "/session" : path.slice("alerts".length))),
       process.env.API_URL ?? "http://localhost:8000",
     );
     const body = mutating ? await request.text() : undefined;
@@ -69,7 +84,7 @@ async function proxy(request: Request, context: Context): Promise<Response> {
       cache: "no-store",
       redirect: "error",
       headers: upstream,
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(path === "simulator/review" ? 45_000 : 6000),
     });
     const outgoing = new Headers(headers);
     if (response.status === 204 && (pair || logout)) {
@@ -88,4 +103,6 @@ async function proxy(request: Request, context: Context): Promise<Response> {
 
 export const GET = proxy;
 export const POST = proxy;
+export const PATCH = proxy;
+export const PUT = proxy;
 export const DELETE = proxy;

@@ -2,7 +2,7 @@ from secrets import compare_digest
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,10 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from alpha_radar.config import get_settings
 from alpha_radar.db.session import get_db_session
 from alpha_radar.errors import AppError
+from alpha_radar.event_alerts import sessions
+from alpha_radar.event_simulator import recovery
 from alpha_radar.event_simulator.history import HistoryFilter, HistoryPage, history_page
 from alpha_radar.event_simulator.schemas import (
     ControlSimulation,
     NewSimulation,
+    RecoverySettings,
+    SaveRecoverySettings,
     SessionSummary,
     SimulatorState,
 )
@@ -30,17 +34,23 @@ def enabled() -> None:
         raise AppError(status_code=404, code="simulator_disabled", message="Simulator is disabled.")
 
 
-def operator(credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> None:
+async def operator(
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> None:
     enabled()
     secret = get_settings().event_simulator_admin_token.get_secret_value()
     if (
-        len(secret) < 32
-        or credentials is None
-        or not compare_digest(credentials.credentials.encode(), secret.encode())
+        len(secret) >= 32
+        and credentials
+        and compare_digest(credentials.credentials.encode(), secret.encode())
     ):
-        raise AppError(
-            status_code=401, code="simulator_admin_required", message="Operator token required."
-        )
+        return
+    if await sessions.valid(request.headers.get(sessions.SESSION_HEADER, "")):
+        return
+    raise AppError(
+        status_code=401, code="simulator_admin_required", message="Operator access required."
+    )
 
 
 @router.get("", response_model=SimulatorState, dependencies=[Depends(enabled)])
@@ -77,7 +87,7 @@ async def create_simulation(
     db: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> SessionSummary:
     return SessionSummary.model_validate(
-        await new_run(db, payload.settings, payload.current_session_id)
+        await new_run(db, payload.settings, payload.current_session_id, initialize_recovery=True)
     )
 
 
@@ -94,3 +104,13 @@ async def change_simulation(
             shadow=payload.action == "shadow",
         )
     )
+
+
+@router.put("/recovery-settings", response_model=RecoverySettings, dependencies=[Depends(operator)])
+async def put_recovery_settings(
+    payload: SaveRecoverySettings,
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> RecoverySettings:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await recovery.save_settings(db, payload.session_id, payload.settings)
