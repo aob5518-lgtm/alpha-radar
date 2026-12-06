@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.config import get_settings
 from alpha_radar.db.session import async_session_factory, engine
+from alpha_radar.event_contracts.service import seed_indices
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_repository import ShadowRepository
 from alpha_radar.event_contracts.shadow_rules import RULES, Direction, State
@@ -112,6 +113,7 @@ async def verify() -> None:
     try:
         async with async_session_factory() as db:
             assert await SimulatorRepository(db).current() is None
+            await seed_indices(db)
             await freeze(db, "ETHUSDT", 30, "higher", AT - timedelta(minutes=5))
             await db.commit()
             first = await new_run(db, SimulationSettings(), None, at=AT - timedelta(seconds=1))

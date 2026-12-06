@@ -18,6 +18,7 @@ app.conf.update(  # pyright: ignore[reportUnknownMemberType]
         "alpha_radar.event_contracts.tasks",
         "alpha_radar.event_contracts.shadow_tasks",
         "alpha_radar.event_simulator.tasks",
+        "alpha_radar.event_reviews.tasks",
         "alpha_radar.event_alerts.tasks",
         "alpha_radar.market_data.tasks",
         "alpha_radar.sources.tasks",
@@ -90,6 +91,18 @@ if settings.event_signal_shadow_enabled:
     }
 
 if settings.event_simulator_enabled and settings.event_signal_shadow_enabled:
+    # UTC+8 midnight slots fall on the previous UTC calendar day.
+    for period, review_schedule in (
+        ("daily", crontab(hour=16, minute=5)),
+        ("weekly", crontab(hour=16, minute=10, day_of_week=0)),
+        ("monthly", crontab(hour=16, minute=15)),
+    ):
+        app.conf.beat_schedule[f"paper-ai-review-{period}"] = {  # pyright: ignore[reportUnknownMemberType]
+            "task": "alpha_radar.event_reviews.generate",
+            "schedule": review_schedule,
+            "args": [period],
+            "options": {"expires": 240},
+        }
     app.conf.beat_schedule["event-paper-simulator"] = {  # pyright: ignore[reportUnknownMemberType]
         "task": "alpha_radar.event_simulator.tick",
         "schedule": 10.0,

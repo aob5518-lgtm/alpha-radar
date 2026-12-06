@@ -207,3 +207,32 @@ export interface SimulatorState {
     horizon_minutes: EventContractHorizon;
   }[];
 }
+
+export type HistoryFilter = "all" | "paper" | "shadow" | "ordinary" | "strong";
+
+export interface HistoryOrder {
+  id: string;
+  kind: "paper" | "shadow";
+  manual: boolean;
+  symbol: SimulatorMarket;
+  horizon_minutes: EventContractHorizon;
+  direction: "higher" | "lower";
+  score: number;
+  created_at: string;
+  settled_at: string | null;
+  reference_price: string;
+  settlement_price: string | null;
+  status: PaperBet["status"];
+  stake: string;
+  payout: string;
+  pnl: string | null;
+  bankroll_after: string | null;
+}
+
+export interface HistoryPage {
+  page: number;
+  page_size: number;
+  pages: number;
+  total: number;
+  items: HistoryOrder[];
+}

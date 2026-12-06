@@ -142,7 +142,7 @@ export function EventRecoveryPanel({
       )}
       <details className="space-y-2">
         <summary className="cursor-pointer">
-          {t("影子历史", "Shadow history")} · {size}
+          {t("影子单统计", "Shadow totals")} · {size}
         </summary>
         <p className="text-xs">
           {outcomes.win} {wins} · {outcomes.loss} {losses} · {outcomes.void}{" "}
@@ -159,13 +159,6 @@ export function EventRecoveryPanel({
           {t("假设净盈亏", "Hypothetical P&L")}{" "}
           {number.format(Number(recovery.totals.hypothetical_pnl))} USDT
         </p>
-        {recovery.history.map((bet) => (
-          <p key={bet.id} className="border-t pt-1 text-xs">
-            {terms(bet)}
-            {bet.manual && t(" · 手动", " · Manual")} · {outcomes[bet.status]} ·{" "}
-            {time.format(new Date(bet.created_at))}
-          </p>
-        ))}
       </details>
     </section>
   );
