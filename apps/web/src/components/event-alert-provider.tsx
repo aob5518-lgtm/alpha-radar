@@ -167,8 +167,10 @@ export function EventAlertProvider({
     }
     void checkSession();
     window.addEventListener("hashchange", checkSession);
+    window.addEventListener("focus", checkSession);
     return () => {
       window.removeEventListener("hashchange", checkSession);
+      window.removeEventListener("focus", checkSession);
       abort.abort();
     };
   }, [enabled]);
