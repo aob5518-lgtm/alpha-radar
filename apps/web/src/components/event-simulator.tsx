@@ -4,6 +4,7 @@ import type {
   PaperBet,
   SimulationSettings,
   SimulatorAssessment,
+  SimulatorAction,
   SimulatorPerformance,
   SimulatorState,
 } from "@alpha-radar/types/event-simulator";
@@ -29,6 +30,11 @@ const button =
   "rounded border px-3 py-1.5 text-sm hover:bg-white/5 disabled:opacity-50";
 const input =
   "w-full rounded border bg-[var(--background)] px-2 py-1.5 text-sm";
+const controls = [
+  ["pause", "border-orange-400 bg-orange-500 text-black hover:bg-orange-400"],
+  ["shadow", "border-yellow-400 bg-yellow-400 text-black hover:bg-yellow-300"],
+  ["start", "border-green-400 bg-green-500 text-black hover:bg-green-400"],
+] as const satisfies readonly (readonly [SimulatorAction, string])[];
 
 function formats(locale: Locale) {
   const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 4 });
@@ -598,6 +604,15 @@ export function EventSimulator({
 
   const session = result?.session;
   const perf = result?.performance;
+  const mode =
+    session?.status === "paused"
+      ? session.manual_shadow_at
+        ? "manualShadow"
+        : "manualPause"
+      : result?.recovery?.state === "draining" ||
+          result?.recovery?.state === "shadow"
+        ? "autoShadow"
+        : "normal";
   return (
     <main className="page-shell space-y-4" data-paper-simulator>
       <header>
@@ -632,8 +647,16 @@ export function EventSimulator({
               <span
                 className="text-sm"
                 data-simulation-status={session?.status}
+                data-paper-mode={
+                  session?.status === "archived" ? undefined : mode
+                }
+                aria-live="polite"
               >
-                {session ? copy[session.status] : copy.noSession}
+                {session
+                  ? session.status === "archived"
+                    ? copy.archived
+                    : copy.controlModes[mode]
+                  : copy.noSession}
               </span>
               <span className="text-xs text-[var(--muted)]">
                 {result.last_tick_at
@@ -641,6 +664,35 @@ export function EventSimulator({
                   : copy.workerWaiting}
               </span>
             </div>
+            {session &&
+              session.id === result.current_session_id &&
+              !sessionId && (
+                <div className="flex flex-wrap gap-2" data-paper-controls>
+                  {controls.map(([action, color]) => (
+                    <button
+                      key={action}
+                      type="button"
+                      data-paper-action={action}
+                      className={
+                        "rounded border px-3 py-2 text-sm font-medium disabled:opacity-50 " +
+                        color
+                      }
+                      disabled={
+                        busy ||
+                        failed ||
+                        (action === "pause" && mode === "manualPause") ||
+                        (action === "shadow" && mode === "manualShadow") ||
+                        (action === "start" && session.status !== "paused")
+                      }
+                      onClick={() =>
+                        void mutate("PATCH", { session_id: session.id, action })
+                      }
+                    >
+                      {copy.controlActions[action]}
+                    </button>
+                  ))}
+                </div>
+              )}
             {session && (
               <Metrics
                 values={[
@@ -725,20 +777,6 @@ export function EventSimulator({
                   onClick={() => setSessionsBefore("")}
                 >
                   {copy.latest}
-                </button>
-              )}
-              {session && session.status !== "archived" && (
-                <button
-                  className={button}
-                  disabled={busy}
-                  onClick={() =>
-                    void mutate("PATCH", {
-                      session_id: session.id,
-                      action: session.status === "running" ? "pause" : "start",
-                    })
-                  }
-                >
-                  {session.status === "running" ? copy.pause : copy.start}
                 </button>
               )}
             </div>
@@ -988,7 +1026,7 @@ export function EventSimulator({
               key={session?.id ?? "initial"}
               defaults={session?.settings_snapshot ?? result.defaults}
               copy={copy}
-              busy={busy}
+              busy={busy || (!sessionId && session?.status === "paused")}
               unified={Boolean(result.unified_admission)}
               submit={(settings) => {
                 if (!settings.markets.length || !settings.horizons.length) {

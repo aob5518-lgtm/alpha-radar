@@ -144,11 +144,12 @@ async def verify() -> None:
                 item.reason == "existing_active_bet" for item in await repo.decisions(first.id)
             )
             await control_run(db, first.id, running=False, at=minute + timedelta(seconds=1))
+            await control_run(db, first.id, running=True, at=minute + timedelta(seconds=2))
             current = await new_run(
                 db,
                 SimulationSettings(starting_bankroll=Decimal(2000)),
                 first.id,
-                at=minute + timedelta(seconds=2),
+                at=minute + timedelta(seconds=3),
             )
             expiry = AT + timedelta(minutes=10)
             for signal in (btc, eth):

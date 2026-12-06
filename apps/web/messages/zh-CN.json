@@ -31,6 +31,17 @@
     "sources": "来源"
   },
   "eventSimulator": {
+    "controlActions": {
+      "pause": "暂停模拟",
+      "shadow": "开启影子单",
+      "start": "恢复模拟"
+    },
+    "controlModes": {
+      "normal": "正常运行",
+      "manualPause": "手动暂停",
+      "manualShadow": "手动影子",
+      "autoShadow": "自动影子"
+    },
     "title": "事件合约 · 模拟自动下注",
     "badge": "模拟模式",
     "disclaimer": "仅模拟，不会发送任何真实订单。",

@@ -106,6 +106,7 @@ class SessionSummary(BaseModel):
     stopped_at: datetime | None
     status: SessionStatus
     cohort: SimulationCohort = "strong"
+    manual_shadow_at: datetime | None = None
 
 
 class SessionView(SessionSummary):
@@ -197,6 +198,7 @@ class ShadowBetView(BaseModel):
     status: BetStatus
     hypothetical_stake: Decimal
     hypothetical_pnl: Decimal | None
+    manual: bool = False
 
 
 class ShadowTotals(BaseModel):
@@ -262,4 +264,4 @@ class ControlSimulation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     session_id: UUID
-    action: Literal["start", "pause"]
+    action: Literal["start", "pause", "shadow"]

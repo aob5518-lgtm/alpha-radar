@@ -71,5 +71,10 @@ async def change_simulation(
     db: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> SessionSummary:
     return SessionSummary.model_validate(
-        await control_run(db, payload.session_id, running=payload.action == "start")
+        await control_run(
+            db,
+            payload.session_id,
+            running=payload.action == "start",
+            shadow=payload.action == "shadow",
+        )
     )

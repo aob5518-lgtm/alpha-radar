@@ -62,13 +62,22 @@ export function EventRecoveryPanel({
       data-recovery-state={recovery.state}
     >
       <h3 className="font-semibold">
-        {session.status === "paused"
-          ? t("手动暂停", "Manually paused")
-          : recovery.state === "normal" && session.daily_limit_reached
-            ? t("日亏损风控阻断", "Daily loss limit")
-            : mode[recovery.state]}
+        {session.manual_shadow_at
+          ? t("手动影子", "Manual shadow")
+          : session.status === "paused"
+            ? t("手动暂停", "Manually paused")
+            : recovery.state === "normal" && session.daily_limit_reached
+              ? t("日亏损风控阻断", "Daily loss limit")
+              : mode[recovery.state]}
       </h3>
-      {recovery.triggered_at ? (
+      {session.manual_shadow_at ? (
+        <p>
+          {t(
+            "点击「恢复模拟」结束手动影子模式。",
+            "Select Resume paper betting to end manual shadow mode.",
+          )}
+        </p>
+      ) : recovery.triggered_at ? (
         <p>
           {recovery.trigger_reason === "legacy_cooldown"
             ? t("承接旧版冷却阻断", "Inherited legacy cooldown")
@@ -108,7 +117,10 @@ export function EventRecoveryPanel({
           className="space-y-1 rounded border p-2"
           data-shadow-order={active.id}
         >
-          <p className="font-medium">{terms(active)}</p>
+          <p className="font-medium">
+            {terms(active)}
+            {active.manual && t(" · 手动", " · Manual")}
+          </p>
           <p>
             {t("参考价", "Reference")}{" "}
             {number.format(Number(active.reference_price))} ·{" "}
@@ -149,7 +161,8 @@ export function EventRecoveryPanel({
         </p>
         {recovery.history.map((bet) => (
           <p key={bet.id} className="border-t pt-1 text-xs">
-            {terms(bet)} · {outcomes[bet.status]} ·{" "}
+            {terms(bet)}
+            {bet.manual && t(" · 手动", " · Manual")} · {outcomes[bet.status]} ·{" "}
             {time.format(new Date(bet.created_at))}
           </p>
         ))}

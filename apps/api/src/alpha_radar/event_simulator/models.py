@@ -34,6 +34,9 @@ class SimulationSession(Base):
     __tablename__ = "event_simulation_sessions"
     __table_args__ = (
         CheckConstraint("status IN ('running','paused','archived')", name="ck_sim_status"),
+        CheckConstraint(
+            "manual_shadow_at IS NULL OR status = 'paused'", name="ck_sim_manual_shadow_paused"
+        ),
         CheckConstraint("current_bankroll >= 0", name="ck_sim_bankroll"),
         CheckConstraint("cohort IN ('strong','ordinary')", name="ck_sim_cohort"),
         Index(
@@ -52,6 +55,7 @@ class SimulationSession(Base):
     stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     accept_after: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[SessionStatus] = mapped_column(String(12))
+    manual_shadow_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cohort: Mapped[SimulationCohort] = mapped_column(String(12), server_default="strong")
     starting_bankroll: Mapped[Decimal] = mapped_column(cash)
     current_bankroll: Mapped[Decimal] = mapped_column(cash)
