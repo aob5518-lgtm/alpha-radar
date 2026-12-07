@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import { createAnalystProvider } from "@/lib/ai/runtime";
 import { getAnalystLimiter } from "@/lib/ai/rate-limit";
+import { configuredProvider, reviewSettings } from "@/lib/ai/review-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -47,19 +48,27 @@ export async function POST(request: Request) {
     Response.json(data, { headers, status });
   if (!internalAuthorization(request))
     return reply({ error: "internal_only" }, 401);
-  const provider = createAnalystProvider();
-  if (!provider) return reply({ error: "review_ai_disabled" }, 503);
   try {
     const raw = await request.text();
     if (Buffer.byteLength(raw) > 16_384)
       return reply({ error: "review_input_too_large" }, 413);
-    const facts = JSON.parse(raw) as { period?: unknown } | null;
+    const facts = JSON.parse(raw) as {
+      period?: unknown;
+      automatic?: unknown;
+    } | null;
     const period = facts?.period;
     if (
       !facts ||
       (period !== "daily" && period !== "weekly" && period !== "monthly")
     )
       return reply({ error: "invalid_review_input" }, 422);
+    const settings = await reviewSettings();
+    if (facts.automatic === true && !settings.automatic)
+      return reply({ error: "automatic_review_disabled" }, 409);
+    const provider = settings.saved
+      ? configuredProvider(settings.config)
+      : createAnalystProvider();
+    if (!provider) return reply({ error: "review_ai_disabled" }, 503);
     const limiter = await getAnalystLimiter();
     const lease = await limiter.acquire("scheduled-paper-review");
     if (!lease.acquired) return reply({ error: "analyst_rate_limited" }, 429);
@@ -74,7 +83,12 @@ export async function POST(request: Request) {
       const sections: Record<string, string> = {};
       for (const key of fields) {
         const value = output.value[key];
-        if (typeof value !== "string" || !value.trim() || value.length > 1000)
+        if (
+          typeof value !== "string" ||
+          !value.trim() ||
+          value.length > 1000 ||
+          (settings.config.api_key && value.includes(settings.config.api_key))
+        )
           return reply({ error: "invalid_review_output" }, 502);
         sections[key] = value.trim();
       }

@@ -1,3 +1,5 @@
+import { modelSettingsResponse } from "@/lib/ai/review-settings";
+
 export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ segments?: string[] }> };
@@ -13,6 +15,7 @@ const simulatorRoutes: Record<string, string> = {
   "POST simulator": "/event-simulator",
   "PATCH simulator": "/event-simulator",
   "PUT simulator/recovery-settings": "/event-simulator/recovery-settings",
+  "PUT simulator/horizon-settings": "/event-simulator/horizon-settings",
   "POST simulator/review": "/event-reviews/ai",
 };
 
@@ -26,6 +29,9 @@ async function proxy(request: Request, context: Context): Promise<Response> {
   const path = ((await context.params).segments ?? []).join("/");
   const { method } = request;
   const sessionRoute = path === "session";
+  const modelSettings =
+    (path === "simulator/review-model" && ["GET", "PUT"].includes(method)) ||
+    (path === "simulator/review-model/test" && method === "POST");
   const alerts = alertRoutes[method]?.test(path);
   const simulator = Object.hasOwn(simulatorRoutes, method + " " + path)
     ? simulatorRoutes[method + " " + path]
@@ -35,7 +41,8 @@ async function proxy(request: Request, context: Context): Promise<Response> {
     process.env.EVENT_SIGNAL_SHADOW_ENABLED !== "true" ||
     !(
       alerts ||
-      (simulator && process.env.EVENT_SIMULATOR_ENABLED === "true") ||
+      ((simulator || modelSettings) &&
+        process.env.EVENT_SIMULATOR_ENABLED === "true") ||
       (sessionRoute && ["GET", "POST", "DELETE"].includes(method))
     )
   )
@@ -78,6 +85,21 @@ async function proxy(request: Request, context: Context): Promise<Response> {
     if (body && body.length > 8192) return error(413, "invalid_request");
     const upstream = new Headers({ "content-type": "application/json" });
     if (session) upstream.set(sessionHeader, session);
+    if (modelSettings) {
+      const verified = await fetch(
+        new URL("/api/v1/event-alerts/session", target),
+        {
+          method: "GET",
+          headers: upstream,
+          cache: "no-store",
+          redirect: "error",
+          signal: AbortSignal.timeout(4000),
+        },
+      );
+      if (verified.status !== 204)
+        return error(verified.status === 401 ? 401 : 503, "operator_required");
+      return await modelSettingsResponse(method, body);
+    }
     const response = await fetch(target, {
       method,
       body,

@@ -81,6 +81,7 @@ jobs:
           EVENT_SIGNAL_SHADOW_ENABLED: "true"
           EVENT_SIMULATOR_ENABLED: "true"
           EVENT_ALERTS_ENABLED: "true"
+          PAPER_REVIEW_INTERNAL_TOKEN: "disposable-compose-paper-review-token"
         run: |
           docker compose up --no-build --detach --wait --no-deps api web
           docker compose exec -T api python -m alpha_radar.event_alerts.pair_browser https://localhost:3000 | python scripts/verify-event-alerts.py
@@ -90,6 +91,8 @@ jobs:
         run: docker compose exec -T api python -m alpha_radar.event_simulator.recovery_verify
       - name: Verify isolated evidence observer PostgreSQL permissions and cursors
         run: docker compose exec -T -e EVIDENCE_OBSERVER_DISPOSABLE_TEST=1 api python -m alpha_radar.event_evidence_observer.integration_verify
+      - name: Verify extended horizons on the disposable PostgreSQL ledger
+        run: docker compose exec -T api python -c 'import asyncio; from alpha_radar.event_simulator.integration_verify import verify_extended; asyncio.run(verify_extended())'
       - name: Show Compose logs on failure
         if: failure()
         run: docker compose logs

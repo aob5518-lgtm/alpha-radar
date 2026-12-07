@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.errors import AppError
+from alpha_radar.event_contracts.horizons import PAPER_HORIZONS
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment
 from alpha_radar.event_contracts.strategy import utc
@@ -284,7 +285,7 @@ def open_shadow(
     signal: EventShadowSignal,
     now: datetime,
 ) -> RecoveryBet:
-    if signal.horizon_minutes not in (10, 30):
+    if signal.horizon_minutes not in PAPER_HORIZONS:
         raise ValueError("Unsupported frozen horizon")
     return RecoveryBet(
         simulation_session_id=run.id,
@@ -314,7 +315,7 @@ async def settle_shadows(db: AsyncSession, now: datetime) -> int:
         .where(
             RecoveryBet.status == "active",
             RecoveryBet.expiry_at <= now,
-            EventShadowSignal.result.in_(("win", "loss", "missing")),
+            EventShadowSignal.result.in_(("win", "loss", "missing", "tie")),
             EventShadowSignal.settled_at <= now,
         )
         .order_by(RecoveryBet.expiry_at, RecoveryBet.id)

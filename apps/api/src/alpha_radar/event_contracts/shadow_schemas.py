@@ -5,8 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from alpha_radar.event_contracts.horizons import PaperHorizon
 from alpha_radar.event_contracts.shadow_rules import Direction, Reason, Regime, Result, State
-from alpha_radar.event_contracts.strategy import Horizon
 
 
 class ShadowAssessment(BaseModel):
@@ -39,15 +39,15 @@ class ShadowObservation(BaseModel):
 
 
 class ShadowResponse(BaseModel):
-    version: Literal["event-signal-v1"] = "event-signal-v1"
-    settlement_version: Literal["event-shadow-v1"] = "event-shadow-v1"
+    version: Literal["event-signal-v1", "event-signal-long-paper-v1"] = "event-signal-v1"
+    settlement_version: Literal["event-shadow-v1", "event-shadow-long-paper-v1"] = "event-shadow-v1"
     mode: Literal["shadow"] = "shadow"
     validation_status: Literal["unvalidated"] = "unvalidated"
     asset_id: UUID
     market_instrument_id: UUID
     reference_instrument_id: UUID | None = None
     symbol: str
-    horizon_minutes: Horizon
+    horizon_minutes: PaperHorizon
     signal_source: Literal["bybit"] = "bybit"
     reference_source: Literal["binance_index_minute_close_proxy"] = (
         "binance_index_minute_close_proxy"

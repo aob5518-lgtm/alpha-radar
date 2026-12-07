@@ -20,7 +20,7 @@ HORIZONS: tuple[Horizon, ...] = (10, 30)
 Direction = Literal["higher", "lower"]
 State = Literal["STRONG_HIGHER", "HIGHER", "WAIT", "LOWER", "STRONG_LOWER"]
 Regime = Literal["ranging", "weak_trend", "strong_trend", "reversal"]
-Result = Literal["pending", "win", "loss", "missing"]
+Result = Literal["pending", "win", "loss", "missing", "tie"]
 Reason = Literal[
     "identity_mismatch",
     "insufficient_history",

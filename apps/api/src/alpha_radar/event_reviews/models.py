@@ -49,3 +49,12 @@ class PaperAIReview(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     state: Mapped[Literal["running", "ready", "failed"]] = mapped_column(String(12))
     report: Mapped[dict[str, object] | None] = mapped_column(json_type)
+
+
+class PaperReviewModel(Base):
+    __tablename__ = "event_paper_review_model"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    configured: Mapped[bool]
+    automatic: Mapped[bool]
+    encrypted_config: Mapped[str] = mapped_column(String(12000))

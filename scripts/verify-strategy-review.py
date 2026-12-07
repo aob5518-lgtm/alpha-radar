@@ -36,7 +36,7 @@ for period in ("daily", "weekly", "monthly"):
     assert Decimal(performance["opening"]) == 10000
     assert Decimal(performance["closing"]) == 9980
     assert Decimal(performance["net_pnl"]) == -20
-    assert len(review["groups"]["combinations"]) == 4
+    assert len(review["groups"]["combinations"]) == 8
     repeated, cached = get(path)
     assert repeated["fingerprint"] == review["fingerprint"] and cached in (
         "HIT",

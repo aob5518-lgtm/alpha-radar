@@ -1,0 +1,77 @@
+"use client";
+
+import {
+  paperHorizons,
+  type HorizonSettings,
+} from "@alpha-radar/types/event-simulator";
+import type { FormEvent } from "react";
+
+export function PaperHorizonSettings({
+  settings,
+  disabled,
+  zh,
+  onSave,
+}: {
+  settings: HorizonSettings;
+  disabled: boolean;
+  zh: boolean;
+  onSave: (settings: HorizonSettings) => void;
+}) {
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const payout = (horizon: number) =>
+      String(fields.get(`payout_${horizon}m`) ?? "");
+    onSave({
+      horizons: paperHorizons.filter((horizon) =>
+        fields.has(`enabled_${horizon}`),
+      ),
+      payout_10m: payout(10),
+      payout_30m: payout(30),
+      payout_60m: payout(60),
+      payout_1440m: payout(1440),
+    });
+  }
+  return (
+    <form className="mt-4 space-y-2 text-sm" onSubmit={save}>
+      <fieldset className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <legend className="mb-2 font-semibold">
+          {zh ? "预测期限与模拟赔付" : "Horizons and paper payouts"}
+        </legend>
+        {paperHorizons.map((horizon) => (
+          <div className="space-y-1 rounded border p-2" key={horizon}>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                name={`enabled_${horizon}`}
+                defaultChecked={settings.horizons.includes(horizon)}
+              />
+              {horizon === 1440 ? (zh ? "1天" : "1d") : `${horizon}m`}
+              {horizon > 30 && <small>{zh ? "模拟测试" : "Paper test"}</small>}
+            </label>
+            <label className="block">
+              {zh ? "总赔付倍率" : "Total payout multiplier"}
+              <input
+                className="mt-1 block w-full rounded border bg-transparent p-1"
+                type="number"
+                name={`payout_${horizon}m`}
+                min="1.01"
+                max="10"
+                step="0.01"
+                required
+                defaultValue={settings[`payout_${horizon}m`] ?? "1.80"}
+              />
+            </label>
+          </div>
+        ))}
+      </fieldset>
+      <button
+        type="submit"
+        className="rounded border px-3 py-1.5 disabled:opacity-40"
+        disabled={disabled}
+      >
+        {zh ? "保存期限设置" : "Save horizons"}
+      </button>
+    </form>
+  );
+}

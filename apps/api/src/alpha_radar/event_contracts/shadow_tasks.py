@@ -10,21 +10,31 @@ from redis.asyncio import Redis
 
 from alpha_radar.config import get_settings
 from alpha_radar.db.session import async_session_factory, engine
+from alpha_radar.event_contracts.horizons import (
+    EXTENDED_SETTLEMENT_VERSION,
+    PAPER_RULES,
+    PaperHorizon,
+    freshness,
+    paper_signal_version,
+    paper_snapshot_key,
+)
 from alpha_radar.event_contracts.shadow_repository import ShadowRepository
 from alpha_radar.event_contracts.shadow_rules import (
     FRESHNESS,
     HORIZONS,
-    RULES,
+    SETTLEMENT_VERSION,
     SYMBOLS,
-    snapshot_key,
+    WINDOW,
 )
 from alpha_radar.event_contracts.shadow_schemas import (
     ShadowAssessment,
     ShadowObservation,
     ShadowResponse,
 )
-from alpha_radar.event_contracts.shadow_strategy import evaluate
-from alpha_radar.event_contracts.strategy import Horizon, utc
+from alpha_radar.event_contracts.shadow_strategy import Candle, Series, continuous, evaluate_rules
+from alpha_radar.event_contracts.strategy import utc
+from alpha_radar.event_simulator.repository import SimulatorRepository
+from alpha_radar.event_simulator.schemas import SimulationSettings
 from alpha_radar.market_data.models import MarketInstrument
 from alpha_radar.market_data.repository import MarketDataRepository
 from alpha_radar.worker import app
@@ -38,13 +48,19 @@ async def assess_latest(
     repository: ShadowRepository,
     instrument: MarketInstrument,
     reference: MarketInstrument | None,
-    horizon: Horizon,
+    horizon: PaperHorizon,
     now: datetime,
 ) -> ShadowResponse:
-    rules = RULES[horizon]
+    rules = PAPER_RULES[horizon]
     trigger = await repository.series(instrument, rules.trigger, now)
     cutoff = trigger.candles[-1].closed if trigger.candles else now
-    context = await repository.series(instrument, rules.context, cutoff)
+    if horizon == 60:
+        boundary = datetime.fromtimestamp(int(cutoff.timestamp()) // 1800 * 1800, UTC)
+        context = thirty_minute_context(
+            await repository.series(instrument, rules.context, boundary, limit=WINDOW * 2)
+        )
+    else:
+        context = await repository.series(instrument, rules.context, cutoff)
     quote = await MarketDataRepository(repository.session).latest_quote_for_instrument(
         instrument.id
     )
@@ -60,15 +76,16 @@ async def assess_latest(
     )
     strike = await repository.index_close(reference.id, cutoff) if reference else None
     assessment = ShadowAssessment.model_validate(
-        evaluate(
+        evaluate_rules(
             trigger,
             context,
-            horizon,
+            rules,
             instrument_id=instrument.id,
             now=now,
             macro_blocked=await repository.macro_blocked(cutoff, known_at=now),
             reference_available=strike is not None,
             snapshot_available=snapshot_ok,
+            max_age=freshness(horizon),
         )
     )
     frozen = None
@@ -93,6 +110,8 @@ async def assess_latest(
                 }
             )
     return ShadowResponse(
+        version=paper_signal_version(horizon),
+        settlement_version=EXTENDED_SETTLEMENT_VERSION if horizon > 30 else SETTLEMENT_VERSION,
         asset_id=instrument.asset_id,
         market_instrument_id=instrument.id,
         reference_instrument_id=reference.id if reference else None,
@@ -100,13 +119,34 @@ async def assess_latest(
         horizon_minutes=horizon,
         assessment=assessment,
         generated_at=utc(frozen.generated_at) if frozen else now,
-        valid_until=(cutoff + FRESHNESS) if frozen else now + FRESHNESS,
+        valid_until=(cutoff + freshness(horizon)) if frozen else now + FRESHNESS,
         signal=ShadowObservation.model_validate(frozen) if frozen else None,
         observations=[
             ShadowObservation.model_validate(row)
             for row in await repository.recent(instrument.id, horizon)
         ],
     )
+
+
+def thirty_minute_context(source: Series) -> Series:
+    bars: list[Candle] = []
+    for left, right in zip(source.candles, source.candles[1:], strict=False):
+        if left.opened.timestamp() % 1800 or not continuous([left, right], 15):
+            continue
+        volume = None if left.volume is None or right.volume is None else left.volume + right.volume
+        bars.append(
+            Candle(
+                left.opened,
+                right.closed,
+                left.opening,
+                max(left.high, right.high),
+                min(left.low, right.low),
+                right.close,
+                volume,
+                left.confirmed and right.confirmed,
+            )
+        )
+    return Series(source.instrument_id, source.interval, bars)
 
 
 async def sync_shadow() -> dict[str, object]:
@@ -134,14 +174,30 @@ async def sync_shadow() -> dict[str, object]:
                         raise ValueError("Canonical Bybit instrument is unavailable")
                     reference = await repository.reference_instrument(instrument)
                     count = await repository.settle(reference.id, now) if reference else 0
+                    run = (
+                        await SimulatorRepository(session).current()
+                        if settings.event_simulator_enabled
+                        else None
+                    )
+                    enabled = (
+                        SimulationSettings.model_validate(run.settings_snapshot).horizons
+                        if run
+                        else ()
+                    )
+                    extended: list[PaperHorizon] = []
+                    for horizon in (60, 1440):
+                        width = PAPER_RULES[horizon].trigger_minutes * 60
+                        cutoff = datetime.fromtimestamp(int(now.timestamp()) // width * width, UTC)
+                        if horizon in enabled and now - cutoff < freshness(horizon):
+                            extended.append(horizon)
                     snapshots = [
                         await assess_latest(repository, instrument, reference, horizon, now)
-                        for horizon in HORIZONS
+                        for horizon in (*HORIZONS, *extended)
                     ]
                     await session.commit()
                 for item in snapshots:
                     await redis.set(
-                        snapshot_key(item.market_instrument_id, item.horizon_minutes),
+                        paper_snapshot_key(item.market_instrument_id, item.horizon_minutes),
                         item.model_dump_json(),
                         ex=90,
                     )

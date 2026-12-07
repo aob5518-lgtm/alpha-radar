@@ -28,10 +28,12 @@ class EventShadowSignal(Base):
             "episode_at",
             name="uq_shadow_episode",
         ),
-        CheckConstraint("horizon_minutes IN (10, 30)", name="ck_shadow_horizon"),
+        CheckConstraint("horizon_minutes IN (10, 30, 60, 1440)", name="ck_shadow_horizon"),
         CheckConstraint("score BETWEEN 75 AND 100", name="ck_shadow_score"),
         CheckConstraint("direction IN ('higher', 'lower')", name="ck_shadow_direction"),
-        CheckConstraint("result IN ('pending', 'win', 'loss', 'missing')", name="ck_shadow_result"),
+        CheckConstraint(
+            "result IN ('pending', 'win', 'loss', 'missing', 'tie')", name="ck_shadow_result"
+        ),
         CheckConstraint("reference_price > 0", name="ck_shadow_reference"),
         CheckConstraint(
             "confirmed_at <= generated_at AND generated_at < expires_at", name="ck_shadow_times"

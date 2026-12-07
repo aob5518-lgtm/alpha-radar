@@ -111,6 +111,34 @@ def test_default_signal_gate(direction: Direction, state: State, score: int, exp
     assert eligibility(run(settings), settings, row, assessment, [], AT) == expected
 
 
+@pytest.mark.parametrize("horizon", [60, 1440])
+def test_new_horizon_version_and_slot(horizon: int) -> None:
+    from alpha_radar.event_contracts.horizons import (
+        EXTENDED_SETTLEMENT_VERSION,
+        paper_signal_version,
+    )
+
+    settings = SimulationSettings(horizons=(10, 30, 60, 1440), max_active_bets=1)
+    account = run(settings)
+    row, assessment = signal(horizon=horizon)
+    assert frozen_assessment(row) is None
+    row.version = paper_signal_version(horizon)
+    row.settlement_version = EXTENDED_SETTLEMENT_VERSION
+    assert frozen_assessment(row) is not None
+    assert eligibility(account, settings, row, assessment, [], AT) == "opened"
+    bet = open_bet(account, settings, row, assessment, AT)
+    short, short_assessment = signal(horizon=10)
+    assert eligibility(account, settings, short, short_assessment, [bet], AT) == "opened"
+    another, other_assessment = signal(horizon=horizon, market="ETHUSDT")
+    assert eligibility(account, settings, another, other_assessment, [bet], AT) == "max_active_bets"
+    row.result = "win"
+    row.settled_price = Decimal("101")
+    row.settled_at = row.expires_at
+    assert not settle_bet(account, bet, row, AT)
+    assert settle_bet(account, bet, row, row.expires_at)
+    assert not settle_bet(account, bet, row, row.expires_at)
+
+
 def test_advanced_threshold_and_frozen_identity() -> None:
     settings = SimulationSettings(allow_regular_signals=True, minimum_score=79)
     row, assessment = signal(state="HIGHER", score=80)

@@ -21,6 +21,7 @@ WITH candidates AS (
  SELECT {SELECT_COLUMNS} FROM public.event_shadow_signals
  WHERE generated_at >= CAST(:lower AS timestamptz)
  AND generated_at < CAST(:upper AS timestamptz)
+ AND version = 'event-signal-v1'
  AND (CAST(:cursor_time AS timestamptz) IS NULL OR (generated_at,id) >
       (CAST(:cursor_time AS timestamptz),CAST(:cursor_id AS uuid)))
  ORDER BY generated_at,id LIMIT 100
@@ -38,6 +39,7 @@ SELECT to_char(generated_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS day,
 symbol,horizon_minutes,version,assessment->>'state' AS state,count(*) AS count,
 count(DISTINCT id) AS unique_count FROM public.event_shadow_signals
 WHERE generated_at >= CAST(:lower AS timestamptz) AND generated_at < CAST(:upper AS timestamptz)
+AND version = 'event-signal-v1'
 GROUP BY 1,2,3,4,5 ORDER BY 1,2,3,4,5
 """
 PERMISSION_SQL = """

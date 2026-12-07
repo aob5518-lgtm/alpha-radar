@@ -5,9 +5,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from alpha_radar.event_contracts.horizons import PaperHorizon
 from alpha_radar.event_contracts.shadow_rules import Direction, State
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment
-from alpha_radar.event_contracts.strategy import Horizon
 
 Market = Literal["BTCUSDT", "ETHUSDT"]
 SessionStatus = Literal["running", "paused", "archived"]
@@ -42,14 +42,49 @@ VERSION = "event-paper-simulator-v1"
 PAYOUT_SOURCE = "simulation_assumption"
 
 
-class SimulationSettings(BaseModel):
+class HorizonSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    horizons: tuple[PaperHorizon, ...] = Field(default=(10, 30), max_length=4)
+    payout_10m: Decimal = Field(default=Decimal("1.80"), gt=1, le=10, decimal_places=2)
+    payout_30m: Decimal = Field(default=Decimal("1.80"), gt=1, le=10, decimal_places=2)
+    payout_60m: Decimal = Field(default=Decimal("1.80"), gt=1, le=10, decimal_places=2)
+    payout_1440m: Decimal = Field(default=Decimal("1.80"), gt=1, le=10, decimal_places=2)
+
+    @field_validator("horizons")
+    @classmethod
+    def unique_horizons(cls, value: tuple[PaperHorizon, ...]) -> tuple[PaperHorizon, ...]:
+        if len(set(value)) != len(value):
+            raise ValueError("Selections must be unique")
+        return value
+
+    def payout(self, horizon: PaperHorizon) -> Decimal:
+        return {
+            10: self.payout_10m,
+            30: self.payout_30m,
+            60: self.payout_60m,
+            1440: self.payout_1440m,
+        }[horizon]
+
+
+class SaveHorizonSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    session_id: UUID
+    settings: HorizonSettings
+
+    @field_validator("settings")
+    @classmethod
+    def explicit_settings(cls, settings: HorizonSettings) -> HorizonSettings:
+        if settings.model_fields_set != set(HorizonSettings.model_fields):
+            raise ValueError("Provide all horizon settings.")
+        return settings
+
+
+class SimulationSettings(HorizonSettings):
     starting_bankroll: Decimal = Field(
         default=Decimal("10000"), ge=1, le=10_000_000, decimal_places=2
     )
     markets: tuple[Market, ...] = Field(default=("BTCUSDT", "ETHUSDT"), min_length=1, max_length=2)
-    horizons: tuple[Horizon, ...] = Field(default=(10, 30), min_length=1, max_length=2)
     allow_regular_signals: bool = False
     minimum_score: int = Field(default=85, ge=75, le=100)
     stake_mode: Literal["fixed", "percentage"] = "percentage"
@@ -57,8 +92,6 @@ class SimulationSettings(BaseModel):
         default=Decimal("100"), ge=Decimal("0.01"), le=200_000, decimal_places=2
     )
     stake_percent: Decimal = Field(default=Decimal("1"), ge=Decimal("0.01"), le=2, decimal_places=2)
-    payout_10m: Decimal = Field(default=Decimal("1.80"), gt=1, le=10, decimal_places=2)
-    payout_30m: Decimal = Field(default=Decimal("1.80"), gt=1, le=10, decimal_places=2)
     max_daily_loss_percent: Decimal = Field(
         default=Decimal("5"), ge=Decimal("0.01"), le=100, decimal_places=2
     )
@@ -66,15 +99,12 @@ class SimulationSettings(BaseModel):
     cooldown_minutes: int = Field(default=60, ge=1, le=1440)
     max_active_bets: int = Field(default=4, ge=1, le=4)
 
-    @field_validator("markets", "horizons")
+    @field_validator("markets")
     @classmethod
     def unique_values(cls, value: tuple[object, ...]) -> tuple[object, ...]:
         if len(set(value)) != len(value):
             raise ValueError("Selections must be unique")
         return value
-
-    def payout(self, horizon: Horizon) -> Decimal:
-        return self.payout_10m if horizon == 10 else self.payout_30m
 
 
 class Stats(BaseModel):
@@ -134,7 +164,7 @@ class PaperBet(BaseModel):
     event_signal_id: UUID
     market_instrument_id: UUID
     symbol: Market
-    horizon_minutes: Horizon
+    horizon_minutes: PaperHorizon
     direction: Direction
     signal_state: State
     signal_score: int
@@ -168,12 +198,12 @@ class Decision(BaseModel):
     reason: DecisionReason
     decided_at: datetime
     symbol: Market
-    horizon_minutes: Horizon
+    horizon_minutes: PaperHorizon
 
 
 class CurrentSignal(BaseModel):
     symbol: Market
-    horizon_minutes: Horizon
+    horizon_minutes: PaperHorizon
     assessment: ShadowAssessment
     reference_price: Decimal | None = None
     eligibility: DecisionReason

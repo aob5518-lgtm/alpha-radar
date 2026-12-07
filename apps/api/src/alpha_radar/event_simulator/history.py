@@ -8,9 +8,9 @@ from sqlalchemy import Numeric, cast, false, func, literal, null, select, union_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.errors import AppError
+from alpha_radar.event_contracts.horizons import PaperHorizon
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_rules import ORDINARY_MIN, STRONG_MIN, Direction
-from alpha_radar.event_contracts.strategy import Horizon
 from alpha_radar.event_simulator.models import SimulationBet, SimulationSession
 from alpha_radar.event_simulator.recovery_models import RecoveryBet
 from alpha_radar.event_simulator.schemas import BetStatus, Market
@@ -24,7 +24,7 @@ class HistoryOrder(BaseModel):
     kind: Literal["paper", "shadow"]
     manual: bool
     symbol: Market
-    horizon_minutes: Horizon
+    horizon_minutes: PaperHorizon
     direction: Direction
     score: int
     created_at: datetime

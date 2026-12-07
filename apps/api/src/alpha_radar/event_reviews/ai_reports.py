@@ -16,8 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.config import get_settings
 from alpha_radar.errors import AppError
+from alpha_radar.event_contracts.horizons import PAPER_HORIZONS
 from alpha_radar.event_contracts.shadow_rules import ORDINARY_MIN, STRONG_MIN
 from alpha_radar.event_reviews import ledger, recovery, repository
+from alpha_radar.event_reviews.model_settings import get_model
 from alpha_radar.event_reviews.models import PaperAIReview
 from alpha_radar.event_reviews.periods import LOCAL, Period, Window, window
 from alpha_radar.event_reviews.schemas import Group, Performance
@@ -93,6 +95,17 @@ def config_ready() -> bool:
         and settings.ai_model
         and settings.openai_api_key
         and len(settings.paper_review_internal_token.get_secret_value()) >= 32
+    )
+
+
+async def model_ready(db: AsyncSession, *, automatic: bool = False) -> bool:
+    model = await get_model(db)
+    if model is None:
+        return config_ready()
+    return (
+        model.configured
+        and (model.automatic or not automatic)
+        and len(get_settings().paper_review_internal_token.get_secret_value()) >= 32
     )
 
 
@@ -175,7 +188,7 @@ async def stats_for(
         ],
         *[
             (f"{horizon}分钟", [row for row in rows if row.horizon_minutes == horizon])
-            for horizon in (10, 30)
+            for horizon in PAPER_HORIZONS
         ],
     ]
     shadows = await db.scalars(
@@ -232,7 +245,7 @@ async def read(
         next_date=bounds.next_date,
         end=bounds.end,
         closed=now >= bounds.end,
-        configured=config_ready(),
+        configured=await model_ready(db),
         attempt=saved.attempt if saved else 0,
         state=status_for(saved, now),
         stats=stats,
@@ -298,7 +311,9 @@ async def generate(
     bounds = window(period, day, now)
     if now < bounds.end:
         raise AppError("review_not_closed", "Review period has not ended.", 409)
-    if not config_ready():
+    if not await model_ready(db, automatic=expected_attempt is None):
+        if expected_attempt is None:
+            return "skipped"
         raise AppError("review_ai_disabled", "The analyst provider is not configured.", 503)
     run = await db.get(SimulationSession, session_id)
     if run is None:
@@ -315,6 +330,7 @@ async def generate(
         risk = await recovery.summarize(db, run.id, bounds, bounds.cutoff)
         facts: dict[str, object] = {
             "period": period,
+            "automatic": expected_attempt is None,
             "local_period_start": bounds.date.isoformat(),
             "local_period_end_exclusive": bounds.next_date.isoformat(),
             "cutoff_utc": bounds.cutoff.isoformat(),

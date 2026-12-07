@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.errors import AppError
+from alpha_radar.event_contracts.horizons import PAPER_HORIZONS
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_rules import SETTLEMENT_VERSION
 from alpha_radar.event_contracts.shadow_rules import VERSION as SIGNAL_VERSION
@@ -29,10 +30,27 @@ from alpha_radar.event_simulator.schemas import (
     PAYOUT_SOURCE,
     VERSION,
     DecisionReason,
+    HorizonSettings,
     RecoverySettings,
     SimulationCohort,
     SimulationSettings,
 )
+
+
+async def save_horizons(
+    session: AsyncSession, run_id: UUID, settings: HorizonSettings
+) -> HorizonSettings:
+    repo = SimulatorRepository(session)
+    await repo.lock()
+    run = await repo.current()
+    if run is None or run.id != run_id:
+        raise AppError("stale_simulation", "Reload the current simulation.", 409)
+    config = SimulationSettings.model_validate(
+        {**run.settings_snapshot, **settings.model_dump(mode="json")}
+    )
+    run.settings_snapshot = config.model_dump(mode="json")
+    await session.commit()
+    return settings
 
 
 def build_run(
@@ -147,7 +165,7 @@ def open_bet(
     assessment: ShadowAssessment,
     now: datetime,
 ) -> SimulationBet:
-    if signal.symbol not in ("BTCUSDT", "ETHUSDT") or signal.horizon_minutes not in (10, 30):
+    if signal.symbol not in ("BTCUSDT", "ETHUSDT") or signal.horizon_minutes not in PAPER_HORIZONS:
         raise ValueError("Unsupported frozen signal")
     payout = settings.payout(signal.horizon_minutes)
     if signal.direction not in ("higher", "lower"):
