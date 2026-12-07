@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import cast
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
@@ -13,11 +14,24 @@ from alpha_radar.event_alerts.early_dispatch import claim_warning
 from alpha_radar.event_alerts.early_warning import project
 from alpha_radar.event_alerts.models import PushDevice
 from alpha_radar.event_alerts.service import active_feed, enqueue
+from alpha_radar.event_contracts.horizons import (
+    EXTENDED_SETTLEMENT_VERSION,
+    EXTENDED_VERSION,
+    freshness,
+    paper_snapshot_key,
+)
 from alpha_radar.event_contracts.service import seed_indices
 from alpha_radar.event_contracts.shadow_repository import ShadowRepository
 from alpha_radar.event_contracts.shadow_rules import Reason, snapshot_key
-from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment, ShadowResponse
+from alpha_radar.event_contracts.shadow_schemas import (
+    ShadowAssessment,
+    ShadowObservation,
+    ShadowResponse,
+)
 from alpha_radar.event_simulator.integration_verify import freeze
+from alpha_radar.event_simulator.repository import SimulatorRepository
+from alpha_radar.event_simulator.schemas import SimulationSettings
+from alpha_radar.event_simulator.service import new_run
 from alpha_radar.market_data.seed import seed_market_instruments
 
 AT = datetime(2026, 11, 30, 12, tzinfo=UTC)
@@ -262,3 +276,84 @@ async def test_push_subscriptions_default_to_off(session: AsyncSession) -> None:
     session.add(device)
     await session.commit()
     assert device.early_warning is False
+
+
+async def test_live_monitor_shows_paper_horizons_without_dispatching_alerts(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        monitor, "get_settings", lambda: SimpleNamespace(event_simulator_enabled=True)
+    )
+    monkeypatch.setattr(monitor, "alerts_enabled", lambda: False)
+    monkeypatch.setattr(SimulatorRepository, "lock", AsyncMock())
+    await seed_assets(session)
+    await seed_market_instruments(session)
+    await seed_indices(session)
+    await new_run(session, SimulationSettings(horizons=(10, 30, 60, 1440)), None, at=AT - BAR)
+    repo = ShadowRepository(session)
+    btc = await repo.instrument(symbol="BTCUSDT")
+    eth = await repo.instrument(symbol="ETHUSDT")
+    assert btc and eth
+    confirmed = await freeze(session, "ETHUSDT", 1440, "lower", AT, strong=False)
+    await session.commit()
+    eth_day = ShadowResponse(
+        version=EXTENDED_VERSION,
+        settlement_version=EXTENDED_SETTLEMENT_VERSION,
+        asset_id=eth.asset_id,
+        market_instrument_id=eth.id,
+        reference_instrument_id=confirmed.reference_instrument_id,
+        symbol="ETH",
+        horizon_minutes=1440,
+        valid_until=AT + freshness(1440),
+        assessment=ShadowAssessment.model_validate(confirmed.assessment),
+        signal=ShadowObservation.model_validate(confirmed),
+    )
+    btc_hour = sample(83).model_copy(
+        update={
+            "version": EXTENDED_VERSION,
+            "settlement_version": EXTENDED_SETTLEMENT_VERSION,
+            "asset_id": btc.asset_id,
+            "market_instrument_id": btc.id,
+            "horizon_minutes": 60,
+        }
+    )
+    snapshots = {
+        paper_snapshot_key(btc.id, 60): btc_hour.model_dump_json(),
+        paper_snapshot_key(eth.id, 1440): eth_day.model_dump_json(),
+    }
+
+    async def get(key: str) -> str | None:
+        return snapshots.get(key)
+
+    redis = cast(Redis, AsyncMock(get=get))
+
+    async def views(now: datetime):
+        response = await monitor.read_monitor(session, redis, now, include_paper=True)
+        return {(row.symbol, row.horizon_minutes): row for row in response.signals}
+
+    fresh = await views(AT + timedelta(seconds=80))
+    assert list(fresh) == [
+        (symbol, horizon) for symbol in ("BTCUSDT", "ETHUSDT") for horizon in (10, 30, 60, 1440)
+    ]
+    assert fresh["BTCUSDT", 60].assessment.score == 83
+    assert fresh["BTCUSDT", 60].confirmed is None
+    assert fresh["BTCUSDT", 60].warning is None
+    assert fresh["ETHUSDT", 60].reason == "warming_up"
+    daily = fresh["ETHUSDT", 1440]
+    assert daily.confirmed and daily.confirmed.signal_id == confirmed.id
+    assert daily.ordinary and daily.warning is None
+    later = await views(AT + timedelta(minutes=4))
+    assert later["ETHUSDT", 1440].confirmed == daily.confirmed
+    assert later["BTCUSDT", 60].reason == "awaiting_next_close"
+    expired = await views(AT + freshness(1440))
+    assert expired["ETHUSDT", 1440].confirmed is None
+    assert expired["ETHUSDT", 1440].reason == "awaiting_next_close"
+    wrong_version = btc_hour.model_copy(update={"version": "event-signal-v1"})
+    snapshots[paper_snapshot_key(btc.id, 60)] = wrong_version.model_dump_json()
+    assert (await views(AT))["BTCUSDT", 60].reason == "identity_mismatch"
+    dispatch = await monitor.read_monitor(session, redis, AT)
+    assert len(dispatch.signals) == 4 and all(row.horizon_minutes <= 30 for row in dispatch.signals)
+    monkeypatch.setattr(
+        monitor, "get_settings", lambda: SimpleNamespace(event_simulator_enabled=False)
+    )
+    assert (await views(AT))["ETHUSDT", 1440].reason == "disabled"

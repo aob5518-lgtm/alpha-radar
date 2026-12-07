@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 
 from pydantic import BaseModel, ValidationError
 from redis.asyncio import Redis
@@ -12,15 +12,27 @@ from alpha_radar.event_alerts.early_warning import (
     ConfirmedSignal,
     MonitorSignal,
     project,
+    project_paper,
     unavailable,
 )
 from alpha_radar.event_alerts.models import SignalAlert
 from alpha_radar.event_alerts.service import alert_query, alerts_enabled, reference_expiry
+from alpha_radar.event_contracts.horizons import (
+    EXTENDED_SETTLEMENT_VERSION,
+    PAPER_HORIZONS,
+    PAPER_RULES,
+    PaperHorizon,
+    freshness,
+    paper_signal_version,
+    paper_snapshot_key,
+)
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_repository import ShadowRepository
-from alpha_radar.event_contracts.shadow_rules import HORIZONS, SYMBOLS, VERSION, snapshot_key
+from alpha_radar.event_contracts.shadow_rules import HORIZONS, SYMBOLS, VERSION
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment, ShadowResponse
 from alpha_radar.event_contracts.strategy import utc
+from alpha_radar.event_simulator.repository import SimulatorRepository
+from alpha_radar.event_simulator.schemas import SimulationSettings
 
 
 class MonitorView(BaseModel):
@@ -36,7 +48,9 @@ async def read_sample(redis: Redis, key: str) -> ShadowResponse | None:
         return None
 
 
-async def read_monitor(db: AsyncSession, redis: Redis, now: datetime) -> MonitorView:
+async def read_monitor(
+    db: AsyncSession, redis: Redis, now: datetime, *, include_paper: bool = False
+) -> MonitorView:
     repo = ShadowRepository(db)
     slots: list[MonitorSignal] = []
     ready = alerts_enabled()
@@ -53,11 +67,28 @@ async def read_monitor(db: AsyncSession, redis: Redis, now: datetime) -> Monitor
         if ready
         else []
     )
+    enabled: tuple[PaperHorizon, ...] = ()
+    if include_paper and get_settings().event_simulator_enabled:
+        run = await SimulatorRepository(db).current()
+        if run is not None:
+            enabled = SimulationSettings.model_validate(run.settings_snapshot).horizons
     for symbol in SYMBOLS:
         instrument = await repo.instrument(symbol=symbol)
-        for horizon in HORIZONS:
+        for horizon in PAPER_HORIZONS if include_paper else HORIZONS:
+            paper = horizon not in HORIZONS
+            if paper:
+                if horizon not in enabled:
+                    slots.append(unavailable(symbol, horizon, ShadowAssessment(reason="disabled")))
+                    continue
+                width = PAPER_RULES[horizon].trigger_minutes * 60
+                cutoff = datetime.fromtimestamp(int(now.timestamp()) // width * width, UTC)
+                if now - cutoff >= freshness(horizon):
+                    view = unavailable(symbol, horizon, ShadowAssessment(reason="warming_up"))
+                    view.reason = "awaiting_next_close"
+                    slots.append(view)
+                    continue
             sample = (
-                await read_sample(redis, snapshot_key(instrument.id, horizon))
+                await read_sample(redis, paper_snapshot_key(instrument.id, horizon))
                 if instrument
                 else None
             )
@@ -68,10 +99,14 @@ async def read_monitor(db: AsyncSession, redis: Redis, now: datetime) -> Monitor
                     or sample.market_instrument_id != instrument.id
                     or sample.symbol != instrument.base_currency
                     or sample.horizon_minutes != horizon
+                    or sample.version != paper_signal_version(horizon)
+                    or (paper and sample.settlement_version != EXTENDED_SETTLEMENT_VERSION)
                 ):
                     view = unavailable(
                         symbol, horizon, ShadowAssessment(reason="identity_mismatch")
                     )
+                elif paper:
+                    view = project_paper(symbol, sample, now)
                 else:
                     view = project(symbol, sample, now)
                     if view.warning and await db.scalar(
@@ -84,6 +119,9 @@ async def read_monitor(db: AsyncSession, redis: Redis, now: datetime) -> Monitor
                         )
                     ):
                         view = project(symbol, sample, now, seen_episode=True)
+            if paper:
+                slots.append(view)
+                continue
             for alert, signal in active:
                 direction = signal.direction
                 if (
@@ -114,4 +152,4 @@ async def read_monitor(db: AsyncSession, redis: Redis, now: datetime) -> Monitor
 
 async def monitor_snapshot(db: AsyncSession, now: datetime) -> MonitorView:
     async with Redis.from_url(get_settings().redis_url, socket_timeout=1) as redis:  # pyright: ignore[reportUnknownMemberType]
-        return await read_monitor(db, redis, now)
+        return await read_monitor(db, redis, now, include_paper=True)

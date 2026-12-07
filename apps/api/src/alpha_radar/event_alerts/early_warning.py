@@ -6,14 +6,17 @@ from uuid import UUID, uuid5
 
 from pydantic import BaseModel
 
+from alpha_radar.event_contracts.horizons import PaperHorizon, freshness
 from alpha_radar.event_contracts.shadow_rules import (
     EPISODE_LOOKBACK,
     FRESHNESS,
+    HORIZONS,
     OBSERVATION_MIN,
     ORDINARY_MIN,
     RSI_HIGH,
     RSI_LOW,
     RULES,
+    STRONG_MIN,
     Direction,
 )
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment, ShadowResponse
@@ -54,7 +57,7 @@ class Warning(BaseModel):
 class ConfirmedSignal(BaseModel):
     signal_id: UUID
     symbol: str
-    horizon_minutes: Horizon
+    horizon_minutes: PaperHorizon
     direction: Direction
     score: int
     confirmed_at: datetime
@@ -63,7 +66,7 @@ class ConfirmedSignal(BaseModel):
 
 class MonitorSignal(BaseModel):
     symbol: str
-    horizon_minutes: Horizon
+    horizon_minutes: PaperHorizon
     assessment: ShadowAssessment
     state: AssessmentDisplayState = "WAITING"
     reason: str
@@ -95,7 +98,7 @@ def episode_end(horizon: Horizon, episode: datetime) -> datetime:
     )
 
 
-def unavailable(symbol: str, horizon: Horizon, assessment: ShadowAssessment) -> MonitorSignal:
+def unavailable(symbol: str, horizon: PaperHorizon, assessment: ShadowAssessment) -> MonitorSignal:
     return MonitorSignal(
         symbol=symbol,
         horizon_minutes=horizon,
@@ -110,7 +113,7 @@ def project(
 ) -> MonitorSignal:
     assessment = sample.assessment
     horizon = sample.horizon_minutes
-    if horizon not in (10, 30):
+    if horizon not in HORIZONS:
         raise ValueError("Early warning only accepts Event Signal V1 horizons")
     cutoff = utc(assessment.as_of) if assessment.as_of else None
     deadline = (
@@ -181,5 +184,55 @@ def project(
         as_of=cutoff,
         expires_at=deadline,
         dedup_until=episode_end(horizon, episode),
+    )
+    return view
+
+
+def project_paper(symbol: str, sample: ShadowResponse, now: datetime) -> MonitorSignal:
+    assessment = sample.assessment
+    horizon = sample.horizon_minutes
+    view = unavailable(symbol, horizon, assessment)
+    if assessment.as_of is None:
+        return view
+    cutoff = utc(assessment.as_of)
+    deadline = min(
+        cutoff + freshness(horizon),
+        utc(sample.valid_until) if sample.valid_until is not None else cutoff,
+    )
+    if not cutoff <= now < deadline:
+        return unavailable(
+            symbol, horizon, ShadowAssessment(reason="stale_data", as_of=assessment.as_of)
+        )
+    view.potential_direction = potential_direction(assessment)
+    view.score_expires_at = deadline
+    view.state_expires_at = deadline
+    signal = sample.signal
+    if (
+        signal is None
+        or view.state == "BLOCKED"
+        or assessment.reason != "signal_recorded"
+        or sample.reference_instrument_id is None
+        or signal.result != "pending"
+        or not cutoff == utc(signal.confirmed_at) <= utc(signal.generated_at) <= now
+        or utc(signal.expires_at) != cutoff + timedelta(minutes=horizon)
+        or signal.reference_price <= 0
+        or assessment.score != signal.score
+        or assessment.direction != signal.direction
+    ):
+        return view
+    direction = signal.direction.upper()
+    ordinary = ORDINARY_MIN <= signal.score < STRONG_MIN
+    state = direction if ordinary else f"STRONG_{direction}"
+    if signal.score < ORDINARY_MIN or assessment.state != state:
+        return view
+    view.ordinary = ordinary
+    view.confirmed = ConfirmedSignal(
+        signal_id=signal.id,
+        symbol=symbol,
+        horizon_minutes=horizon,
+        direction=signal.direction,
+        score=signal.score,
+        confirmed_at=cutoff,
+        expires_at=deadline,
     )
     return view

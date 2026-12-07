@@ -1,9 +1,9 @@
 # Event Contracts · Live Signals
 
-`/event-contracts` defaults to Live Signals. The Paper tab continues using the existing
-simulation session, statistics, ledger and controls. The Chart uses the same Event Signal
-V1 research inputs as before. See [Event Signal Early Warning V1](EVENT_SIGNAL_EARLY_WARNING_V1.md)
-for closed-candle scores and preparation reminders.
+`/event-contracts` 默认打开实时信号。BTC 和 ETH 各展示 10 分钟、30 分钟、1 小时和 1 天。
+1 小时和 1 天标为「模拟测试」，读取模拟策略的同一收盘评估。页面跟随当前模拟会话的长周期启停设置，
+在确认周期之间提示等待下一根 K 线，确认窗口结束后清空过期评分和方向。
+[Event Signal Early Warning V1](EVENT_SIGNAL_EARLY_WARNING_V1.md) 的准备提醒和正式提醒继续适用于 10 分钟和 30 分钟。
 
 ## Reminder flow
 
