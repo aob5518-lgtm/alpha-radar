@@ -2,6 +2,7 @@ import type {
   EarlyWarning,
   MonitorSignal,
 } from "@alpha-radar/types/event-alerts";
+import { paperHorizons } from "@alpha-radar/types/event-simulator";
 import type { Locale } from "@/lib/i18n/config";
 import type { Messages } from "@/lib/i18n/messages";
 
@@ -22,6 +23,9 @@ function reasonText(reason: string, { copy, locale }: Context) {
       ? "阻断证据暂不可用"
       : "Safety evidence unavailable",
     direction_unknown: zh ? "方向未知" : "Direction unknown",
+    awaiting_next_close: zh
+      ? "等待下一根确认K线收盘。"
+      : "Waiting for the next confirmation candle to close.",
   };
   return (
     labels[reason] ??
@@ -80,12 +84,9 @@ export function WarningBanner({
   );
 }
 
-const slots = [
-  ["BTCUSDT", 10],
-  ["BTCUSDT", 30],
-  ["ETHUSDT", 10],
-  ["ETHUSDT", 30],
-] as const;
+const slots = (["BTCUSDT", "ETHUSDT"] as const).flatMap((symbol) =>
+  paperHorizons.map((horizon) => [symbol, horizon] as const),
+);
 
 export function SignalMonitorCards({
   signals,
@@ -103,6 +104,17 @@ export function SignalMonitorCards({
   return (
     <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
       {slots.map(([symbol, horizon]) => {
+        const paper = horizon > 30;
+        const duration =
+          horizon === 60
+            ? zh
+              ? "1小时"
+              : "1h"
+            : horizon === 1440
+              ? zh
+                ? "1天"
+                : "1d"
+              : `${horizon}m`;
         const item = signals.find(
           (row) => row.symbol === symbol && row.horizon_minutes === horizon,
         );
@@ -161,7 +173,12 @@ export function SignalMonitorCards({
             data-confirmed-signal={confirmed?.signal_id}
           >
             <h2 className="text-sm font-semibold">
-              {symbol} · {horizon}m
+              {symbol} · {duration}
+              {paper && (
+                <small className="ml-2 text-[var(--muted)]">
+                  {zh ? "模拟测试" : "Paper test"}
+                </small>
+              )}
             </h2>
             <div className="text-xs text-[var(--muted)]">{direction}</div>
             <p
@@ -193,7 +210,11 @@ export function SignalMonitorCards({
                   : "text-sm font-medium"
               }
             >
-              {labels[state]}
+              {state === "CONFIRMED" && paper && item?.ordinary
+                ? zh
+                  ? "普通信号确认"
+                  : "Ordinary signal confirmed"
+                : labels[state]}
             </p>
             {state !== "CONFIRMED" && (
               <p className="mt-1 text-xs text-[var(--muted)]">

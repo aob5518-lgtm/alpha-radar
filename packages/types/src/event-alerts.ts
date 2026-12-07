@@ -1,5 +1,5 @@
 import type { EventContractHorizon, EventSignalShadow } from "./event-contracts";
-import type { SimulatorDecision } from "./event-simulator";
+import type { PaperHorizon, SimulatorDecision } from "./event-simulator";
 
 export type SignalAlert = {
   signal_id: string;
@@ -51,14 +51,14 @@ export type EarlyWarning = {
 };
 
 export type ConfirmedMonitorSignal = Pick<SignalAlert, "signal_id" | "symbol" | "score" | "expires_at"> & {
-  horizon_minutes: EventContractHorizon;
+  horizon_minutes: PaperHorizon;
   direction: EarlyWarning["direction"];
   confirmed_at: string;
 };
 
 export type MonitorSignal = {
   symbol: string;
-  horizon_minutes: EventContractHorizon;
+  horizon_minutes: PaperHorizon;
   assessment: EventSignalShadow["assessment"];
   state: "WAITING" | "DEVELOPING" | "WATCH" | "BLOCKED";
   reason: string;

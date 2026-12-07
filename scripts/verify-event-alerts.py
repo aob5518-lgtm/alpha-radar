@@ -32,6 +32,10 @@ assert "实时信号" in content and "模拟下注" in content and "半自动" n
 content, _ = request("/event-contracts?mode=semi-auto", 200, cookie="alpha_radar_locale=zh-CN")
 assert "旧半自动通知已归档" in content
 request("/api/v1/event-alerts/live", 200)
+monitor, _ = request("/api/v1/event-alerts/monitor", 200)
+assert [(row["symbol"], row["horizon_minutes"]) for row in json.loads(monitor)["signals"]] == [
+    (symbol, horizon) for symbol in ("BTCUSDT", "ETHUSDT") for horizon in (10, 30, 60, 1440)
+]
 request("/api/v1/event-semi-auto/mac-executor/observation", 404)
 request(api + "/settings", 404, method="POST", body={}, origin=base)
 request(api + "/alerts/devices", 401)

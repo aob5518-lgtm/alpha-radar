@@ -14,6 +14,7 @@ import {
   serverTime,
   signalHref,
 } from "../src/lib/event-alerts.ts";
+import { paperHorizons } from "../../../packages/types/src/event-simulator.ts";
 
 const id = "22c9d286-dca4-4a87-bfb4-b5a8a5534893";
 const other = "22c9d286-dca4-4a87-bfb4-b5a8a5534894";
@@ -32,7 +33,11 @@ test("monitor cards render frozen terms until expiry and isolate symbol and dura
         jsx: ts.JsxEmit.ReactJSX,
       },
     }).outputText,
-    { exports, require: () => jsx },
+    {
+      exports,
+      require: (name) =>
+        name === "@alpha-radar/types/event-simulator" ? { paperHorizons } : jsx,
+    },
   );
   const asOf = "2026-11-29T00:00:30Z";
   const confirmed = {
@@ -112,6 +117,26 @@ test("monitor cards render frozen terms until expiry and isolate symbol and dura
   assert.match(slot(after, "BTCUSDT10"), new RegExp(asOf));
   assert.doesNotMatch(slot(after, "BTCUSDT10"), /data-confirmed-signal/);
   assert.match(slot(after, "ETHUSDT30"), /强信号确认/);
+  assert.match(slot(after, "BTCUSDT60"), /1小时.*模拟测试/);
+  assert.match(slot(after, "BTCUSDT1440"), /1天.*模拟测试/);
+  assert.match(slot(after, "ETHUSDT60"), /1小时.*模拟测试/);
+  const paperDay = {
+    ...eth,
+    horizon_minutes: 1440,
+    ordinary: true,
+    confirmed: { ...eth.confirmed, horizon_minutes: 1440, score: 81 },
+  };
+  assert.match(
+    slot(render(Date.parse(expiry), [paperDay]), "ETHUSDT1440"),
+    /1天.*模拟测试.*确认下跌.*aria-valuenow="81".*普通信号确认/,
+  );
+  assert.doesNotMatch(
+    slot(
+      render(Date.parse(paperDay.confirmed.expires_at), [paperDay]),
+      "ETHUSDT1440",
+    ),
+    /普通信号确认|data-confirmed-signal/,
+  );
 });
 
 test("active alerts are bounded to their expiry and retain exact signal identities", () => {
