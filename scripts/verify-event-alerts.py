@@ -64,7 +64,7 @@ request(
     model_path, 422, method="PUT", cookie=cookie, origin=base,
     body={**review_model, "api_key": "", "base_url": "https://other.example.com/v1"},
 )
-request("/api/v1/event-reviews/internal-model", 401)
+request("/api/v1/event-reviews/internal-model", 404)
 state, _ = request("/api/v1/event-simulator", 200)
 session = json.loads(state)["session"]
 session_id = session["id"]
