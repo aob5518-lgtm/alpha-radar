@@ -4,14 +4,18 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
+from alpha_radar.event_contracts.horizons import (
+    EXTENDED_SETTLEMENT_VERSION,
+    PAPER_HORIZONS,
+    freshness,
+    paper_signal_version,
+)
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_rules import (
-    FRESHNESS,
     ORDINARY_MIN,
     PROXY,
     SETTLEMENT_VERSION,
     STRONG_MIN,
-    VERSION,
 )
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment
 from alpha_radar.event_contracts.shadow_strategy import proxy_result
@@ -131,13 +135,14 @@ def frozen_assessment(signal: EventShadowSignal) -> ShadowAssessment | None:
     confirmed = utc(signal.confirmed_at)
     generated = utc(signal.generated_at)
     if (
-        signal.version != VERSION
-        or signal.settlement_version != SETTLEMENT_VERSION
+        signal.version != paper_signal_version(signal.horizon_minutes)
+        or signal.settlement_version
+        != (EXTENDED_SETTLEMENT_VERSION if signal.horizon_minutes > 30 else SETTLEMENT_VERSION)
         or signal.reference_source != PROXY
         or signal.settlement_source != PROXY
         or signal.reference_instrument_id == signal.market_instrument_id
         or signal.reference_price <= 0
-        or signal.horizon_minutes not in (10, 30)
+        or signal.horizon_minutes not in PAPER_HORIZONS
         or signal.direction not in ("higher", "lower")
         or assessment.state not in (signal.direction.upper(), f"STRONG_{signal.direction.upper()}")
         or assessment.direction != signal.direction
@@ -146,7 +151,7 @@ def frozen_assessment(signal: EventShadowSignal) -> ShadowAssessment | None:
         or utc(assessment.as_of) != confirmed
         or assessment.episode_at is None
         or utc(assessment.episode_at) != utc(signal.episode_at)
-        or not confirmed <= generated < confirmed + FRESHNESS
+        or not confirmed <= generated < confirmed + freshness(signal.horizon_minutes)
         or utc(signal.expires_at) != confirmed + timedelta(minutes=signal.horizon_minutes)
     ):
         return None
@@ -170,7 +175,9 @@ def eligibility(
     ):
         return "simulation_paused"
     if (
-        not utc(signal.generated_at) <= now < utc(signal.confirmed_at) + FRESHNESS
+        not utc(signal.generated_at)
+        <= now
+        < utc(signal.confirmed_at) + freshness(signal.horizon_minutes)
         or signal.result != "pending"
     ):
         return "signal_expired"
@@ -207,7 +214,9 @@ def eligibility(
         for bet in active
     ):
         return "existing_active_bet"
-    if len(active) >= settings.max_active_bets:
+    extended = signal.horizon_minutes > 30
+    slot_count = sum((bet.horizon_minutes > 30) == extended for bet in active)
+    if slot_count >= (1 if extended else settings.max_active_bets):
         return "max_active_bets"
     stake = stake_for(settings, run.current_bankroll)
     reserved = sum((bet.virtual_stake for bet in active), Decimal(0))
@@ -233,6 +242,8 @@ def settled_outcome(
         return None
     price = signal.settled_price
     if signal.result == "missing" and price is None:
+        return "void"
+    if signal.result == "tie" and signal.horizon_minutes in (60, 1440) and price == reference:
         return "void"
     if signal.result in ("win", "loss") and price is not None and price > 0:
         outcome = proxy_result(direction, reference, price)

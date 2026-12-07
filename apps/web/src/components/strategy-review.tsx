@@ -6,6 +6,7 @@ import type {
 } from "@alpha-radar/types/event-reviews";
 import { useEffect, useRef, useState } from "react";
 import { paperOperatorApi } from "@/lib/event-operator-session";
+import { ReviewModelSettings } from "./review-model-settings";
 
 const periods: Record<ReviewPeriod, string> = {
   daily: "每日AI复盘",
@@ -143,6 +144,10 @@ export function StrategyReviewPanel({
           </button>
         ))}
       </nav>
+      <ReviewModelSettings
+        authenticated={authenticated}
+        onSaved={() => setRevision((previous) => previous + 1)}
+      />
       {data === undefined && <p role="status">正在读取复盘…</p>}
       {data === null && (
         <button

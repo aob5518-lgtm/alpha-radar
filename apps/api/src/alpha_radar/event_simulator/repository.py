@@ -5,8 +5,9 @@ from uuid import UUID
 from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from alpha_radar.event_contracts.horizons import EXTENDED_VERSION, PAPER_RULES
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
-from alpha_radar.event_contracts.shadow_rules import RULES, SYMBOLS, VERSION
+from alpha_radar.event_contracts.shadow_rules import SYMBOLS, VERSION
 from alpha_radar.event_contracts.strategy import utc
 from alpha_radar.event_simulator.models import SimulationBet, SimulationDecision, SimulationSession
 from alpha_radar.event_simulator.schemas import SimulationCohort
@@ -81,7 +82,7 @@ class SimulatorRepository:
             .where(
                 SimulationBet.status == "active",
                 SimulationBet.expiry_at <= now,
-                EventShadowSignal.result.in_(("win", "loss", "missing")),
+                EventShadowSignal.result.in_(("win", "loss", "missing", "tie")),
                 EventShadowSignal.settled_at <= now,
             )
             .order_by(SimulationBet.expiry_at, SimulationBet.id)
@@ -96,7 +97,7 @@ class SimulatorRepository:
             SimulationDecision.event_signal_id == EventShadowSignal.id,
         )
         query = select(EventShadowSignal).where(
-            EventShadowSignal.version == VERSION,
+            EventShadowSignal.version.in_((VERSION, EXTENDED_VERSION)),
             EventShadowSignal.symbol.in_(SYMBOLS),
             EventShadowSignal.confirmed_at >= run.created_at,
             EventShadowSignal.generated_at <= now,
@@ -144,9 +145,9 @@ class SimulatorRepository:
         return bets, wins, losses, pnl or Decimal(0)
 
     async def has_closed_trigger(self, signal: EventShadowSignal) -> bool:
-        if signal.horizon_minutes not in (10, 30):
+        if signal.horizon_minutes not in (10, 30, 60, 1440):
             return False
-        rules = RULES[signal.horizon_minutes]
+        rules = PAPER_RULES[signal.horizon_minutes]
         return bool(
             await self.session.scalar(
                 select(MarketCandle.is_closed)

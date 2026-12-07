@@ -22,6 +22,7 @@ import type { Messages } from "@/lib/i18n/messages";
 import { StrategyReviewPanel } from "@/components/strategy-review";
 import { EventRecoveryPanel } from "@/components/event-recovery-panel";
 import { PaperOrderHistory } from "@/components/paper-order-history";
+import { PaperHorizonSettings } from "@/components/paper-horizon-settings";
 import { useEventAlerts } from "@/components/event-alert-provider";
 import { paperOperatorApi } from "@/lib/event-operator-session";
 
@@ -307,7 +308,7 @@ function Breakdown({
       ? [copy.returnContribution, copy.streak]
       : kind === "direction"
         ? [copy.wins, copy.losses]
-        : [];
+        : [copy.streak];
   return (
     <section className="min-w-0 overflow-x-auto">
       <h3 className="mb-2 text-sm font-semibold">{title}</h3>
@@ -339,7 +340,7 @@ function Breakdown({
                   ? [format.percent(row.return_percent), row.max_losing_streak]
                   : kind === "direction"
                     ? [row.wins, row.losses]
-                    : []),
+                    : [row.max_losing_streak]),
               ].map((value, index) => (
                 <td className="p-2 font-mono whitespace-nowrap" key={index}>
                   {value}
@@ -391,6 +392,8 @@ function SettingsForm({
       stake_percent: value("stake_percent"),
       payout_10m: payout10,
       payout_30m: payout30,
+      payout_60m: defaults.payout_60m ?? "1.80",
+      payout_1440m: defaults.payout_1440m ?? "1.80",
       max_daily_loss_percent: value("max_daily_loss_percent"),
       max_consecutive_losses: defaults.max_consecutive_losses,
       cooldown_minutes: defaults.cooldown_minutes,
@@ -646,7 +649,11 @@ export function EventSimulator({
     };
   }, [sessionId, sessionsBefore, revision]);
 
-  async function mutate(method: "POST" | "PATCH" | "PUT", payload: object) {
+  async function mutate(
+    method: "POST" | "PATCH" | "PUT",
+    payload: object,
+    settingsPath = "/recovery-settings",
+  ) {
     if (!authenticated) {
       setMessage(copy.auth);
       return;
@@ -657,7 +664,7 @@ export function EventSimulator({
     setMessage("");
     try {
       const response = await fetch(
-        paperOperatorApi + (method === "PUT" ? "/recovery-settings" : ""),
+        paperOperatorApi + (method === "PUT" ? settingsPath : ""),
         {
           method,
           body: JSON.stringify(payload),
@@ -668,13 +675,17 @@ export function EventSimulator({
         },
       );
       if (response.ok) {
-        if (method === "PUT") {
+        if (method === "PUT" && settingsPath === "/recovery-settings") {
           const settings = (await response.json()) as RecoverySettings;
           setResult(
             (current) => current && { ...current, recovery_settings: settings },
           );
           setMessage(copy.shadowSettings.saved);
         }
+        if (method === "PUT" && settingsPath === "/horizon-settings")
+          setMessage(
+            locale === "zh-CN" ? "期限设置已保存。" : "Horizons saved.",
+          );
         setSessionId("");
         setSessionsBefore("");
         setRevision((value) => value + 1);
@@ -899,6 +910,11 @@ export function EventSimulator({
                 >
                   <h3 className="font-semibold">
                     {signal.symbol} · {signal.horizon_minutes}m
+                    {signal.horizon_minutes > 30 && (
+                      <small className="ml-2 text-[var(--muted)]">
+                        {locale === "zh-CN" ? "模拟测试" : "Paper test"}
+                      </small>
+                    )}
                   </h3>
                   <p className="text-emerald-200">
                     {shadow.states[signal.assessment.state]}
@@ -1118,6 +1134,28 @@ export function EventSimulator({
               <p className="mt-2 text-sm text-amber-200" role="alert">
                 {message}
               </p>
+            )}
+            {session && session.id === result.current_session_id && (
+              <PaperHorizonSettings
+                key={JSON.stringify([
+                  session.id,
+                  session.settings_snapshot.horizons,
+                  session.settings_snapshot.payout_10m,
+                  session.settings_snapshot.payout_30m,
+                  session.settings_snapshot.payout_60m,
+                  session.settings_snapshot.payout_1440m,
+                ])}
+                settings={session.settings_snapshot}
+                zh={locale === "zh-CN"}
+                disabled={busy || failed || !authenticated}
+                onSave={(settings) =>
+                  void mutate(
+                    "PUT",
+                    { session_id: session.id, settings },
+                    "/horizon-settings",
+                  )
+                }
+              />
             )}
             <details className="mt-3">
               <summary className="cursor-pointer text-sm">

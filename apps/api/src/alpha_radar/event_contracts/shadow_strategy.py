@@ -127,7 +127,30 @@ def evaluate(
     reference_available: bool = True,
     snapshot_available: bool = True,
 ) -> Evaluation:
-    rules = RULES[horizon]
+    return evaluate_rules(
+        trigger,
+        context,
+        RULES[horizon],
+        instrument_id=instrument_id,
+        now=now,
+        macro_blocked=macro_blocked,
+        reference_available=reference_available,
+        snapshot_available=snapshot_available,
+    )
+
+
+def evaluate_rules(
+    trigger: Series,
+    context: Series,
+    rules: HorizonRules,
+    *,
+    instrument_id: UUID,
+    now: datetime,
+    macro_blocked: bool = False,
+    reference_available: bool = True,
+    snapshot_available: bool = True,
+    max_age: timedelta = FRESHNESS,
+) -> Evaluation:
     if (trigger.instrument_id, context.instrument_id, trigger.interval, context.interval) != (
         instrument_id,
         instrument_id,
@@ -139,7 +162,7 @@ def evaluate(
     at = bars[-1].closed if bars else None
     if len(bars) != WINDOW or at is None:
         return Evaluation("insufficient_history", at)
-    if now - at > FRESHNESS:
+    if now - at > max_age or (max_age != FRESHNESS and now - at == max_age):
         return Evaluation("stale_data", at)
     higher = closed_window(context, at)
     if len(higher) != WINDOW:

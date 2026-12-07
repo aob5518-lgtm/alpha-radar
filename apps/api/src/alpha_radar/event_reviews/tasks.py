@@ -5,7 +5,7 @@ import structlog
 
 from alpha_radar.config import get_settings
 from alpha_radar.db.session import async_session_factory, engine
-from alpha_radar.event_reviews.ai_reports import config_ready, generate, scheduled_day
+from alpha_radar.event_reviews.ai_reports import generate, scheduled_day
 from alpha_radar.event_reviews.periods import Period
 from alpha_radar.event_reviews.repository import session_for
 from alpha_radar.worker import app
@@ -17,8 +17,6 @@ async def scheduled_review(period: Period) -> str:
     settings = get_settings()
     if not (settings.event_simulator_enabled and settings.event_signal_shadow_enabled):
         return "simulator_disabled"
-    if not config_ready():
-        return "provider_disabled"
     day = scheduled_day(period, datetime.now(UTC))
     if day is None:
         return "outside_schedule"

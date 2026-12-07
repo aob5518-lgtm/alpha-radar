@@ -7,6 +7,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.event_alerts.models import SignalAlert, SignalDelivery
+from alpha_radar.event_contracts.horizons import EXTENDED_VERSION
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_reviews.models import WarningFact
 from alpha_radar.event_reviews.periods import Window
@@ -105,7 +106,7 @@ async def cohort_bets(
             select(BET)
             .where(
                 BET.simulation_session_id == run.id,
-                BET.signal_version == run.signal_version,
+                BET.signal_version.in_((run.signal_version, EXTENDED_VERSION)),
                 BET.signal_generated_at >= max(window.start, run.created_at),
                 BET.signal_generated_at < window.cutoff,
             )

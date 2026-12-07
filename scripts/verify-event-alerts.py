@@ -41,6 +41,30 @@ cookie = headers["Set-Cookie"].split(";", 1)[0]
 assert "HttpOnly" in headers["Set-Cookie"] and "Secure" in headers["Set-Cookie"]
 request(api + "/session", 204, cookie=cookie)
 request(api + "/alerts/devices", 200, cookie=cookie)
+model_path = api + "/simulator/review-model"
+request(model_path, 401)
+model, _ = request(model_path, 200, cookie=cookie)
+assert not json.loads(model)["has_key"]
+review_model = {
+    "base_url": "https://api.example.com/v1",
+    "model_id": "disposable-test-model",
+    "api_key": "disposable-test-key",
+    "automatic": False,
+}
+request(model_path, 403, method="PUT", cookie=cookie, body=review_model, origin="https://example.org")
+saved, _ = request(model_path, 200, method="PUT", cookie=cookie, body=review_model, origin=base)
+assert "disposable-test-key" not in saved
+assert json.loads(saved) == {
+    "base_url": review_model["base_url"], "model_id": review_model["model_id"],
+    "has_key": True, "automatic": False,
+}
+readback, _ = request(model_path, 200, cookie=cookie)
+assert json.loads(saved) == json.loads(readback)
+request(
+    model_path, 422, method="PUT", cookie=cookie, origin=base,
+    body={**review_model, "api_key": "", "base_url": "https://other.example.com/v1"},
+)
+request("/api/v1/event-reviews/internal-model", 404)
 state, _ = request("/api/v1/event-simulator", 200)
 session = json.loads(state)["session"]
 session_id = session["id"]
@@ -70,6 +94,19 @@ for action in ("pause", "shadow", "start"):
         assert readback["recovery_settings"] == settings
         assert readback["session"]["manual_shadow_at"] == changed["manual_shadow_at"]
         assert readback["session"]["current_bankroll"] == session["current_bankroll"]
+        horizons = {
+            "horizons": [10, 30, 60, 1440], "payout_10m": "1.80",
+            "payout_30m": "1.80", "payout_60m": "1.75", "payout_1440m": "1.85",
+        }
+        horizon_path = api + "/simulator/horizon-settings"
+        horizon_payload = {"session_id": session_id, "settings": horizons}
+        request(horizon_path, 401, method="PUT", body=horizon_payload, origin=base)
+        request(horizon_path, 200, method="PUT", cookie=cookie, body=horizon_payload, origin=base)
+        state, _ = request("/api/v1/event-simulator", 200)
+        expanded = json.loads(state)
+        assert len(expanded["signals"]) == 8
+        assert expanded["session"]["manual_shadow_at"] == changed["manual_shadow_at"]
+        assert expanded["session"]["current_bankroll"] == session["current_bankroll"]
 request(api + "/session", 401, method="POST", body={"code": code}, origin=base)
 request(api + "/session", 204, method="DELETE", cookie=cookie, origin=base)
 request(api + "/alerts/devices", 401, cookie=cookie)

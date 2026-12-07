@@ -21,6 +21,11 @@ export class OpenAIAnalystProvider implements AnalystProvider {
     readonly model: string,
     private readonly apiKey: string,
     private readonly baseUrl: string,
+    private readonly chatTransport?: (
+      base: string,
+      key: string,
+      data: object,
+    ) => Promise<unknown>,
   ) {}
 
   async analyze(input: AnalystGrounding): Promise<AnalystResponse> {
@@ -76,6 +81,43 @@ export class OpenAIAnalystProvider implements AnalystProvider {
     schema: object,
     maxOutputTokens?: number,
   ): Promise<{ value: Record<string, unknown>; usage: Usage | null }> {
+    if (this.chatTransport) {
+      const payload = (await this.chatTransport(this.baseUrl, this.apiKey, {
+        model: this.model,
+        messages: [
+          {
+            role: "system",
+            content:
+              system +
+              "\nReturn only a JSON object matching this schema: " +
+              JSON.stringify(schema),
+          },
+          { role: "user", content: JSON.stringify(input) },
+        ],
+        max_tokens: maxOutputTokens ?? 1200,
+      })) as {
+        choices?: { message?: { content?: string } }[];
+        usage?: { prompt_tokens?: number; completion_tokens?: number };
+      };
+      const content = payload?.choices?.[0]?.message?.content;
+      if (typeof content !== "string")
+        throw new AnalystUnavailableError("No model output");
+      const text = content.trim().replace(/^```(?:json)?\s*|\s*```$/gi, "");
+      const inputTokens = payload.usage?.prompt_tokens;
+      const outputTokens = payload.usage?.completion_tokens;
+      return {
+        value: JSON.parse(text) as Record<string, unknown>,
+        usage:
+          typeof inputTokens === "number" &&
+          Number.isSafeInteger(inputTokens) &&
+          inputTokens >= 0 &&
+          typeof outputTokens === "number" &&
+          Number.isSafeInteger(outputTokens) &&
+          outputTokens >= 0
+            ? { input_tokens: inputTokens, output_tokens: outputTokens }
+            : null,
+      };
+    }
     const response = await fetch(
       `${this.baseUrl.replace(/\/$/, "")}/responses`,
       {

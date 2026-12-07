@@ -15,13 +15,15 @@ from alpha_radar.event_simulator import recovery
 from alpha_radar.event_simulator.history import HistoryFilter, HistoryPage, history_page
 from alpha_radar.event_simulator.schemas import (
     ControlSimulation,
+    HorizonSettings,
     NewSimulation,
     RecoverySettings,
+    SaveHorizonSettings,
     SaveRecoverySettings,
     SessionSummary,
     SimulatorState,
 )
-from alpha_radar.event_simulator.service import control_run, new_run
+from alpha_radar.event_simulator.service import control_run, new_run, save_horizons
 from alpha_radar.event_simulator.views import state
 
 router = APIRouter(prefix="/event-simulator", tags=["event-paper-simulator"])
@@ -114,3 +116,13 @@ async def put_recovery_settings(
 ) -> RecoverySettings:
     response.headers["Cache-Control"] = "private, no-store"
     return await recovery.save_settings(db, payload.session_id, payload.settings)
+
+
+@router.put("/horizon-settings", response_model=HorizonSettings, dependencies=[Depends(operator)])
+async def put_horizon_settings(
+    payload: SaveHorizonSettings,
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> HorizonSettings:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await save_horizons(db, payload.session_id, payload.settings)

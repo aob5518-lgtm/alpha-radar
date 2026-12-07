@@ -1,10 +1,18 @@
 import type {
-  EventContractHorizon,
   EventSignalShadow,
   EventSignalState,
 } from "./event-contracts";
 
 export type SimulatorMarket = "BTCUSDT" | "ETHUSDT";
+export const paperHorizons = [10, 30, 60, 1440] as const;
+export type PaperHorizon = (typeof paperHorizons)[number];
+export type HorizonSettings = {
+  horizons: PaperHorizon[];
+  payout_10m: string;
+  payout_30m: string;
+  payout_60m: string;
+  payout_1440m: string;
+};
 export type SimulatorDecision =
   | "opened"
   | "eligible"
@@ -32,7 +40,7 @@ export type SimulatorDecision =
 export interface SimulationSettings {
   starting_bankroll: string;
   markets: SimulatorMarket[];
-  horizons: EventContractHorizon[];
+  horizons: PaperHorizon[];
   allow_regular_signals: boolean;
   minimum_score: number;
   stake_mode: "fixed" | "percentage";
@@ -40,6 +48,8 @@ export interface SimulationSettings {
   stake_percent: string;
   payout_10m: string;
   payout_30m: string;
+  payout_60m: string;
+  payout_1440m: string;
   max_daily_loss_percent: string;
   max_consecutive_losses: number;
   cooldown_minutes: number;
@@ -91,7 +101,7 @@ export interface PaperBet {
   event_signal_id: string;
   market_instrument_id: string;
   symbol: SimulatorMarket;
-  horizon_minutes: EventContractHorizon;
+  horizon_minutes: PaperHorizon;
   direction: "higher" | "lower";
   signal_state: EventSignalState;
   signal_score: number;
@@ -195,7 +205,7 @@ export interface SimulatorState {
   next_session_cursor: string | null;
   signals: {
     symbol: SimulatorMarket;
-    horizon_minutes: EventContractHorizon;
+    horizon_minutes: PaperHorizon;
     assessment: SimulatorAssessment;
     reference_price: string | null;
     eligibility: SimulatorDecision;
@@ -213,7 +223,7 @@ export interface SimulatorState {
     reason: SimulatorDecision;
     decided_at: string;
     symbol: SimulatorMarket;
-    horizon_minutes: EventContractHorizon;
+    horizon_minutes: PaperHorizon;
   }[];
 }
 
@@ -224,7 +234,7 @@ export interface HistoryOrder {
   kind: "paper" | "shadow";
   manual: boolean;
   symbol: SimulatorMarket;
-  horizon_minutes: EventContractHorizon;
+  horizon_minutes: PaperHorizon;
   direction: "higher" | "lower";
   score: number;
   created_at: string;

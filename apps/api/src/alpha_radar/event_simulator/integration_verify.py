@@ -9,17 +9,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.config import get_settings
 from alpha_radar.db.session import async_session_factory, engine
+from alpha_radar.event_contracts.horizons import PAPER_RULES, PaperHorizon
 from alpha_radar.event_contracts.service import seed_indices
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_repository import ShadowRepository
-from alpha_radar.event_contracts.shadow_rules import RULES, Direction, State
+from alpha_radar.event_contracts.shadow_rules import Direction, State
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment
-from alpha_radar.event_contracts.strategy import Horizon
 from alpha_radar.event_simulator.models import SimulationBet, SimulationSession
 from alpha_radar.event_simulator.repository import SimulatorRepository
 from alpha_radar.event_simulator.rules import SimulationStats
-from alpha_radar.event_simulator.schemas import Market, SimulationSettings
-from alpha_radar.event_simulator.service import control_run, new_run, process_tick
+from alpha_radar.event_simulator.schemas import HorizonSettings, Market, SimulationSettings
+from alpha_radar.event_simulator.service import control_run, new_run, process_tick, save_horizons
 from alpha_radar.market_data.constants import MarketInterval
 from alpha_radar.market_data.models import MarketCandle, MarketInstrument
 
@@ -54,7 +54,7 @@ def candle(
 async def freeze(
     db: AsyncSession,
     symbol: Market,
-    horizon: Horizon,
+    horizon: PaperHorizon,
     direction: Direction,
     at: datetime,
     *,
@@ -66,7 +66,7 @@ async def freeze(
     assert bybit is not None
     reference = await repo.reference_instrument(bybit)
     assert reference is not None
-    trigger = RULES[horizon]
+    trigger = PAPER_RULES[horizon]
     db.add(
         candle(
             bybit,
@@ -201,6 +201,62 @@ async def verify() -> None:
         print("PostgreSQL simulator concurrency, idempotency and archived settlement passed.")
     finally:
         await engine.dispose()
+
+
+async def verify_extended() -> None:
+    settings = get_settings()
+    if settings.app_env == "production" or settings.market_data_provider != "mock":
+        raise RuntimeError("Fixtures may only run on the disposable mock-provider stack")
+    start = (datetime.now(UTC) + timedelta(days=2)).replace(minute=0, second=0, microsecond=0)
+    async with async_session_factory() as db:
+        previous = await SimulatorRepository(db).current()
+        if previous and previous.status == "paused":
+            await control_run(db, previous.id, running=True, at=start)
+        run = await new_run(db, SimulationSettings(), previous.id if previous else None, at=start)
+        current_id = run.id
+        await save_horizons(db, current_id, HorizonSettings(horizons=(10, 30, 60, 1440)))
+        long = await freeze(db, "ETHUSDT", 1440, "higher", start, strong=False)
+        short = await freeze(db, "BTCUSDT", 30, "higher", start)
+        await db.commit()
+        assert (await process_tick(db, at=start, ordinary_enabled=True))["opened"] == 2
+        assert (await process_tick(db, at=start, ordinary_enabled=True))["opened"] == 0
+        for row in (long, short):
+            reference = await db.get(MarketInstrument, row.reference_instrument_id)
+            assert reference is not None
+            expiry = row.expires_at
+            db.add(
+                candle(
+                    reference,
+                    MarketInterval.ONE_MINUTE,
+                    expiry - timedelta(minutes=1),
+                    expiry,
+                    Decimal(100 if row is long else 101),
+                    closed=True,
+                )
+            )
+        await db.commit()
+        assert (
+            await ShadowRepository(db).settle(short.reference_instrument_id, short.expires_at) >= 1
+        )
+        await db.commit()
+        await tick(short.expires_at)
+        short_bet = await db.scalar(
+            select(SimulationBet).where(
+                SimulationBet.simulation_session_id == current_id,
+                SimulationBet.event_signal_id == short.id,
+            )
+        )
+        assert short_bet and short_bet.status == "win" and short_bet.net_pnl == Decimal(80)
+        assert (await SimulatorRepository(db).active(current_id))[0].event_signal_id == long.id
+        await control_run(db, current_id, running=False, at=long.expires_at)
+        await save_horizons(db, current_id, HorizonSettings())
+        assert await ShadowRepository(db).settle(long.reference_instrument_id, long.expires_at) >= 1
+        await db.commit()
+        await tick(long.expires_at)
+        assert (await tick(long.expires_at))["settled"] == 0
+        row = await db.scalar(select(SimulationBet).where(SimulationBet.event_signal_id == long.id))
+        assert row and row.status == "void" and row.net_pnl == 0
+        print("Extended paper admission, isolated slots, payout and duplicate settlement passed.")
 
 
 if __name__ == "__main__":

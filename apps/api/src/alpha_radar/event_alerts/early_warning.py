@@ -110,6 +110,8 @@ def project(
 ) -> MonitorSignal:
     assessment = sample.assessment
     horizon = sample.horizon_minutes
+    if horizon not in (10, 30):
+        raise ValueError("Early warning only accepts Event Signal V1 horizons")
     cutoff = utc(assessment.as_of) if assessment.as_of else None
     deadline = (
         min(cutoff + FRESHNESS, utc(sample.valid_until))

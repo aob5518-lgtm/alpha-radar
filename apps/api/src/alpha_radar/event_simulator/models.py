@@ -79,7 +79,7 @@ class SimulationBet(Base):
     __table_args__ = (
         UniqueConstraint("simulation_session_id", "event_signal_id", name="uq_paper_signal"),
         CheckConstraint("status IN ('active','win','loss','void')", name="ck_paper_state"),
-        CheckConstraint("horizon_minutes IN (10,30)", name="ck_paper_horizon"),
+        CheckConstraint("horizon_minutes IN (10,30,60,1440)", name="ck_paper_horizon"),
         CheckConstraint("virtual_stake > 0 AND payout_multiplier > 1", name="ck_paper_stake"),
         Index(
             "uq_paper_active_exposure",

@@ -292,11 +292,15 @@ def groups(
     score_groups = by(("75–84", "85–89", "90–94", "95–100"), bucket, cohort)
     return {
         "combinations": by(
-            ("BTCUSDT:10", "BTCUSDT:30", "ETHUSDT:10", "ETHUSDT:30"),
+            tuple(
+                f"{symbol}:{horizon}"
+                for symbol in ("BTCUSDT", "ETHUSDT")
+                for horizon in (10, 30, 60, 1440)
+            ),
             lambda row: f"{row.symbol}:{row.horizon_minutes}",
         ),
         "markets": by(("BTCUSDT", "ETHUSDT"), lambda row: row.symbol),
-        "horizons": by(("10", "30"), lambda row: str(row.horizon_minutes)),
+        "horizons": by(("10", "30", "60", "1440"), lambda row: str(row.horizon_minutes)),
         "scores": [item for item in score_groups if item.key != "75–84" or item.samples > 0],
         "directions": by(("higher", "lower"), lambda row: row.direction, cohort),
         "regimes": by(REGIMES, regime, cohort),

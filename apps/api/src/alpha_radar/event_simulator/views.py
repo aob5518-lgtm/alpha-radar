@@ -9,16 +9,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.config import get_settings
 from alpha_radar.errors import AppError
+from alpha_radar.event_contracts.horizons import PAPER_HORIZONS, PaperHorizon, paper_snapshot_key
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_repository import ShadowRepository
 from alpha_radar.event_contracts.shadow_rules import (
-    HORIZONS,
     ORDINARY_MIN,
     STRONG_MIN,
-    snapshot_key,
 )
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment, ShadowResponse
-from alpha_radar.event_contracts.strategy import Horizon, utc
+from alpha_radar.event_contracts.strategy import utc
 from alpha_radar.event_simulator import recovery
 from alpha_radar.event_simulator.models import SimulationBet, SimulationDecision, SimulationSession
 from alpha_radar.event_simulator.recovery_models import RecoveryEpisode, RecoverySwitch
@@ -56,7 +55,7 @@ async def snapshot(
     redis: Redis,
     shadow: ShadowRepository,
     symbol: Market,
-    horizon: Horizon,
+    horizon: PaperHorizon,
     now: datetime,
     run: SimulationSession | None,
     active: list[SimulationBet],
@@ -76,7 +75,7 @@ async def snapshot(
     if instrument is None:
         return fallback
     try:
-        raw = await redis.get(snapshot_key(instrument.id, horizon))
+        raw = await redis.get(paper_snapshot_key(instrument.id, horizon))
         sample = ShadowResponse.model_validate_json(raw) if isinstance(raw, str | bytes) else None
     except (RedisError, ValidationError):
         return fallback
@@ -213,6 +212,9 @@ async def state(
         if run and current and current.id == run.id
         else (await db.get(RecoverySwitch, run.id) if run else None)
     )
+    live_horizons = (
+        SimulationSettings.model_validate(current.settings_snapshot).horizons if current else ()
+    )
     async with Redis.from_url(get_settings().redis_url, socket_timeout=1) as redis:  # pyright: ignore[reportUnknownMemberType]
         signals = [
             await snapshot(
@@ -229,7 +231,8 @@ async def state(
                 unified=unified,
             )
             for symbol in MARKETS
-            for horizon in HORIZONS
+            for horizon in PAPER_HORIZONS
+            if horizon <= 30 or horizon in live_horizons
         ]
         last_tick = None
         try:
@@ -266,7 +269,7 @@ async def state(
         performance=performance(stats.overall, starting),
         markets={
             key: performance(stats.markets.get(key, Stats()), starting)
-            for key in (f"{symbol}:{horizon}" for symbol in MARKETS for horizon in HORIZONS)
+            for key in (f"{symbol}:{horizon}" for symbol in MARKETS for horizon in PAPER_HORIZONS)
         },
         score_buckets={
             key: performance(stats.score_buckets.get(key, Stats()), starting)
