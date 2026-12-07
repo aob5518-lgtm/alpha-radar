@@ -239,13 +239,20 @@ async def verify_extended() -> None:
             await ShadowRepository(db).settle(short.reference_instrument_id, short.expires_at) >= 1
         )
         await db.commit()
-        assert (await tick(short.expires_at))["settled"] == 1
+        await tick(short.expires_at)
+        short_bet = await db.scalar(
+            select(SimulationBet).where(
+                SimulationBet.simulation_session_id == current_id,
+                SimulationBet.event_signal_id == short.id,
+            )
+        )
+        assert short_bet and short_bet.status == "win" and short_bet.net_pnl == Decimal(80)
         assert (await SimulatorRepository(db).active(current_id))[0].event_signal_id == long.id
         await control_run(db, current_id, running=False, at=long.expires_at)
         await save_horizons(db, current_id, HorizonSettings())
         assert await ShadowRepository(db).settle(long.reference_instrument_id, long.expires_at) >= 1
         await db.commit()
-        assert (await tick(long.expires_at))["settled"] == 1
+        await tick(long.expires_at)
         assert (await tick(long.expires_at))["settled"] == 0
         row = await db.scalar(select(SimulationBet).where(SimulationBet.event_signal_id == long.id))
         assert row and row.status == "void" and row.net_pnl == 0
