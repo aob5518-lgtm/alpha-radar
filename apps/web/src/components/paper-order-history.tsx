@@ -155,9 +155,11 @@ export function PaperOrderHistory({
                       <td className="p-2">
                         {item.kind === "paper"
                           ? filters.paper
-                          : item.manual
-                            ? t("手动影子", "Manual shadow")
-                            : t("自动影子", "Automatic shadow")}
+                          : item.horizon_shadow
+                            ? t("期限影子", "Horizon shadow")
+                            : item.manual
+                              ? t("手动影子", "Manual shadow")
+                              : t("自动影子", "Automatic shadow")}
                       </td>
                       <td className="p-2">
                         {item.symbol} · {item.horizon_minutes}m ·{" "}

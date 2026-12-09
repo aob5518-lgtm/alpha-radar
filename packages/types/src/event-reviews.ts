@@ -26,6 +26,7 @@ export interface PaperReview {
     groups: ReviewGroup[];
     manual_shadow: ShadowTotals;
     automatic_shadow: ShadowTotals;
+    horizon_shadow?: ShadowTotals;
   };
   report: {
     sections: Record<

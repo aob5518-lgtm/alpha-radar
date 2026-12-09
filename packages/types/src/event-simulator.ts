@@ -233,6 +233,7 @@ export interface HistoryOrder {
   id: string;
   kind: "paper" | "shadow";
   manual: boolean;
+  horizon_shadow?: boolean;
   symbol: SimulatorMarket;
   horizon_minutes: PaperHorizon;
   direction: "higher" | "lower";

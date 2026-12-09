@@ -12,6 +12,7 @@ from alpha_radar.event_contracts.strategy import utc
 from alpha_radar.event_simulator.models import SimulationBet, SimulationSession
 from alpha_radar.event_simulator.recovery_models import (
     FIXED_COOLDOWN,
+    HORIZON_SHADOW,
     SHADOW_RECOVERY,
     RecoveryBet,
     RecoveryEpisode,
@@ -242,6 +243,29 @@ def decision(
     *,
     unified: bool = False,
 ) -> DecisionReason:
+    passive = horizon_shadow(settings, signal.horizon_minutes)
+    if passive:
+        if (
+            run.status == "paused"
+            and run.manual_shadow_at is not None
+            and (
+                utc(signal.confirmed_at) < utc(run.manual_shadow_at)
+                or utc(signal.generated_at) <= utc(run.manual_shadow_at)
+            )
+        ):
+            return "before_shadow"
+        reason = eligibility(
+            run,
+            settings,
+            signal,
+            assessment,
+            [],
+            now,
+            shadow=True,
+            unified=unified,
+            manual_shadow=run.status == "paused" and run.manual_shadow_at is not None,
+        )
+        return "shadow_opened" if reason == "opened" else reason
     if run.status == "paused" and run.manual_shadow_at is not None:
         if utc(signal.confirmed_at) < utc(run.manual_shadow_at) or utc(signal.generated_at) <= utc(
             run.manual_shadow_at
@@ -278,6 +302,10 @@ def decision(
     return "recovery_pending" if pending else "shadow_opened"
 
 
+def horizon_shadow(settings: SimulationSettings, horizon: int) -> bool:
+    return horizon in (30, 60, 1440) and horizon not in settings.horizons
+
+
 def open_shadow(
     run: SimulationSession,
     settings: SimulationSettings,
@@ -291,7 +319,9 @@ def open_shadow(
         simulation_session_id=run.id,
         episode_id=episode.id if episode else None,
         event_signal_id=signal.id,
-        version=episode.version if episode else MANUAL_SHADOW,
+        version=HORIZON_SHADOW
+        if horizon_shadow(settings, signal.horizon_minutes)
+        else (episode.version if episode else MANUAL_SHADOW),
         created_at=now,
         expiry_at=utc(signal.expires_at),
         hypothetical_stake=stake_for(settings, run.current_bankroll),
@@ -303,7 +333,9 @@ def open_shadow(
 async def pending_shadow(db: AsyncSession, run_id: UUID) -> RecoveryBet | None:
     return await db.scalar(
         select(RecoveryBet).where(
-            RecoveryBet.simulation_session_id == run_id, RecoveryBet.status == "active"
+            RecoveryBet.simulation_session_id == run_id,
+            RecoveryBet.status == "active",
+            RecoveryBet.version != HORIZON_SHADOW,
         )
     )
 

@@ -32,7 +32,6 @@ from alpha_radar.event_contracts.shadow_rules import HORIZONS, SYMBOLS, VERSION
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment, ShadowResponse
 from alpha_radar.event_contracts.strategy import utc
 from alpha_radar.event_simulator.repository import SimulatorRepository
-from alpha_radar.event_simulator.schemas import SimulationSettings
 
 
 class MonitorView(BaseModel):
@@ -71,7 +70,7 @@ async def read_monitor(
     if include_paper and get_settings().event_simulator_enabled:
         run = await SimulatorRepository(db).current()
         if run is not None:
-            enabled = SimulationSettings.model_validate(run.settings_snapshot).horizons
+            enabled = PAPER_HORIZONS
     for symbol in SYMBOLS:
         instrument = await repo.instrument(symbol=symbol)
         for horizon in PAPER_HORIZONS if include_paper else HORIZONS:

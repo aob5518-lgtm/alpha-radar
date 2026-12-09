@@ -12,7 +12,8 @@ from alpha_radar.event_contracts.horizons import PaperHorizon
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_rules import ORDINARY_MIN, STRONG_MIN, Direction
 from alpha_radar.event_simulator.models import SimulationBet, SimulationSession
-from alpha_radar.event_simulator.recovery_models import RecoveryBet
+from alpha_radar.event_simulator.recovery import MANUAL_SHADOW
+from alpha_radar.event_simulator.recovery_models import HORIZON_SHADOW, RecoveryBet
 from alpha_radar.event_simulator.schemas import BetStatus, Market
 
 HistoryFilter = Literal["all", "paper", "shadow", "ordinary", "strong"]
@@ -23,6 +24,7 @@ class HistoryOrder(BaseModel):
     id: UUID
     kind: Literal["paper", "shadow"]
     manual: bool
+    horizon_shadow: bool = False
     symbol: Market
     horizon_minutes: PaperHorizon
     direction: Direction
@@ -57,6 +59,7 @@ async def history_page(
         bet.id,
         literal("paper").label("kind"),
         false().label("manual"),
+        false().label("horizon_shadow"),
         bet.symbol,
         bet.horizon_minutes,
         bet.direction,
@@ -75,7 +78,8 @@ async def history_page(
         select(
             shadow.id,
             literal("shadow").label("kind"),
-            shadow.episode_id.is_(None).label("manual"),
+            (shadow.version == MANUAL_SHADOW).label("manual"),
+            (shadow.version == HORIZON_SHADOW).label("horizon_shadow"),
             signal.symbol,
             signal.horizon_minutes,
             signal.direction,

@@ -18,6 +18,7 @@ from alpha_radar.event_contracts.horizons import (
     paper_signal_version,
     paper_snapshot_key,
 )
+from alpha_radar.event_contracts.hour_path import observe_hour_path
 from alpha_radar.event_contracts.shadow_repository import ShadowRepository
 from alpha_radar.event_contracts.shadow_rules import (
     FRESHNESS,
@@ -34,7 +35,6 @@ from alpha_radar.event_contracts.shadow_schemas import (
 from alpha_radar.event_contracts.shadow_strategy import Candle, Series, continuous, evaluate_rules
 from alpha_radar.event_contracts.strategy import utc
 from alpha_radar.event_simulator.repository import SimulatorRepository
-from alpha_radar.event_simulator.schemas import SimulationSettings
 from alpha_radar.market_data.models import MarketInstrument
 from alpha_radar.market_data.repository import MarketDataRepository
 from alpha_radar.worker import app
@@ -91,6 +91,10 @@ async def assess_latest(
     frozen = None
     if assessment.state != "WAIT" and strike is not None and reference is not None:
         assessment.features["bybit_snapshot_price"] = float(quote.price) if quote else 0.0
+        if horizon == 10:
+            assessment.hour_path = await observe_hour_path(
+                repository.session, reference.id, cutoff, now
+            )
         frozen = await repository.record(
             instrument=instrument,
             reference=reference,
@@ -179,16 +183,11 @@ async def sync_shadow() -> dict[str, object]:
                         if settings.event_simulator_enabled
                         else None
                     )
-                    enabled = (
-                        SimulationSettings.model_validate(run.settings_snapshot).horizons
-                        if run
-                        else ()
-                    )
                     extended: list[PaperHorizon] = []
                     for horizon in (60, 1440):
                         width = PAPER_RULES[horizon].trigger_minutes * 60
                         cutoff = datetime.fromtimestamp(int(now.timestamp()) // width * width, UTC)
-                        if horizon in enabled and now - cutoff < freshness(horizon):
+                        if run is not None and now - cutoff < freshness(horizon):
                             extended.append(horizon)
                     snapshots = [
                         await assess_latest(repository, instrument, reference, horizon, now)

@@ -218,14 +218,18 @@ export function StrategyReviewPanel({
                 [
                   ["手动影子", data.stats.manual_shadow],
                   ["自动影子", data.stats.automatic_shadow],
+                  ["期限影子", data.stats.horizon_shadow],
                 ] as const
-              ).map(([name, stats]) => (
-                <li key={name}>
-                  {name} · {stats.wins} 胜 {stats.losses} 负 · {stats.voids}{" "}
-                  作废 · {stats.pending} 待结算 · 假设盈亏{" "}
-                  {value(stats.hypothetical_pnl)}
-                </li>
-              ))}
+              ).map(
+                ([name, stats]) =>
+                  stats && (
+                    <li key={name}>
+                      {name} · {stats.wins} 胜 {stats.losses} 负 · {stats.voids}{" "}
+                      作废 · {stats.pending} 待结算 · 假设盈亏{" "}
+                      {value(stats.hypothetical_pnl)}
+                    </li>
+                  ),
+              )}
             </ul>
           </details>
           {data.report && (

@@ -22,6 +22,7 @@ from alpha_radar.event_simulator.schemas import BetStatus
 from alpha_radar.market_data.models import financial_numeric
 
 FIXED_COOLDOWN = "fixed-cooldown-v1"
+HORIZON_SHADOW = "horizon-shadow-v1"
 SHADOW_RECOVERY = "shadow-recovery-v1"
 LOSS_LIMIT = 2
 WIN_TARGET = 1
@@ -98,8 +99,8 @@ class RecoveryBet(Base):
             "uq_recovery_pending",
             "simulation_session_id",
             unique=True,
-            postgresql_where=text("status = 'active'"),
-            sqlite_where=text("status = 'active'"),
+            postgresql_where=text("status = 'active' AND version <> 'horizon-shadow-v1'"),
+            sqlite_where=text("status = 'active' AND version <> 'horizon-shadow-v1'"),
         ),
         Index("ix_recovery_bet_history", "simulation_session_id", "created_at", "id"),
         Index("ix_recovery_bet_due", "expiry_at", postgresql_where=text("status = 'active'")),

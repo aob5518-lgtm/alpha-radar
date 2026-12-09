@@ -289,7 +289,7 @@ async def test_live_monitor_shows_paper_horizons_without_dispatching_alerts(
     await seed_assets(session)
     await seed_market_instruments(session)
     await seed_indices(session)
-    await new_run(session, SimulationSettings(horizons=(10, 30, 60, 1440)), None, at=AT - BAR)
+    await new_run(session, SimulationSettings(horizons=(10,)), None, at=AT - BAR)
     repo = ShadowRepository(session)
     btc = await repo.instrument(symbol="BTCUSDT")
     eth = await repo.instrument(symbol="ETHUSDT")
