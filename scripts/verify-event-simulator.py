@@ -26,7 +26,7 @@ with urlopen(path, timeout=15) as response:
     state = json.load(response)
     assert response.status == 200 and "no-store" in response.headers["Cache-Control"]
 assert {(signal["symbol"], signal["horizon_minutes"]) for signal in state["signals"]} == {
-    ("BTCUSDT", 10), ("BTCUSDT", 30), ("ETHUSDT", 10), ("ETHUSDT", 30),
+    (symbol, horizon) for symbol in ("BTCUSDT", "ETHUSDT") for horizon in (10, 30, 60, 1440)
 }
 assert Decimal(state["defaults"]["starting_bankroll"]) == 10000
 assert Decimal(state["defaults"]["payout_10m"]) == Decimal("1.80")
