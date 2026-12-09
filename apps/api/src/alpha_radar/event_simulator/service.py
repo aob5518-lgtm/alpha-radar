@@ -336,12 +336,14 @@ async def process_tick(
                 stats.opened(bet)
                 opened += 1
             elif reason == "shadow_opened":
+                passive = recovery.horizon_shadow(settings, signal.horizon_minutes)
                 session.add(
                     recovery.open_shadow(
-                        run, settings, None if manual_shadow else episode, signal, now
+                        run, settings, None if manual_shadow or passive else episode, signal, now
                     )
                 )
-                pending_shadow = True
+                if not passive:
+                    pending_shadow = True
                 shadow_opened += 1
             else:
                 skipped += 1

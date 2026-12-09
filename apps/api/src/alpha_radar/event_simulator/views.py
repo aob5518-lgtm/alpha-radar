@@ -212,9 +212,6 @@ async def state(
         if run and current and current.id == run.id
         else (await db.get(RecoverySwitch, run.id) if run else None)
     )
-    live_horizons = (
-        SimulationSettings.model_validate(current.settings_snapshot).horizons if current else ()
-    )
     async with Redis.from_url(get_settings().redis_url, socket_timeout=1) as redis:  # pyright: ignore[reportUnknownMemberType]
         signals = [
             await snapshot(
@@ -232,7 +229,7 @@ async def state(
             )
             for symbol in MARKETS
             for horizon in PAPER_HORIZONS
-            if horizon <= 30 or horizon in live_horizons
+            if horizon <= 30 or current is not None
         ]
         last_tick = None
         try:

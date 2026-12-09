@@ -38,6 +38,11 @@ export function PaperHorizonSettings({
         <legend className="mb-2 font-semibold">
           {zh ? "预测期限与模拟赔付" : "Horizons and paper payouts"}
         </legend>
+        <p className="col-span-full text-xs text-slate-400">
+          {zh
+            ? "30分钟、1小时、1天：勾选并保存后参与正式模拟，取消后只记期限影子单。手动暂停优先。"
+            : "For 30m, 1h and 1d, check for paper orders or uncheck for horizon shadow orders, then save. Manual pause takes priority."}
+        </p>
         {paperHorizons.map((horizon) => (
           <div className="space-y-1 rounded border p-2" key={horizon}>
             <label className="flex items-center gap-2">
@@ -46,7 +51,15 @@ export function PaperHorizonSettings({
                 name={`enabled_${horizon}`}
                 defaultChecked={settings.horizons.includes(horizon)}
               />
-              {horizon === 1440 ? (zh ? "1天" : "1d") : `${horizon}m`}
+              {horizon === 1440
+                ? zh
+                  ? "1天"
+                  : "1d"
+                : horizon === 60
+                  ? zh
+                    ? "1小时"
+                    : "1h"
+                  : `${horizon}m`}
               {horizon > 30 && <small>{zh ? "模拟测试" : "Paper test"}</small>}
             </label>
             <label className="block">

@@ -11,6 +11,7 @@ from alpha_radar.event_contracts.strategy import utc
 from alpha_radar.event_reviews.periods import Window
 from alpha_radar.event_simulator.models import SimulationBet, SimulationDecision
 from alpha_radar.event_simulator.recovery_models import (
+    HORIZON_SHADOW,
     RecoveryBet,
     RecoveryEpisode,
     RecoverySwitch,
@@ -131,6 +132,7 @@ async def summarize(
     shadow_bets = await db.scalars(
         select(RecoveryBet).where(
             RecoveryBet.simulation_session_id == run_id,
+            RecoveryBet.version != HORIZON_SHADOW,
             RecoveryBet.created_at >= bounds.start,
             RecoveryBet.created_at < bounds.cutoff,
         )

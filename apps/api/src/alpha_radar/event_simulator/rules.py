@@ -183,7 +183,9 @@ def eligibility(
         return "signal_expired"
     if signal.symbol not in settings.markets:
         return "market_disabled"
-    if signal.horizon_minutes not in settings.horizons:
+    if signal.horizon_minutes not in settings.horizons and not (
+        shadow and signal.horizon_minutes in (30, 60, 1440)
+    ):
         return "horizon_disabled"
     if unified and (
         not ORDINARY_MIN <= signal.score <= 100

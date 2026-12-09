@@ -9,6 +9,15 @@ from alpha_radar.event_contracts.horizons import PaperHorizon
 from alpha_radar.event_contracts.shadow_rules import Direction, Reason, Regime, Result, State
 
 
+class HourPathObservation(BaseModel):
+    version: Literal["hour-path-v1"] = "hour-path-v1"
+    anchor: datetime
+    observed_at: datetime
+    closes: tuple[Decimal, ...]
+    efficiency: Decimal | None
+    group: Literal["unknown", "choppy", "middle", "oneway"]
+
+
 class ShadowAssessment(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -20,6 +29,7 @@ class ShadowAssessment(BaseModel):
     points: dict[str, int] = Field(default_factory=dict)
     features: dict[str, float] = Field(default_factory=dict)
     regime: Regime | None = None
+    hour_path: HourPathObservation | None = None
     as_of: datetime | None = None
     episode_at: datetime | None = None
 

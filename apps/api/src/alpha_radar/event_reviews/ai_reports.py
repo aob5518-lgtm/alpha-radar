@@ -25,7 +25,7 @@ from alpha_radar.event_reviews.periods import LOCAL, Period, Window, window
 from alpha_radar.event_reviews.schemas import Group, Performance
 from alpha_radar.event_reviews.service import performance
 from alpha_radar.event_simulator.models import SimulationBet, SimulationSession
-from alpha_radar.event_simulator.recovery_models import RecoveryBet
+from alpha_radar.event_simulator.recovery_models import HORIZON_SHADOW, RecoveryBet
 from alpha_radar.event_simulator.schemas import ShadowTotals
 
 STALE = timedelta(minutes=5)
@@ -58,6 +58,7 @@ class BasicStats(BaseModel):
     groups: list[Group]
     manual_shadow: ShadowTotals
     automatic_shadow: ShadowTotals
+    horizon_shadow: ShadowTotals = Field(default_factory=ShadowTotals)
 
 
 class SavedReview(GeneratedReview):
@@ -198,9 +199,13 @@ async def stats_for(
             RecoveryBet.created_at < bounds.cutoff,
         )
     )
-    manual, automatic = ShadowTotals(), ShadowTotals()
+    manual, automatic, horizon = ShadowTotals(), ShadowTotals(), ShadowTotals()
     for row in shadows:
-        target = manual if row.episode_id is None else automatic
+        target = (
+            horizon
+            if row.version == HORIZON_SHADOW
+            else (manual if row.episode_id is None else automatic)
+        )
         if row.settled_at is None or row.settled_at >= bounds.cutoff:
             target.pending += 1
         else:
@@ -213,6 +218,7 @@ async def stats_for(
         groups=[ledger.group(key, group, intervals=True) for key, group in normal],
         manual_shadow=manual,
         automatic_shadow=automatic,
+        horizon_shadow=horizon,
     ), rows
 
 

@@ -9,6 +9,7 @@ from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_simulator.models import SimulationDecision, SimulationSession
 from alpha_radar.event_simulator.recovery import MANUAL_SHADOW, active_episode
 from alpha_radar.event_simulator.recovery_models import (
+    HORIZON_SHADOW,
     LOSS_LIMIT,
     RecoveryBet,
     RecoveryEpisode,
@@ -83,7 +84,7 @@ def bet_view(bet: RecoveryBet, signal: EventShadowSignal) -> ShadowBetView:
         status=bet.status,
         hypothetical_stake=bet.hypothetical_stake,
         hypothetical_pnl=bet.hypothetical_pnl,
-        manual=bet.episode_id is None,
+        manual=bet.version == MANUAL_SHADOW,
     )
 
 
@@ -97,7 +98,7 @@ async def recovery_view(
     episode = await active_episode(db, run.id) if switch else None
     counts = await db.execute(
         select(RecoveryBet.status, func.count(), func.sum(RecoveryBet.hypothetical_pnl))
-        .where(RecoveryBet.simulation_session_id == run.id)
+        .where(RecoveryBet.simulation_session_id == run.id, RecoveryBet.version != HORIZON_SHADOW)
         .group_by(RecoveryBet.status)
     )
     grouped = list(counts.tuples())
@@ -122,7 +123,7 @@ async def recovery_view(
     query = (
         select(RecoveryBet, EventShadowSignal)
         .join(EventShadowSignal, EventShadowSignal.id == RecoveryBet.event_signal_id)
-        .where(RecoveryBet.simulation_session_id == run.id)
+        .where(RecoveryBet.simulation_session_id == run.id, RecoveryBet.version != HORIZON_SHADOW)
     )
     history: list[ShadowBetView] = []
     if include_history:
