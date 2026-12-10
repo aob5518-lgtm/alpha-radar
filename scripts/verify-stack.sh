@@ -164,7 +164,7 @@ SECOND_INSTRUMENTS="$(printf '%s' "${MARKET_COUNTS_AFTER_SECOND}" | cut -d'|' -f
 SECOND_QUOTES="$(printf '%s' "${MARKET_COUNTS_AFTER_SECOND}" | cut -d'|' -f2)"
 SECOND_CANDLES="$(printf '%s' "${MARKET_COUNTS_AFTER_SECOND}" | cut -d'|' -f3)"
 
-if [ "${FIRST_INSTRUMENTS}" != "16" ] || [ "${SECOND_INSTRUMENTS}" != "16" ]; then
+if [ "${FIRST_INSTRUMENTS}" != "18" ] || [ "${SECOND_INSTRUMENTS}" != "18" ]; then
   printf 'Market instrument seed is not idempotent: %s -> %s\n' \
     "${FIRST_INSTRUMENTS}" "${SECOND_INSTRUMENTS}" >&2
   exit 1
