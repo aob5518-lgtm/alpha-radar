@@ -38,8 +38,26 @@ export function EventSignalCard({
         <dd className="text-right font-semibold">
           {signal.horizon_minutes} {zh ? "分钟" : "min"}
         </dd>
-        <dt>{zh ? "证据评分" : "Evidence score"}</dt>
-        <dd className="text-right font-semibold">{signal.score}/100</dd>
+        <dt>
+          {signal.route
+            ? zh
+              ? "放量反转"
+              : "Volume reversal"
+            : zh
+              ? "证据评分"
+              : "Evidence score"}
+        </dt>
+        <dd className="text-right font-semibold">
+          {signal.route === "paper"
+            ? zh
+              ? "正式模拟已开仓"
+              : "Paper entry"
+            : signal.route === "shadow"
+              ? zh
+                ? "影子单已开仓"
+                : "Shadow entry"
+              : `${signal.score}/100`}
+        </dd>
         <dt className="self-center">
           {zh ? "信号参考有效时间" : "Signal reference window"}
         </dt>

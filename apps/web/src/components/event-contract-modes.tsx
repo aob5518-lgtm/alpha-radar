@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { EventAlertSettings } from "@/components/event-alert-settings";
 import { useEventAlerts } from "@/components/event-alert-provider";
 import { EventSignalCard } from "@/components/event-signal-card";
+import { ShockActivity } from "@/components/shock-board";
 import {
   availableWarnings,
   SignalMonitorCards,
@@ -40,6 +41,7 @@ function LiveSignals({
 }) {
   const [monitor, setMonitor] = useState<{
     signals: SignalMonitor["signals"];
+    shock: SignalMonitor["shock"];
     clock: SignalClock;
   } | null>(null);
   const [monitoring, setMonitoring] = useState(false);
@@ -75,11 +77,16 @@ function LiveSignals({
         if (!abort.signal.aborted) {
           setMonitor({
             signals: state.signals,
+            shock: state.shock,
             clock: { serverAt, requestedAt },
           });
           setTick(performance.now());
           setMonitoring(
-            state.signals.some(({ assessment }) => assessment.as_of !== null),
+            state.shock
+              ? Boolean(state.shock.scan_at)
+              : state.signals.some(
+                  ({ assessment }) => assessment.as_of !== null,
+                ),
           );
           setError(false);
         }
@@ -195,11 +202,20 @@ function LiveSignals({
   );
   const preparing = useMemo(
     () =>
-      monitor ? availableWarnings(monitor.signals, monitor.clock.serverAt) : [],
+      monitor?.shock?.warnings ??
+      (monitor
+        ? availableWarnings(monitor.signals, monitor.clock.serverAt)
+        : []),
     [monitor],
   );
   const hasConfirmed = ordered.length > 0;
-  const hasWarning = currentWarnings.length > 0;
+  const hasWarning =
+    currentWarnings.length > 0 ||
+    Boolean(
+      monitor?.shock?.warnings.some(
+        (w) => Date.parse(w.expires_at) > monitorNow,
+      ),
+    );
   useEffect(() => {
     if (!monitor || hasConfirmed || !hasWarning) stopPreparation();
     else if (audioReady) prepare(preparing, monitor.clock);
@@ -276,7 +292,7 @@ function LiveSignals({
             );
           })}
         </div>
-      ) : currentWarnings.length === 0 ? (
+      ) : currentWarnings.length === 0 && !monitor?.shock ? (
         <div className="rounded-lg border bg-[var(--panel)] px-4 py-7">
           <p role="status" className="text-sm text-[var(--muted)]">
             {error
@@ -302,21 +318,27 @@ function LiveSignals({
           ))}
         </div>
       )}
-      <SignalMonitorCards
-        signals={monitor?.signals ?? []}
-        now={monitorNow}
-        locale={locale}
-        copy={copy}
-      />
+      {monitor?.shock ? (
+        <ShockActivity board={monitor.shock} locale={locale} />
+      ) : (
+        <SignalMonitorCards
+          signals={monitor?.signals ?? []}
+          now={monitorNow}
+          locale={locale}
+          copy={copy}
+        />
+      )}
       {archived && !selected && clock && (
         <EventSignalCard signal={archived} now={now} locale={locale} />
       )}
-      <p className="text-xs text-[var(--muted)]">
-        {t(
-          "Event Signal V1 · 证据评分不代表胜率。请自行核对合约条件。",
-          "Event Signal V1 · Evidence scores do not represent win probability. Verify contract terms independently.",
-        )}
-      </p>
+      {!monitor?.shock && (
+        <p className="text-xs text-[var(--muted)]">
+          {t(
+            "Event Signal V1 · 证据评分不代表胜率。请自行核对合约条件。",
+            "Event Signal V1 · Evidence scores do not represent win probability. Verify contract terms independently.",
+          )}
+        </p>
+      )}
     </section>
   );
 }

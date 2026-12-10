@@ -2,6 +2,8 @@ import type { EventContractHorizon, EventSignalShadow } from "./event-contracts"
 import type { PaperHorizon, SimulatorDecision } from "./event-simulator";
 
 export type SignalAlert = {
+  version?: string;
+  route?: "paper" | "shadow" | null;
   signal_id: string;
   symbol: string;
   horizon_minutes: number;
@@ -70,4 +72,12 @@ export type MonitorSignal = {
   confirmed: ConfirmedMonitorSignal | null;
 };
 
-export type SignalMonitor = { server_now: string; signals: MonitorSignal[] };
+export type VolumeNotice = Pick<EarlyWarning, "id" | "expires_at" | "dedup_until"> & {symbol: string; period: number; horizon: number};
+export type ShockBoard = {
+  version: string;
+  scan_at: string | null;
+  slots: {symbol: string; period: number; horizon: number; bucket: number; multiple: number; rsi: number; reason: string}[];
+  recent: {id: string; symbol: string; horizon: number; at: string; bucket: number; direction: string; status: string; route: string; multiple: number; rsi: number}[];
+  warnings: VolumeNotice[];
+};
+export type SignalMonitor = { server_now: string; signals: MonitorSignal[]; shock?: ShockBoard | null };

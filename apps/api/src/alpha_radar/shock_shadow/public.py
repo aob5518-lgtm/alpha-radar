@@ -13,6 +13,7 @@ from alpha_radar.event_contracts.provider import BinanceIndexProvider
 from alpha_radar.event_contracts.shadow_strategy import Candle
 from alpha_radar.event_evidence_observer.protocol import WS_URL
 
+from .monitor import ScanSlot, describe
 from .rules import ASSETS, FRESH_MS, HORIZONS, WARMUP, Alert, M, Snapshot, Tick, detect, instant
 
 STREAM = WS_URL + "".join(f"/{s.lower()}@kline_1m" for s in ASSETS)
@@ -23,6 +24,7 @@ class Candles:
         self.client = client
         self.index = BinanceIndexProvider(client)
         self.prior: dict[tuple[str, int], tuple[int, list[Candle]]] = {}
+        self.slots: dict[tuple[str, int], ScanSlot] = {}
 
     async def trades(self, symbol: str, width: int, end: int, count: int) -> list[Candle]:
         response = await self.client.get(
@@ -67,6 +69,9 @@ class Candles:
                 self.prior[key] = (bucket, await self.trades(symbol, width, bucket, WARMUP))
             offset = (bucket - base) // M
             alert = detect(symbol, width, at, self.prior[key][1], minutes[offset:], index[offset:])
+            self.slots[key] = describe(
+                symbol, width, at, self.prior[key][1], minutes[offset:], triggered=alert is not None
+            )
             if alert:
                 found.append(alert)
         return found

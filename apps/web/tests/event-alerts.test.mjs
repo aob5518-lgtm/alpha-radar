@@ -240,6 +240,30 @@ test("Service Worker serializes no credentials and guards push expiry and click 
   assert.equal(shown.length, 1);
   assert.equal(shown[0].options.tag, "early:" + id);
   assert.equal(shown[0].options.silent, true);
+  context.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      server_now: new Date().toISOString(),
+      signals: [],
+      shock: {
+        warnings: [
+          {
+            id: other,
+            expires_at: payload.expires,
+            dedup_until: payload.expires,
+          },
+        ],
+      },
+      signal: { signal_id: id, expires_at: payload.expires },
+    }),
+  });
+  const volume = {
+    data: { json: () => ({ ...warning, warning: other, title: "放量观察" }) },
+  };
+  await dispatch("push", volume);
+  await dispatch("push", volume);
+  assert.equal(shown.length, 2);
+  assert.equal(shown[1].options.tag, "early:" + other);
   shown.length = 0;
   await dispatch("push", { data: { json: () => payload } });
   await dispatch("push", { data: { json: () => payload } });

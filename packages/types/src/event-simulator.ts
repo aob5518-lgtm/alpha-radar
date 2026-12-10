@@ -182,6 +182,7 @@ export interface SimulatorPerformance {
 }
 
 export interface SimulatorState {
+  shock_board?: import("./event-alerts").ShockBoard | null;
   shock_enabled?: boolean;
   shock_mode?: "normal" | "protected_paper" | "recovery_shadow";
   shock_streak?: number;

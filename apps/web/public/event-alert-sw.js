@@ -29,10 +29,11 @@ self.addEventListener("push", (event) => {
             credentials: "omit",
           });
           if (!response.ok) return;
-          const { signals, server_now } = await response.json();
-          const candidate = signals.find(
-            ({ warning }) => warning?.id === payload.warning,
-          )?.warning;
+          const { signals, shock, server_now } = await response.json();
+          const candidate =
+            shock?.warnings.find((item) => item.id === payload.warning) ??
+            signals.find(({ warning }) => warning?.id === payload.warning)
+              ?.warning;
           if (!candidate) return;
           const elapsed = performance.now() - start;
           const now = Date.parse(server_now) + elapsed;

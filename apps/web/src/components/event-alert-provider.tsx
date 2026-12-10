@@ -46,7 +46,10 @@ type AlertContextValue = {
   update: (value: Preferences) => void;
   audioReady: boolean;
   unlockAudio: () => Promise<boolean>;
-  prepare: (warnings: EarlyWarning[], clock: SignalClock) => void;
+  prepare: (
+    warnings: Pick<EarlyWarning, "id" | "expires_at" | "dedup_until">[],
+    clock: SignalClock,
+  ) => void;
   stopPreparation: () => void;
   test: () => Promise<void>;
   stop: () => void;
@@ -252,7 +255,10 @@ export function EventAlertProvider({
   );
 
   const prepare = useCallback(
-    (warnings: EarlyWarning[], monitorClock: SignalClock) => {
+    (
+      warnings: Pick<EarlyWarning, "id" | "expires_at" | "dedup_until">[],
+      monitorClock: SignalClock,
+    ) => {
       const context = audio.current;
       if (
         !authenticated ||

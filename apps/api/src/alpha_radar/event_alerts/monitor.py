@@ -32,11 +32,13 @@ from alpha_radar.event_contracts.shadow_rules import HORIZONS, SYMBOLS, VERSION
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment, ShadowResponse
 from alpha_radar.event_contracts.strategy import utc
 from alpha_radar.event_simulator.repository import SimulatorRepository
+from alpha_radar.shock_shadow import monitor as shock_monitor
 
 
 class MonitorView(BaseModel):
     server_now: datetime
     signals: list[MonitorSignal]
+    shock: shock_monitor.ShockBoard | None = None
 
 
 async def read_sample(redis: Redis, key: str) -> ShadowResponse | None:
@@ -50,6 +52,13 @@ async def read_sample(redis: Redis, key: str) -> ShadowResponse | None:
 async def read_monitor(
     db: AsyncSession, redis: Redis, now: datetime, *, include_paper: bool = False
 ) -> MonitorView:
+    if shock_monitor.enabled():
+        run = await SimulatorRepository(db).current()
+        return MonitorView(
+            server_now=now,
+            signals=[],
+            shock=await shock_monitor.board(db, redis, now, run.id if run else None),
+        )
     repo = ShadowRepository(db)
     slots: list[MonitorSignal] = []
     ready = alerts_enabled()

@@ -48,6 +48,7 @@ from alpha_radar.event_simulator.schemas import (
     Stats,
 )
 from alpha_radar.shock_shadow import account as shock_account
+from alpha_radar.shock_shadow.monitor import board
 from alpha_radar.shock_shadow.rules import instant
 
 LAST_TICK_KEY = "alpha-radar:event-simulator-v1:last-tick"
@@ -219,6 +220,7 @@ async def state(
         else (await db.get(RecoverySwitch, run.id) if run else None)
     )
     async with Redis.from_url(get_settings().redis_url, socket_timeout=1) as redis:  # pyright: ignore[reportUnknownMemberType]
+        shock_board = await board(db, redis, now, run.id if run else None) if shock else None
         signals = (
             []
             if shock
@@ -267,6 +269,7 @@ async def state(
                 win_rate=Decimal(wins) * 100 / (wins + losses) if wins + losses else None,
             )
     return SimulatorState(
+        shock_board=shock_board,
         shock_enabled=shock,
         shock_mode=protection.mode if protection else "normal",
         shock_streak=protection.shadow_wins if protection else 0,
