@@ -59,7 +59,15 @@ class SimulationStats(BaseModel):
     def groups(self, bet: SimulationBet) -> list[Stats]:
         score = bet.signal_score
         bucket = (
-            "<85" if score < 85 else "85–89" if score < 90 else "90–94" if score < 95 else "95–100"
+            "shock"
+            if score == 0
+            else "<85"
+            if score < 85
+            else "85–89"
+            if score < 90
+            else "90–94"
+            if score < 95
+            else "95–100"
         )
         return [
             self.overall,
@@ -245,7 +253,11 @@ def settled_outcome(
     price = signal.settled_price
     if signal.result == "missing" and price is None:
         return "void"
-    if signal.result == "tie" and signal.horizon_minutes in (60, 1440) and price == reference:
+    if (
+        signal.result == "tie"
+        and (signal.version == "event-shock-tip-shadow-v1" or signal.horizon_minutes in (60, 1440))
+        and price == reference
+    ):
         return "void"
     if signal.result in ("win", "loss") and price is not None and price > 0:
         outcome = proxy_result(direction, reference, price)

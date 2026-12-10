@@ -7,9 +7,21 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from alpha_radar.assets.seed import seed_assets
+from alpha_radar.config import get_settings
+from alpha_radar.event_contracts.service import seed_indices
 from alpha_radar.event_contracts.shadow_strategy import Candle
 from alpha_radar.event_contracts.strategy import Bar
+from alpha_radar.event_simulator.models import SimulationBet
+from alpha_radar.event_simulator.recovery_models import RecoveryBet
+from alpha_radar.event_simulator.repository import SimulatorRepository
+from alpha_radar.event_simulator.schemas import SimulationSettings
+from alpha_radar.event_simulator.service import build_run
+from alpha_radar.market_data.seed import seed_market_instruments
+from alpha_radar.shock_shadow.formal import reserve, touch
 from alpha_radar.shock_shadow.journal import Journal
 from alpha_radar.shock_shadow.protection import DailyProtection
 from alpha_radar.shock_shadow.public import Quotes
@@ -274,3 +286,56 @@ def test_clock_rollback_does_not_poison_saved_day(tmp_path: Path) -> None:
             book.write("started", at=B - 24 * 60 * M)
     with path.open("a+") as file:
         assert Journal(file).account.day == DailyProtection().on_date(B).day
+
+
+async def test_formal_account_switch_and_profit_cycle(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def sqlite_lock(repo: SimulatorRepository) -> None:
+        pass
+
+    monkeypatch.setattr(SimulatorRepository, "lock", sqlite_lock)
+    monkeypatch.setattr(get_settings(), "event_shock_paper_enabled", True)
+    await seed_assets(session)
+    await seed_market_instruments(session)
+    await seed_indices(session)
+    run = build_run(SimulationSettings(), instant(B), "strong")
+    session.add(run)
+    await session.commit()
+    template = candidate()
+    for i, outcome in enumerate([1, 1, 1, 1, -1, 1, 1, 1, 0]):
+        a = replace(template, bucket=B + i * 15 * M, close_ms=B + (i * 15 + 1) * M)
+        ms = a.close_ms + 1500
+        assert await reserve(session, a, snapshot(a, ms), ms)
+        assert not await reserve(session, a, snapshot(a, ms), ms)
+        start = (ms // 1000 + 1) * 1000
+        end = start + 10 * M
+        before = run.current_bankroll
+        assert await touch(session, a.symbol, Tick(Decimal(100), start, start), start) == 1
+        assert await touch(session, a.symbol, Tick(Decimal(100 + outcome), end, end), end) == 0
+        assert await touch(session, a.symbol, None, end + 1000) == 0
+        if 5 <= i <= 7:
+            assert run.current_bankroll == before
+        assert run.shock_protection
+        if i == 4:
+            assert run.shock_protection["mode"] == "recovery_shadow"
+        if i == 7:
+            assert run.shock_protection["mode"] == "protected_paper"
+    bets = list(await session.scalars(select(SimulationBet)))
+    assert len(bets) == run.total_bets == run.settled_bets == 6
+    assert bets[-1].status == "void"
+    assert len(list(await session.scalars(select(RecoveryBet)))) == 3
+    for width, horizon in ((30, 60), (240, 1440)):
+        a = replace(
+            template,
+            bucket=B + 10 * 15 * M,
+            close_ms=B + (10 * 15 + 1) * M,
+            period=width,
+            horizon=horizon,
+        )
+        ms = a.close_ms + 1500
+        assert not await reserve(session, a, snapshot(a, ms), ms)
+    run.status = "paused"
+    await session.commit()
+    a = replace(template, bucket=B + 11 * 15 * M, close_ms=B + (11 * 15 + 1) * M)
+    assert not await reserve(session, a, snapshot(a, a.close_ms + 1000), a.close_ms + 1000)

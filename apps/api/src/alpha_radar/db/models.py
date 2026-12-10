@@ -17,6 +17,7 @@ from alpha_radar.event_simulator.models import SimulationBet, SimulationDecision
 from alpha_radar.event_simulator.recovery_models import RecoveryBet, RecoveryEpisode, RecoverySwitch
 from alpha_radar.events.models import Event, EventAsset, EventSourceReference
 from alpha_radar.market_data.models import MarketCandle, MarketInstrument, MarketQuote
+from alpha_radar.shock_shadow.models import ShockRequest
 from alpha_radar.sources.models import Source, SourceDocument, SourceDocumentVersion
 
 __all__ = [
@@ -42,6 +43,7 @@ __all__ = [
     "RecoverySwitch",
     "SemiAutoSettings",
     "SignalAlert",
+    "ShockRequest",
     "SignalDelivery",
     "SimulationBet",
     "SimulationDecision",

@@ -227,7 +227,7 @@ function Bets({
                 bet.symbol,
                 bet.horizon_minutes + "m",
                 shadow.states[bet.direction === "higher" ? "HIGHER" : "LOWER"],
-                bet.signal_score,
+                bet.signal_score || "—",
                 format.amount(bet.virtual_stake),
                 format.number(bet.payout_multiplier) + "×",
                 format.number(bet.reference_price),
@@ -716,7 +716,8 @@ export function EventSimulator({
       ? session.manual_shadow_at
         ? "manualShadow"
         : "manualPause"
-      : result?.recovery?.state === "draining" ||
+      : result?.shock_mode === "recovery_shadow" ||
+          result?.recovery?.state === "draining" ||
           result?.recovery?.state === "shadow"
         ? "autoShadow"
         : "normal";
@@ -745,11 +746,15 @@ export function EventSimulator({
                   ? locale === "zh-CN"
                     ? "普通信号实验账本"
                     : "Archived ordinary experiment"
-                  : result.unified_admission
+                  : result.shock_enabled
                     ? locale === "zh-CN"
-                      ? "正式模拟 · 75–100 分"
-                      : "Paper strategy · 75–100"
-                    : copy.status}
+                      ? "正式模拟 · 放量反转"
+                      : "Paper strategy · Volume reversal"
+                    : result.unified_admission
+                      ? locale === "zh-CN"
+                        ? "正式模拟 · 75–100 分"
+                        : "Paper strategy · 75–100"
+                      : copy.status}
               </h2>
               <span
                 className="text-sm"
@@ -899,6 +904,47 @@ export function EventSimulator({
           </section>
           <section className="space-y-2">
             <h2 className="font-semibold">{copy.signals}</h2>
+            {result.shock_enabled && (
+              <div className={box + " space-y-2 text-sm"} data-shock-paper>
+                <p>
+                  {locale === "zh-CN"
+                    ? "BTC、ETH · 5分钟放量 → 10分钟到期 · 15分钟放量 → 30分钟到期"
+                    : "BTC and ETH · 5m shock → 10m expiry · 15m shock → 30m expiry"}
+                </p>
+                <p>
+                  {locale === "zh-CN"
+                    ? "仅观察 · 30分钟放量 → 1小时 · 4小时放量 → 1天"
+                    : "Observation only · 30m shock → 1h · 4h shock → 1d"}
+                </p>
+                <p>
+                  {locale === "zh-CN" ? "最近扫描" : "Last scan"} ·{" "}
+                  {result.shock_scan_at
+                    ? format.time(result.shock_scan_at)
+                    : locale === "zh-CN"
+                      ? "等待行情"
+                      : "Awaiting feed"}
+                </p>
+                <p>
+                  {locale === "zh-CN" ? "当日已实现盈亏" : "Realized today"} ·{" "}
+                  {format.amount(result.shock_day_pnl ?? null)}
+                  {" · "}
+                  {result.shock_mode === "recovery_shadow"
+                    ? (locale === "zh-CN"
+                        ? "盈利保护影子"
+                        : "Profit protection shadow") +
+                      " " +
+                      (result.shock_streak ?? 0) +
+                      "/3"
+                    : result.shock_mode === "protected_paper"
+                      ? locale === "zh-CN"
+                        ? "盈利保护中"
+                        : "Profit protected"
+                      : locale === "zh-CN"
+                        ? "盈利保护待触发（3%）"
+                        : "Profit trigger pending (3%)"}
+                </p>
+              </div>
+            )}
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
               {result.signals.map((signal) => (
                 <article
@@ -1137,6 +1183,7 @@ export function EventSimulator({
             )}
             {session && session.id === result.current_session_id && (
               <PaperHorizonSettings
+                shock={result.shock_enabled}
                 key={JSON.stringify([
                   session.id,
                   session.settings_snapshot.horizons,

@@ -11,6 +11,7 @@ from alpha_radar.event_contracts.strategy import Bar
 
 VERSION = "event-shock-tip-shadow-v1"
 HORIZONS = {5: 10, 15: 30}
+ALL_HORIZONS = {**HORIZONS, 30: 60, 240: 1440}
 ASSETS = {
     symbol: str(uuid5(NAMESPACE_URL, f"alpha-radar:asset:{slug}"))
     for symbol, slug in (("BTCUSDT", "bitcoin"), ("ETHUSDT", "ethereum"))
@@ -64,7 +65,7 @@ def detect(
     bucket = (at - 1) // (period * M) * period * M
     if (
         symbol not in ASSETS
-        or period not in HORIZONS
+        or period not in ALL_HORIZONS
         or at % M
         or len(history) != WARMUP
         or not continuous(history, period)
@@ -109,7 +110,7 @@ def detect(
         return Alert(
             ASSETS[symbol],
             symbol,
-            HORIZONS[period],
+            ALL_HORIZONS[period],
             period,
             bucket,
             at,

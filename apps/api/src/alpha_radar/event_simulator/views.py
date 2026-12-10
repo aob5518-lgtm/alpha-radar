@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -46,6 +47,8 @@ from alpha_radar.event_simulator.schemas import (
     SimulatorState,
     Stats,
 )
+from alpha_radar.shock_shadow import account as shock_account
+from alpha_radar.shock_shadow.rules import instant
 
 LAST_TICK_KEY = "alpha-radar:event-simulator-v1:last-tick"
 MARKETS: tuple[Market, ...] = ("BTCUSDT", "ETHUSDT")
@@ -153,6 +156,9 @@ async def state(
         )
     sessions, next_session = await repo.sessions_page(sessions_before)
     unified = get_settings().event_ordinary_signals_enabled
+    shock = bool(get_settings().event_shock_paper_enabled and (run is None or run == current))
+    protection = shock_account.current(run, now) if shock and run and run.shock_protection else None
+    scan_at = None
     defaults = admission_settings(SimulationSettings(), unified)
     stats = SimulationStats.model_validate(run.stats) if run else SimulationStats()
     session_view = None
@@ -213,26 +219,34 @@ async def state(
         else (await db.get(RecoverySwitch, run.id) if run else None)
     )
     async with Redis.from_url(get_settings().redis_url, socket_timeout=1) as redis:  # pyright: ignore[reportUnknownMemberType]
-        signals = [
-            await snapshot(
-                redis,
-                shadow,
-                symbol,
-                horizon,
-                now,
-                current,
-                current_active,
-                current_switch,
-                episode,
-                shadow_pending,
-                unified=unified,
-            )
-            for symbol in MARKETS
-            for horizon in PAPER_HORIZONS
-            if horizon <= 30 or current is not None
-        ]
+        signals = (
+            []
+            if shock
+            else [
+                await snapshot(
+                    redis,
+                    shadow,
+                    symbol,
+                    horizon,
+                    now,
+                    current,
+                    current_active,
+                    current_switch,
+                    episode,
+                    shadow_pending,
+                    unified=unified,
+                )
+                for symbol in MARKETS
+                for horizon in PAPER_HORIZONS
+                if horizon <= 30 or current is not None
+            ]
+        )
         last_tick = None
         try:
+            if shock:
+                raw_scan = await redis.get("alpha-radar:shock-paper:scan")
+                if isinstance(raw_scan, bytes):
+                    scan_at = instant(int(json.loads(raw_scan)["scan_ms"]))
             raw = await redis.get(LAST_TICK_KEY)
             if isinstance(raw, bytes):
                 last_tick = datetime.fromisoformat(raw.decode())
@@ -253,6 +267,11 @@ async def state(
                 win_rate=Decimal(wins) * 100 / (wins + losses) if wins + losses else None,
             )
     return SimulatorState(
+        shock_enabled=shock,
+        shock_mode=protection.mode if protection else "normal",
+        shock_streak=protection.shadow_wins if protection else 0,
+        shock_scan_at=scan_at,
+        shock_day_pnl=protection.equity - protection.day_start if protection else None,
         last_tick_at=last_tick,
         current_session_id=current.id if current else None,
         session=session_view,

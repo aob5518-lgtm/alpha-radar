@@ -29,7 +29,7 @@ class Candles:
             "https://fapi.binance.com/fapi/v1/klines",
             params={
                 "symbol": symbol,
-                "interval": f"{width}m",
+                "interval": "4h" if width == 240 else f"{width}m",
                 "limit": count,
                 "endTime": end - 1,
             },
@@ -51,13 +51,16 @@ class Candles:
             bars.append(Candle(instant(start), instant(start + width * M), o, h, lo, c, volume))
         return bars
 
-    async def alerts(self, symbol: str, at: int) -> list[Alert]:
-        base = (at - 1) // (15 * M) * (15 * M)
+    async def alerts(
+        self, symbol: str, at: int, widths: tuple[int, ...] = tuple(HORIZONS)
+    ) -> list[Alert]:
+        window = max(widths) * M
+        base = (at - 1) // window * window
         size = (at - base) // M
         minutes = await self.trades(symbol, 1, at, size)
         index = await self.index.fetch(symbol, end=instant(at), limit=size)
         found: list[Alert] = []
-        for width in HORIZONS:
+        for width in widths:
             bucket = (at - 1) // (width * M) * (width * M)
             key = (symbol, width)
             if key not in self.prior or self.prior[key][0] != bucket:

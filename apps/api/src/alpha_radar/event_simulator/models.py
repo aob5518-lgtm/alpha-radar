@@ -69,6 +69,7 @@ class SimulationSession(Base):
     signal_version: Mapped[str] = mapped_column(String(32))
     settlement_version: Mapped[str] = mapped_column(String(32))
     settings_snapshot: Mapped[dict[str, object]] = mapped_column(json_type)
+    shock_protection: Mapped[dict[str, object] | None] = mapped_column(json_type, nullable=True)
     stats: Mapped[dict[str, object]] = mapped_column(json_type)
     total_bets: Mapped[int]
     settled_bets: Mapped[int]

@@ -29,7 +29,11 @@ class EventShadowSignal(Base):
             name="uq_shadow_episode",
         ),
         CheckConstraint("horizon_minutes IN (10, 30, 60, 1440)", name="ck_shadow_horizon"),
-        CheckConstraint("score BETWEEN 75 AND 100", name="ck_shadow_score"),
+        CheckConstraint(
+            "(version = 'event-shock-tip-shadow-v1' AND score = 0) OR "
+            "(version <> 'event-shock-tip-shadow-v1' AND score BETWEEN 75 AND 100)",
+            name="ck_shadow_score",
+        ),
         CheckConstraint("direction IN ('higher', 'lower')", name="ck_shadow_direction"),
         CheckConstraint(
             "result IN ('pending', 'win', 'loss', 'missing', 'tie')", name="ck_shadow_result"
