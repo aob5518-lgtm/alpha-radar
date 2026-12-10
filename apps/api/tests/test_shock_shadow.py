@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import replace
+import json
+from dataclasses import asdict, replace
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -9,8 +11,18 @@ import pytest
 from alpha_radar.event_contracts.shadow_strategy import Candle
 from alpha_radar.event_contracts.strategy import Bar
 from alpha_radar.shock_shadow.journal import Journal
+from alpha_radar.shock_shadow.protection import DailyProtection
 from alpha_radar.shock_shadow.public import Quotes
-from alpha_radar.shock_shadow.rules import WARMUP, Alert, M, Snapshot, Tick, detect, instant
+from alpha_radar.shock_shadow.rules import (
+    VERSION,
+    WARMUP,
+    Alert,
+    M,
+    Snapshot,
+    Tick,
+    detect,
+    instant,
+)
 
 B = 6000 * M
 
@@ -140,3 +152,125 @@ def test_index_stream_gap_and_field_identity() -> None:
         )
         assert tick and tick.price == 90
         assert q.covered == (t == B)
+
+
+def test_exact_profit_threshold_and_cash_only_on_settlement() -> None:
+    base = DailyProtection().on_date(B)
+    ticket = base.ticket(10)
+    assert ticket.stake == 100 and base.settle(ticket, "loss").mode == "normal"
+    below = replace(base, equity=Decimal("10219.99")).settle(ticket, "win")
+    assert below.equity == Decimal("10299.99") and below.mode == "normal"
+    at = replace(base, equity=Decimal("10220")).settle(ticket, "win")
+    assert at.equity == 10300 and at.mode == "protected_paper"
+    shadow = at.settle(ticket, "loss")
+    assert shadow.equity == 10200 and shadow.mode == "recovery_shadow"
+
+
+def test_two_protection_cycles_through_requests_prices_and_restart(tmp_path: Path) -> None:
+    path = tmp_path / "cash.ndjson"
+    template = candidate()
+    outcomes = (
+        "win win win win win loss win loss win tie win missing_expiry win loss win win win win"
+    ).split()
+    routes = (
+        ["paper"] * 6 + ["recovery_shadow"] * 7 + ["paper"] + ["recovery_shadow"] * 3 + ["paper"]
+    )
+    for i, (outcome, route) in enumerate(zip(outcomes, routes, strict=True)):
+        # Reopen after every settlement; reopen once more between request and opening.
+        a = replace(template, bucket=B + i * 15 * M, close_ms=B + (i * 15 + 1) * M)
+        at = a.close_ms + 1250
+        with path.open("a+") as file:
+            book = Journal(file)
+            book.decide(a, snapshot(a, at), at)
+            order = book.pending[a.key]
+            assert order.ticket and order.ticket.route == route
+            assert (order.ticket.stake > 0) == (route == "paper")
+            before = book.account.equity
+        with path.open("a+") as file:
+            book = Journal(file)
+            book.decide(a, snapshot(a, at), at)
+            book.price(a.symbol, Tick(Decimal(100), order.target, order.target), None)
+            if outcome == "missing_expiry":
+                book.expire_missing(order.expiry + 1000)
+            else:
+                tick = Tick(
+                    Decimal({"win": 101, "loss": 99, "tie": 100}[outcome]),
+                    order.expiry,
+                    order.expiry,
+                )
+                book.price(a.symbol, tick, None)
+                book.price(a.symbol, tick, None)
+            if route != "paper":
+                assert book.account.equity == before
+            if i == 2:
+                assert book.account.mode == "normal"
+            if i in (3, 4, 12, 16):
+                assert book.account.mode == "protected_paper"
+            if i in (5, 7, 13):
+                assert book.account.mode == "recovery_shadow" and book.account.shadow_wins == 0
+    with path.open("a+") as file:
+        book = Journal(file)
+        assert book.account.mode == "protected_paper" and book.account.cycle == 2
+        assert book.route_stats["paper"]["loss"] == 2
+        assert book.route_stats["paper"]["win"] == 6
+        assert book.stats[10, "requested"] == len(outcomes)
+
+
+def test_pending_tickets_keep_their_route_across_cycles_and_utc8_midnight() -> None:
+    midnight = int(datetime(2026, 12, 10, 16, tzinfo=UTC).timestamp()) * 1000
+    old = DailyProtection().on_date(midnight - 1)
+    old = replace(old, mode="protected_paper", equity=Decimal("10310.00"))
+    paper = old.ticket(30)
+    first = old.settle(paper, "loss")
+    shadow = first.ticket(10)
+    recovered = first.settle(shadow, "win").settle(shadow, "win").settle(shadow, "win")
+    assert recovered.mode == "protected_paper"
+    late_result = recovered.settle(paper, "loss")
+    assert late_result.equity < recovered.equity and late_result.mode == "recovery_shadow"
+    second = late_result
+    assert second.cycle == 2 and second.settle(shadow, "win") == second
+    end = second.settle(second.ticket(30), "win")
+    new = end.on_date(midnight)
+    assert new.day == "2026-12-11" and new.day_start == end.equity
+    assert new.mode == "normal" and new.shadow_wins == new.cycle == 0
+    assert new.settle(shadow, "win") == new
+    assert new.settle(paper, "win").equity == new.day_start + paper.stake * Decimal("0.8")
+    assert new.on_date(midnight + 1) == new
+
+
+def test_pre_upgrade_request_never_becomes_a_cash_bet(tmp_path: Path) -> None:
+    a = candidate()
+    target = a.close_ms + 2000
+    expiry = target + a.horizon * M
+    old = dict(
+        version=VERSION,
+        kind="decision",
+        key=a.key,
+        alert=asdict(a),
+        reason="requested",
+        observed_at=target - 10,
+        target=target,
+        expiry=expiry,
+    )
+    path = tmp_path / "legacy.ndjson"
+    path.write_text(json.dumps(old) + "\n", encoding="utf-8")
+    with path.open("a+") as file:
+        book = Journal(file)
+        assert book.pending[a.key].ticket is None
+        book.price(a.symbol, Tick(Decimal(100), target, target), None)
+        book.price(a.symbol, Tick(Decimal(110), expiry, expiry), None)
+    with path.open("a+") as file:
+        book = Journal(file)
+        assert book.account.equity == 10000 and book.route_stats["legacy_shadow"]["win"] == 1
+        assert book.stats[10, "win"] == 1
+
+
+def test_clock_rollback_does_not_poison_saved_day(tmp_path: Path) -> None:
+    path = tmp_path / "clock.ndjson"
+    with path.open("a+") as file:
+        book = Journal(file)
+        book.write("started", at=B)
+        with pytest.raises(ValueError, match="clock_reversed"):
+            book.write("started", at=B - 24 * 60 * M)
+    with path.open("a+") as file:
+        assert Journal(file).account.day == DailyProtection().on_date(B).day

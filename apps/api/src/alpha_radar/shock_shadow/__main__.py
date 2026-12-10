@@ -53,8 +53,8 @@ async def run(book: Journal, seconds: int) -> dict[str, Any]:
                 book.write("gap", start=at + M, end=next_at, reason="missed_scan")
             at = next_at
 
-    book.expire_missing(now())
     book.write("started", at=started, seconds=seconds)
+    book.expire_missing(now())
     status = "completed"
     try:
         async with httpx.AsyncClient(timeout=8) as client:
@@ -115,6 +115,8 @@ async def run(book: Journal, seconds: int) -> dict[str, Any]:
         scans=dict(scans),
         messages=dict(messages),
         ledger=book.summary(),
+        paper_account=book.account.report(),
+        route_outcomes=book.route_stats,
         pending=len(book.pending),
     )
 
