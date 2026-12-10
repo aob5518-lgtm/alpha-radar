@@ -286,6 +286,11 @@ class SignalClassPerformance(BaseModel):
 
 
 class SimulatorState(BaseModel):
+    shock_enabled: bool = False
+    shock_mode: Literal["normal", "protected_paper", "recovery_shadow"] = "normal"
+    shock_streak: int = 0
+    shock_day_pnl: Decimal | None = None
+    shock_scan_at: datetime | None = None
     last_tick_at: datetime | None = None
     current_session_id: UUID | None
     session: SessionView | None

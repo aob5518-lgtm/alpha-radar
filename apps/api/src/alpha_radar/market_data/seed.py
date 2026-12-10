@@ -40,6 +40,24 @@ class InstrumentSeed:
 
 
 INSTRUMENTS = (
+    InstrumentSeed(
+        "bitcoin",
+        "binance_usdm",
+        "BTCUSDT",
+        "BTC",
+        "USDT",
+        "Binance USD-M",
+        InstrumentType.PERPETUAL,
+    ),
+    InstrumentSeed(
+        "ethereum",
+        "binance_usdm",
+        "ETHUSDT",
+        "ETH",
+        "USDT",
+        "Binance USD-M",
+        InstrumentType.PERPETUAL,
+    ),
     InstrumentSeed("bitcoin", "coinbase", "BTC-USD", "BTC", "USD", "Coinbase Exchange"),
     InstrumentSeed("ethereum", "coinbase", "ETH-USD", "ETH", "USD", "Coinbase Exchange"),
     InstrumentSeed("solana", "coinbase", "SOL-USD", "SOL", "USD", "Coinbase Exchange"),

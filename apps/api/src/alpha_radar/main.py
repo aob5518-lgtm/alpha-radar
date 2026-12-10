@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -19,8 +20,20 @@ logger = structlog.get_logger(__name__)
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     await logger.ainfo("application_started", environment=settings.app_env)
-    yield
-    await engine.dispose()
+    from alpha_radar.shock_shadow.live import supervise
+
+    task = (
+        asyncio.create_task(supervise())
+        if settings.event_shock_paper_enabled and settings.event_simulator_enabled
+        else None
+    )
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        await engine.dispose()
     await logger.ainfo("application_stopped")
 
 

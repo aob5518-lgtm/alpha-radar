@@ -1,7 +1,4 @@
-import type {
-  EventSignalShadow,
-  EventSignalState,
-} from "./event-contracts";
+import type { EventSignalShadow, EventSignalState } from "./event-contracts";
 
 export type SimulatorMarket = "BTCUSDT" | "ETHUSDT";
 export const paperHorizons = [10, 30, 60, 1440] as const;
@@ -185,6 +182,11 @@ export interface SimulatorPerformance {
 }
 
 export interface SimulatorState {
+  shock_enabled?: boolean;
+  shock_mode?: "normal" | "protected_paper" | "recovery_shadow";
+  shock_streak?: number;
+  shock_day_pnl?: string | null;
+  shock_scan_at?: string | null;
   unified_admission?: boolean;
   signal_classes?: Partial<
     Record<

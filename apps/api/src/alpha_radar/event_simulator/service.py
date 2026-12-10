@@ -4,6 +4,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from alpha_radar.config import get_settings
 from alpha_radar.errors import AppError
 from alpha_radar.event_contracts.horizons import PAPER_HORIZONS
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
@@ -35,11 +36,15 @@ from alpha_radar.event_simulator.schemas import (
     SimulationCohort,
     SimulationSettings,
 )
+from alpha_radar.shock_shadow import account as shock_account
+from alpha_radar.shock_shadow.protection import Ticket
 
 
 async def save_horizons(
     session: AsyncSession, run_id: UUID, settings: HorizonSettings
 ) -> HorizonSettings:
+    if get_settings().event_shock_paper_enabled and any(h > 30 for h in settings.horizons):
+        raise AppError("observation_only", "Only 10m and 30m accept funded paper orders.", 422)
     repo = SimulatorRepository(session)
     await repo.lock()
     run = await repo.current()
@@ -215,6 +220,20 @@ def settle_bet(
     gross, pnl = cash_result(bet.virtual_stake, bet.payout_multiplier, result)
     bet.bankroll_before = run.current_bankroll
     run.current_bankroll += pnl
+    if run.shock_protection is not None:
+        state = shock_account.current(run, now)
+        shock_account.settled(
+            run,
+            now,
+            result,
+            Ticket(
+                route="paper",
+                day=state.day,
+                cycle=state.cycle,
+                stake=bet.virtual_stake,
+                payout=bet.payout_multiplier,
+            ),
+        )
     bet.bankroll_after = run.current_bankroll
     run.max_bankroll = max(run.max_bankroll, run.current_bankroll)
     run.max_drawdown = max(
@@ -249,6 +268,9 @@ async def process_tick(
     settled = opened = skipped = shadow_opened = 0
     current = await repo.current()
     experimental = await repo.current("ordinary")
+    shock_enabled = get_settings().event_shock_paper_enabled
+    if shock_enabled and current:
+        await shock_account.initialize(session, current, now)
     if experimental is not None:
         experimental.status = "archived"
         experimental.stopped_at = experimental.stopped_at or now
@@ -272,6 +294,7 @@ async def process_tick(
                 dynamic
                 and switch
                 and switch.enabled
+                and (owner.shock_protection or {}).get("mode", "normal") == "normal"
                 and episode is None
                 and owner.risk_loss_count >= switch.loss_limit
             ):
@@ -292,6 +315,7 @@ async def process_tick(
             and switch.enabled
             and run.status == "running"
             and run.risk_loss_count >= switch.loss_limit
+            and (run.shock_protection or {}).get("mode", "normal") == "normal"
         ):
             episode = recovery.trigger(session, run, now, "loss_streak", None)
             await session.flush()
@@ -301,7 +325,7 @@ async def process_tick(
         pending_shadow = bool(
             (episode or manual_shadow) and await recovery.pending_shadow(session, run.id)
         )
-        for signal in await repo.undecided(run, now):
+        for signal in [] if shock_enabled else await repo.undecided(run, now):
             assessment = frozen_assessment(signal)
             reason: DecisionReason = "invalid_signal"
             if assessment:

@@ -1,0 +1,341 @@
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, replace
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from alpha_radar.assets.seed import seed_assets
+from alpha_radar.config import get_settings
+from alpha_radar.event_contracts.service import seed_indices
+from alpha_radar.event_contracts.shadow_strategy import Candle
+from alpha_radar.event_contracts.strategy import Bar
+from alpha_radar.event_simulator.models import SimulationBet
+from alpha_radar.event_simulator.recovery_models import RecoveryBet
+from alpha_radar.event_simulator.repository import SimulatorRepository
+from alpha_radar.event_simulator.schemas import SimulationSettings
+from alpha_radar.event_simulator.service import build_run
+from alpha_radar.market_data.seed import seed_market_instruments
+from alpha_radar.shock_shadow.formal import reserve, touch
+from alpha_radar.shock_shadow.journal import Journal
+from alpha_radar.shock_shadow.protection import DailyProtection
+from alpha_radar.shock_shadow.public import Quotes
+from alpha_radar.shock_shadow.rules import (
+    VERSION,
+    WARMUP,
+    Alert,
+    M,
+    Snapshot,
+    Tick,
+    detect,
+    instant,
+)
+
+B = 6000 * M
+
+
+def bar(start: int, width: int, lo: float, hi: float, price: float, vol: float) -> Candle:
+    return Candle(instant(start), instant(start + width * M), price, hi, lo, price, vol)
+
+
+def series(width: int, higher: bool) -> tuple[list[Candle], list[Candle], list[Bar]]:
+    hist = [bar(B - (WARMUP - i) * width * M, width, 99, 101, 100, 10) for i in range(WARMUP)]
+    low, high, close = (96, 100, 96.01) if higher else (100, 104, 103.99)
+    minutes = [bar(B, 1, low, high, close, 17)]
+    indices = [
+        Bar(
+            open_time=instant(B),
+            close_time=instant(B + M),
+            open=Decimal(str(close)),
+            close=Decimal(str(close)),
+            low=Decimal(low),
+            high=Decimal(high),
+            is_closed=True,
+        )
+    ]
+    return hist, minutes, indices
+
+
+def candidate(w: int = 5, higher: bool = True) -> Alert:
+    a = detect("BTCUSDT", w, B + M, *series(w, higher))
+    assert a is not None
+    return a
+
+
+def snapshot(a: Alert, at: int) -> Snapshot:
+    t = Tick(Decimal(str(a.close)), at, at)
+    return Snapshot(t, t, a.close_ms, a.close, a.close, a.close, a.close, True)
+
+
+@pytest.mark.parametrize(("width", "horizon"), [(5, 10), (15, 30)])
+@pytest.mark.parametrize("higher", [True, False])
+def test_shock_requires_all_conditions(width: int, horizon: int, higher: bool) -> None:
+    a = candidate(width, higher)
+    assert a.horizon == horizon and a.multiple == 1.7
+    assert a.direction == ("higher" if higher else "lower")
+    h, m, i = series(width, higher)
+    for changed in (
+        replace(m[0], volume=16.99),
+        replace(m[0], close=100),
+        bar(B, 1, 99, 101, 100, 20),
+        bar(B, 1, 95, 105, 104, 20),
+    ):
+        assert detect("BTCUSDT", width, B + M, h, [changed], i) is None
+    with pytest.raises(ValueError, match="incomplete"):
+        detect("BTCUSDT", width, B + M, h[1:], m, i)
+    with pytest.raises(ValueError, match="incomplete"):
+        detect("BTCUSDT", width, B + M, h, m, [i[0].model_copy(update={"is_closed": False})])
+    with pytest.raises(ValueError):
+        detect("BTCUSDT", width, B + M, h, [replace(m[0], confirmed=False)], i)
+    more = replace(m[0], opened=instant(B + M), closed=instant(B + 2 * M))
+    index2 = i[0].model_copy(update={"open_time": more.opened, "close_time": more.closed})
+    assert detect("BTCUSDT", width, B + 2 * M, h, [*m, more], [*i, index2]) is None
+
+
+def test_request_checks_visible_prices() -> None:
+    a = candidate()
+    now = a.close_ms + 1250
+    s = snapshot(a, now)
+    assert s.reason(a, now) == "requested"
+    assert replace(s, low=a.tip - 0.01).reason(a, now) == "new_extreme"
+    assert replace(s, index_low=a.index_tip - 0.01).reason(a, now) == "new_extreme"
+    assert replace(s, index=Tick(Decimal(100), now, now)).reason(a, now) == "request_outside_band"
+    assert s.reason(replace(a, index_close=101), now) == "alert_outside_band"
+    assert s.reason(a, now + 3000) == "quote_gap"
+    assert replace(s, covered=False).reason(a, now) == "quote_gap"
+    assert replace(s, start=B).reason(a, now) == "quote_gap"
+
+
+@pytest.mark.parametrize(("settle", "outcome"), [("98", "win"), ("94", "loss"), ("97", "tie")])
+def test_restart_dedup_and_slippage(tmp_path: Path, settle: str, outcome: str) -> None:
+    a = candidate()
+    at = a.close_ms + 1500
+    path = tmp_path / "paper.ndjson"
+    with path.open("a+") as f:
+        first = Journal(f)
+        first.decide(a, snapshot(a, at), at)
+        start = first.pending[a.key].target
+        first.price(a.symbol, Tick(Decimal("97"), start, start + 5), None)
+        assert first.pending[a.key].opening == 97
+    with path.open("a+") as f:
+        again = Journal(f)
+        again.decide(a, snapshot(a, at), at)
+        later = replace(a, bucket=a.bucket + 5 * M, close_ms=a.close_ms + 5 * M)
+        again.decide(later, snapshot(later, at + 5 * M), at + 5 * M)
+        assert again.stats[10, "overlap"] == 1
+        expiry = again.pending[a.key].expiry
+        again.price(a.symbol, Tick(Decimal(settle), expiry, expiry + 40), None)
+        again.price(a.symbol, Tick(Decimal(settle), expiry, expiry + 40), None)
+        assert not again.pending and again.stats[10, outcome] == 1
+        assert again.stats[10, "requested"] == 1 and again.stats[10, "alerts"] == 2
+
+
+def test_missing_target_second(tmp_path: Path) -> None:
+    a = candidate()
+    at = a.close_ms + 350
+    with (tmp_path / "paper").open("a+") as f:
+        j = Journal(f)
+        j.decide(a, snapshot(a, at), at)
+        target = j.pending[a.key].target
+        j.price(a.symbol, Tick(Decimal("96"), target - 1, target + 100), None)
+        assert j.pending[a.key].opening is None
+        j.expire_missing(target + 1000)
+        assert not j.pending and j.stats[10, "missing_open"] == 1
+        later = replace(a, bucket=a.bucket + 5 * M, close_ms=a.close_ms + 5 * M)
+        j.decide(later, snapshot(later, at + 5 * M), at + 5 * M)
+        assert j.stats[10, "overlap"] == 1
+
+
+def test_index_stream_gap_and_field_identity() -> None:
+    q = Quotes()
+    for t in (B - 1000, B, B + 3000):
+        tick = q.consume(
+            "BTCUSDT",
+            {
+                "stream": "btcusdt@markPrice@1s",
+                "data": {"s": "BTCUSDT", "E": t, "e": "markPriceUpdate", "i": "90", "p": "999"},
+            },
+            t + 5,
+        )
+        assert tick and tick.price == 90
+        assert q.covered == (t == B)
+
+
+def test_exact_profit_threshold_and_cash_only_on_settlement() -> None:
+    base = DailyProtection().on_date(B)
+    ticket = base.ticket(10)
+    assert ticket.stake == 100 and base.settle(ticket, "loss").mode == "normal"
+    below = replace(base, equity=Decimal("10219.99")).settle(ticket, "win")
+    assert below.equity == Decimal("10299.99") and below.mode == "normal"
+    at = replace(base, equity=Decimal("10220")).settle(ticket, "win")
+    assert at.equity == 10300 and at.mode == "protected_paper"
+    shadow = at.settle(ticket, "loss")
+    assert shadow.equity == 10200 and shadow.mode == "recovery_shadow"
+
+
+def test_two_protection_cycles_through_requests_prices_and_restart(tmp_path: Path) -> None:
+    path = tmp_path / "cash.ndjson"
+    template = candidate()
+    outcomes = (
+        "win win win win win loss win loss win tie win missing_expiry win loss win win win win"
+    ).split()
+    routes = (
+        ["paper"] * 6 + ["recovery_shadow"] * 7 + ["paper"] + ["recovery_shadow"] * 3 + ["paper"]
+    )
+    for i, (outcome, route) in enumerate(zip(outcomes, routes, strict=True)):
+        # Reopen after every settlement; reopen once more between request and opening.
+        a = replace(template, bucket=B + i * 15 * M, close_ms=B + (i * 15 + 1) * M)
+        at = a.close_ms + 1250
+        with path.open("a+") as file:
+            book = Journal(file)
+            book.decide(a, snapshot(a, at), at)
+            order = book.pending[a.key]
+            assert order.ticket and order.ticket.route == route
+            assert (order.ticket.stake > 0) == (route == "paper")
+            before = book.account.equity
+        with path.open("a+") as file:
+            book = Journal(file)
+            book.decide(a, snapshot(a, at), at)
+            book.price(a.symbol, Tick(Decimal(100), order.target, order.target), None)
+            if outcome == "missing_expiry":
+                book.expire_missing(order.expiry + 1000)
+            else:
+                tick = Tick(
+                    Decimal({"win": 101, "loss": 99, "tie": 100}[outcome]),
+                    order.expiry,
+                    order.expiry,
+                )
+                book.price(a.symbol, tick, None)
+                book.price(a.symbol, tick, None)
+            if route != "paper":
+                assert book.account.equity == before
+            if i == 2:
+                assert book.account.mode == "normal"
+            if i in (3, 4, 12, 16):
+                assert book.account.mode == "protected_paper"
+            if i in (5, 7, 13):
+                assert book.account.mode == "recovery_shadow" and book.account.shadow_wins == 0
+    with path.open("a+") as file:
+        book = Journal(file)
+        assert book.account.mode == "protected_paper" and book.account.cycle == 2
+        assert book.route_stats["paper"]["loss"] == 2
+        assert book.route_stats["paper"]["win"] == 6
+        assert book.stats[10, "requested"] == len(outcomes)
+
+
+def test_pending_tickets_keep_their_route_across_cycles_and_utc8_midnight() -> None:
+    midnight = int(datetime(2026, 12, 10, 16, tzinfo=UTC).timestamp()) * 1000
+    old = DailyProtection().on_date(midnight - 1)
+    old = replace(old, mode="protected_paper", equity=Decimal("10310.00"))
+    paper = old.ticket(30)
+    first = old.settle(paper, "loss")
+    shadow = first.ticket(10)
+    recovered = first.settle(shadow, "win").settle(shadow, "win").settle(shadow, "win")
+    assert recovered.mode == "protected_paper"
+    late_result = recovered.settle(paper, "loss")
+    assert late_result.equity < recovered.equity and late_result.mode == "recovery_shadow"
+    second = late_result
+    assert second.cycle == 2 and second.settle(shadow, "win") == second
+    end = second.settle(second.ticket(30), "win")
+    new = end.on_date(midnight)
+    assert new.day == "2026-12-11" and new.day_start == end.equity
+    assert new.mode == "normal" and new.shadow_wins == new.cycle == 0
+    assert new.settle(shadow, "win") == new
+    assert new.settle(paper, "win").equity == new.day_start + paper.stake * Decimal("0.8")
+    assert new.on_date(midnight + 1) == new
+
+
+def test_pre_upgrade_request_never_becomes_a_cash_bet(tmp_path: Path) -> None:
+    a = candidate()
+    target = a.close_ms + 2000
+    expiry = target + a.horizon * M
+    old = dict(
+        version=VERSION,
+        kind="decision",
+        key=a.key,
+        alert=asdict(a),
+        reason="requested",
+        observed_at=target - 10,
+        target=target,
+        expiry=expiry,
+    )
+    path = tmp_path / "legacy.ndjson"
+    path.write_text(json.dumps(old) + "\n", encoding="utf-8")
+    with path.open("a+") as file:
+        book = Journal(file)
+        assert book.pending[a.key].ticket is None
+        book.price(a.symbol, Tick(Decimal(100), target, target), None)
+        book.price(a.symbol, Tick(Decimal(110), expiry, expiry), None)
+    with path.open("a+") as file:
+        book = Journal(file)
+        assert book.account.equity == 10000 and book.route_stats["legacy_shadow"]["win"] == 1
+        assert book.stats[10, "win"] == 1
+
+
+def test_clock_rollback_does_not_poison_saved_day(tmp_path: Path) -> None:
+    path = tmp_path / "clock.ndjson"
+    with path.open("a+") as file:
+        book = Journal(file)
+        book.write("started", at=B)
+        with pytest.raises(ValueError, match="clock_reversed"):
+            book.write("started", at=B - 24 * 60 * M)
+    with path.open("a+") as file:
+        assert Journal(file).account.day == DailyProtection().on_date(B).day
+
+
+async def test_formal_account_switch_and_profit_cycle(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def sqlite_lock(repo: SimulatorRepository) -> None:
+        pass
+
+    monkeypatch.setattr(SimulatorRepository, "lock", sqlite_lock)
+    monkeypatch.setattr(get_settings(), "event_shock_paper_enabled", True)
+    await seed_assets(session)
+    await seed_market_instruments(session)
+    await seed_indices(session)
+    run = build_run(SimulationSettings(), instant(B), "strong")
+    session.add(run)
+    await session.commit()
+    template = candidate()
+    for i, outcome in enumerate([1, 1, 1, 1, -1, 1, 1, 1, 0]):
+        a = replace(template, bucket=B + i * 15 * M, close_ms=B + (i * 15 + 1) * M)
+        ms = a.close_ms + 1500
+        assert await reserve(session, a, snapshot(a, ms), ms)
+        assert not await reserve(session, a, snapshot(a, ms), ms)
+        start = (ms // 1000 + 1) * 1000
+        end = start + 10 * M
+        before = run.current_bankroll
+        assert await touch(session, a.symbol, Tick(Decimal(100), start, start), start) == 1
+        assert await touch(session, a.symbol, Tick(Decimal(100 + outcome), end, end), end) == 0
+        assert await touch(session, a.symbol, None, end + 1000) == 0
+        if 5 <= i <= 7:
+            assert run.current_bankroll == before
+        assert run.shock_protection
+        if i == 4:
+            assert run.shock_protection["mode"] == "recovery_shadow"
+        if i == 7:
+            assert run.shock_protection["mode"] == "protected_paper"
+    bets = list(await session.scalars(select(SimulationBet)))
+    assert len(bets) == run.total_bets == run.settled_bets == 6
+    assert bets[-1].status == "void"
+    assert len(list(await session.scalars(select(RecoveryBet)))) == 3
+    for width, horizon in ((30, 60), (240, 1440)):
+        a = replace(
+            template,
+            bucket=B + 10 * 15 * M,
+            close_ms=B + (10 * 15 + 1) * M,
+            period=width,
+            horizon=horizon,
+        )
+        ms = a.close_ms + 1500
+        assert not await reserve(session, a, snapshot(a, ms), ms)
+    run.status = "paused"
+    await session.commit()
+    a = replace(template, bucket=B + 11 * 15 * M, close_ms=B + (11 * 15 + 1) * M)
+    assert not await reserve(session, a, snapshot(a, a.close_ms + 1000), a.close_ms + 1000)

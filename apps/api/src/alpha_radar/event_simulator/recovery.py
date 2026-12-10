@@ -29,6 +29,8 @@ from alpha_radar.event_simulator.rules import (
     stake_for,
 )
 from alpha_radar.event_simulator.schemas import DecisionReason, RecoverySettings, SimulationSettings
+from alpha_radar.shock_shadow import account as shock_account
+from alpha_radar.shock_shadow.protection import Ticket
 
 MANUAL_SHADOW = "manual-shadow-v1"
 
@@ -368,6 +370,12 @@ async def settle_shadows(db: AsyncSession, now: datetime) -> int:
         bet.settlement_price = signal.settled_price
         bet.hypothetical_pnl = pnl
         count += 1
+        if bet.version == "shock-profit-shadow-v1":
+            owner = await db.get(SimulationSession, bet.simulation_session_id)
+            if owner and owner.shock_protection:
+                shock_account.settled(
+                    owner, now, result, Ticket.model_validate(signal.assessment["profit_ticket"])
+                )
         if result == "void" or bet.episode_id is None:
             continue
         episode = await db.get(RecoveryEpisode, bet.episode_id)
