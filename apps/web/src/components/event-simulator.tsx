@@ -1,4 +1,5 @@
 "use client";
+import { ShockActivity } from "@/components/shock-board";
 
 import type {
   PaperBet,
@@ -944,6 +945,9 @@ export function EventSimulator({
                         : "Profit trigger pending (3%)"}
                 </p>
               </div>
+            )}
+            {result.shock_board && (
+              <ShockActivity board={result.shock_board} locale={locale} />
             )}
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
               {result.signals.map((signal) => (

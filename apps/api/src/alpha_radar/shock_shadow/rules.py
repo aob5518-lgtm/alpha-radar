@@ -20,6 +20,7 @@ WARMUP = 200
 M = 60_000
 FRESH_MS = 2_000
 MAX_DECISION_MS = 10_000
+VOLUME_MULTIPLE = 1.7
 
 
 def instant(ms: int) -> datetime:
@@ -97,7 +98,7 @@ def detect(
             lo = i
         volume += current.volume or 0
         multiple = volume / threshold
-        if multiple < 1.7:
+        if multiple < VOLUME_MULTIPLE:
             continue
         up, down = minutes[hi].high > top, minutes[lo].low < bottom
         if up and down:

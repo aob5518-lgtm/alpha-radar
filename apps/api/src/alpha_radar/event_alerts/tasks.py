@@ -13,6 +13,8 @@ from alpha_radar.event_alerts.push import public_key, send_push
 from alpha_radar.event_alerts.service import alerts_enabled, enqueue, push_payload, push_topic
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.strategy import utc
+from alpha_radar.shock_shadow.monitor import enabled as shock_enabled
+from alpha_radar.shock_shadow.rules import VERSION as SHOCK_VERSION
 from alpha_radar.worker import app
 
 log = structlog.get_logger()
@@ -37,7 +39,12 @@ async def dispatch(signal_id: UUID, device_id: UUID, at: datetime | None = None)
             delivery.status = "expired"
             await db.commit()
             return
-        if not device or not device.enabled or signal.result != "pending":
+        if (
+            not device
+            or not device.enabled
+            or signal.result != "pending"
+            or (signal.version == SHOCK_VERSION) != shock_enabled()
+        ):
             delivery.status = "cancelled"
             await db.commit()
             return

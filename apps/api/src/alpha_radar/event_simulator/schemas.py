@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from alpha_radar.event_contracts.horizons import PaperHorizon
 from alpha_radar.event_contracts.shadow_rules import Direction, State
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment
+from alpha_radar.shock_shadow.monitor import ShockBoard
 
 Market = Literal["BTCUSDT", "ETHUSDT"]
 SessionStatus = Literal["running", "paused", "archived"]
@@ -286,6 +287,7 @@ class SignalClassPerformance(BaseModel):
 
 
 class SimulatorState(BaseModel):
+    shock_board: ShockBoard | None = None
     shock_enabled: bool = False
     shock_mode: Literal["normal", "protected_paper", "recovery_shadow"] = "normal"
     shock_streak: int = 0

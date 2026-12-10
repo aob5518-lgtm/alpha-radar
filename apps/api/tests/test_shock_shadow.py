@@ -5,6 +5,7 @@ from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import select
@@ -12,7 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.assets.seed import seed_assets
 from alpha_radar.config import get_settings
+from alpha_radar.event_alerts.early_dispatch import warning_payload
+from alpha_radar.event_alerts.models import PushDevice
+from alpha_radar.event_alerts.service import active_feed, enqueue, push_payload
 from alpha_radar.event_contracts.service import seed_indices
+from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_strategy import Candle
 from alpha_radar.event_contracts.strategy import Bar
 from alpha_radar.event_simulator.models import SimulationBet
@@ -23,6 +28,7 @@ from alpha_radar.event_simulator.service import build_run
 from alpha_radar.market_data.seed import seed_market_instruments
 from alpha_radar.shock_shadow.formal import reserve, touch
 from alpha_radar.shock_shadow.journal import Journal
+from alpha_radar.shock_shadow.monitor import ScanFrame, board, describe
 from alpha_radar.shock_shadow.protection import DailyProtection
 from alpha_radar.shock_shadow.public import Quotes
 from alpha_radar.shock_shadow.rules import (
@@ -37,6 +43,28 @@ from alpha_radar.shock_shadow.rules import (
 )
 
 B = 6000 * M
+
+
+async def test_volume_watch_is_separate_from_entries(session: AsyncSession) -> None:
+    from uuid import uuid4
+
+    h, m, _ = series(5, True)
+    both = replace(m[0], high=105, low=95)
+    item = describe("BTCUSDT", 5, B + M, h, [both], triggered=False)
+    assert item.reason == "both_extremes" and item.notice
+    assert item.notice == describe("BTCUSDT", 5, B + M, h, [both], triggered=False).notice
+    assert "观察" in warning_payload(PushDevice(locale="zh-CN", detailed=True), item.notice)["body"]
+    assert describe("BTCUSDT", 30, B + M, h, [both], triggered=False).notice is None
+    assert (
+        describe("BTCUSDT", 5, B + M, h, [replace(both, volume=16.9)], triggered=False).notice
+        is None
+    )
+    redis = AsyncMock()
+    redis.get.return_value = ScanFrame(scan_ms=B + M, slots=[item]).model_dump_json()
+    sid = uuid4()
+    assert (await board(session, redis, instant(B + M + 1000), sid)).warnings == [item.notice]
+    assert not (await board(session, redis, instant(B + 2 * M), sid)).warnings
+    assert not (await board(session, redis, instant(B + 3 * M), sid)).slots
 
 
 def bar(start: int, width: int, lo: float, hi: float, price: float, vol: float) -> Candle:
@@ -296,6 +324,7 @@ async def test_formal_account_switch_and_profit_cycle(
 
     monkeypatch.setattr(SimulatorRepository, "lock", sqlite_lock)
     monkeypatch.setattr(get_settings(), "event_shock_paper_enabled", True)
+    monkeypatch.setattr(get_settings(), "event_simulator_enabled", True)
     await seed_assets(session)
     await seed_market_instruments(session)
     await seed_indices(session)
@@ -303,6 +332,7 @@ async def test_formal_account_switch_and_profit_cycle(
     session.add(run)
     await session.commit()
     template = candidate()
+    assert await enqueue(session, instant(B), False) == 0
     for i, outcome in enumerate([1, 1, 1, 1, -1, 1, 1, 1, 0]):
         a = replace(template, bucket=B + i * 15 * M, close_ms=B + (i * 15 + 1) * M)
         ms = a.close_ms + 1500
@@ -312,6 +342,18 @@ async def test_formal_account_switch_and_profit_cycle(
         end = start + 10 * M
         before = run.current_bankroll
         assert await touch(session, a.symbol, Tick(Decimal(100), start, start), start) == 1
+        assert await enqueue(session, instant(start), False) == 1
+        assert await enqueue(session, instant(start), False) == 0
+        (entry,) = (await active_feed(session, instant(start))).signals
+        assert entry.route == ("shadow" if 5 <= i <= 7 else "paper")
+        record = await session.get(EventShadowSignal, entry.signal_id)
+        assert record is not None
+        assert (
+            "/100"
+            not in push_payload(
+                PushDevice(locale="zh-CN", detailed=True), record, entry.expires_at
+            )["body"]
+        )
         assert await touch(session, a.symbol, Tick(Decimal(100 + outcome), end, end), end) == 0
         assert await touch(session, a.symbol, None, end + 1000) == 0
         if 5 <= i <= 7:

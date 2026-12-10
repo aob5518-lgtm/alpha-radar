@@ -17,10 +17,10 @@ from alpha_radar.db.session import async_session_factory
 from alpha_radar.event_evidence_observer.protocol import TIME_URL
 
 from .formal import reserve, touch
+from .monitor import HEALTH_KEY
 from .public import STREAM, Candles, Quotes, decode
 from .rules import ASSETS, M
 
-HEALTH_KEY = "alpha-radar:shock-paper:scan"
 logger = structlog.get_logger(__name__)
 
 
@@ -91,7 +91,15 @@ async def stream() -> None:
                                     ):
                                         pending += 1
                     await redis.set(
-                        HEALTH_KEY, json.dumps({"scan_ms": at, "messages": dict(counts)}), ex=150
+                        HEALTH_KEY,
+                        json.dumps(
+                            {
+                                "scan_ms": at,
+                                "messages": dict(counts),
+                                "slots": [s.model_dump(mode="json") for s in source.slots.values()],
+                            }
+                        ),
+                        ex=150,
                     )
                     at = (now() // M + 1) * M
 

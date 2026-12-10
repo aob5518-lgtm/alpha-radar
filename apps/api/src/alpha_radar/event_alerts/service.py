@@ -18,6 +18,9 @@ from alpha_radar.event_simulator.recovery_views import LiveRecoveryMode, live_st
 from alpha_radar.event_simulator.repository import SimulatorRepository
 from alpha_radar.event_simulator.rules import frozen_assessment, is_ordinary
 from alpha_radar.event_simulator.schemas import DecisionReason
+from alpha_radar.shock_shadow.monitor import enabled as shock_enabled
+from alpha_radar.shock_shadow.monitor import paper_route
+from alpha_radar.shock_shadow.rules import VERSION as SHOCK_VERSION
 
 MAX_DEVICES = 8
 WINDOWS = {10: 60, 30: 120}
@@ -36,6 +39,21 @@ def reference_expiry(
 ) -> datetime | None:
     seconds = WINDOWS.get(signal.horizon_minutes)
     ordinary = allow_ordinary and is_ordinary(signal)
+    if signal.version == SHOCK_VERSION:
+        if not (
+            shock_enabled()
+            and seconds
+            and signal.symbol in ("BTCUSDT", "ETHUSDT")
+            and signal.direction in ("higher", "lower")
+            and signal.result == "pending"
+            and paper_route(signal.assessment)
+            and utc(signal.generated_at) <= now
+        ):
+            return None
+        deadline = min(
+            utc(signal.expires_at), utc(signal.generated_at) + timedelta(seconds=seconds)
+        )
+        return deadline if now < deadline else None
     if (
         signal.version != VERSION
         or signal.symbol not in ("BTCUSDT", "ETHUSDT")
@@ -86,15 +104,18 @@ async def enqueue(
                 EventShadowSignal.assessment["state"].as_string().in_(("HIGHER", "LOWER")),
             ),
         )
+    version = SHOCK_VERSION if shock_enabled() else VERSION
     signals = await db.scalars(
         select(EventShadowSignal)
         .where(
-            EventShadowSignal.version == VERSION,
+            EventShadowSignal.version == version,
             EventShadowSignal.generated_at > max(utc(started), now - MAX_WINDOW),
             EventShadowSignal.generated_at <= now,
             EventShadowSignal.expires_at > now,
             EventShadowSignal.result == "pending",
-            scope,
+            EventShadowSignal.horizon_minutes.in_(WINDOWS.keys())
+            if version == SHOCK_VERSION
+            else scope,
             ~select(SignalAlert.signal_id)
             .where(SignalAlert.signal_id == EventShadowSignal.id)
             .exists(),
@@ -146,6 +167,8 @@ async def enqueue(
 
 
 class SignalView(BaseModel):
+    version: str = VERSION
+    route: Literal["paper", "shadow"] | None = None
     signal_id: UUID
     symbol: str
     horizon_minutes: int
@@ -169,6 +192,8 @@ class SignalDetail(BaseModel):
 
 def signal_view(alert: SignalAlert, signal: EventShadowSignal) -> SignalView:
     return SignalView(
+        version=signal.version,
+        route=paper_route(signal.assessment) if signal.version == SHOCK_VERSION else None,
         signal_id=signal.id,
         symbol=signal.symbol,
         horizon_minutes=signal.horizon_minutes,
@@ -191,7 +216,10 @@ async def active_feed(
     rows = (
         await db.execute(
             alert_query()
-            .where(SignalAlert.expires_at > now)
+            .where(
+                SignalAlert.expires_at > now,
+                EventShadowSignal.version == (SHOCK_VERSION if shock_enabled() else VERSION),
+            )
             .order_by(EventShadowSignal.generated_at.desc(), SignalAlert.signal_id)
         )
     ).tuples()
@@ -289,6 +317,20 @@ def push_payload(
             f"{score}：{signal.score}/100"
         )
     title = "ALPHA RADAR · 新信号" if zh else "ALPHA RADAR · New signal"
+    if signal.version == SHOCK_VERSION:
+        title = "ALPHA RADAR · 模拟开仓" if zh else "ALPHA RADAR · Paper entry"
+        if device.detailed:
+            route = (
+                ("正式模拟" if zh else "Paper")
+                if paper_route(signal.assessment) == "paper"
+                else ("影子单" if zh else "Shadow")
+            )
+            side = (
+                ("看涨" if signal.direction == "higher" else "看跌")
+                if zh
+                else signal.direction.upper()
+            )
+            body = f"{signal.symbol} · {signal.horizon_minutes}m · {side} · {route}"
     if ORDINARY_MIN <= signal.score < STRONG_MIN:
         title = "ALPHA RADAR · 普通信号" if zh else "ALPHA RADAR · Ordinary signal"
     return {

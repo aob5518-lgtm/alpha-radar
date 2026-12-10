@@ -14,11 +14,13 @@ from alpha_radar.event_alerts.monitor import read_monitor
 from alpha_radar.event_alerts.push import send_push
 from alpha_radar.event_alerts.service import MAX_DEVICES, push_topic
 from alpha_radar.event_reviews.recording import record_warning_facts
+from alpha_radar.shock_shadow.monitor import VolumeNotice
+from alpha_radar.shock_shadow.monitor import enabled as shock_enabled
 
 log = structlog.get_logger()
 
 
-async def claim_warning(redis: Redis, warning: Warning, now: datetime) -> bool:
+async def claim_warning(redis: Redis, warning: Warning | VolumeNotice, now: datetime) -> bool:
     if now >= min(warning.expires_at, warning.dedup_until):
         return False
     return bool(
@@ -31,8 +33,22 @@ async def claim_warning(redis: Redis, warning: Warning, now: datetime) -> bool:
     )
 
 
-def warning_payload(device: PushDevice, warning: Warning) -> dict[str, str]:
+def warning_payload(device: PushDevice, warning: Warning | VolumeNotice) -> dict[str, str]:
     zh = device.locale == "zh-CN"
+    if isinstance(warning, VolumeNotice):
+        body = "检测到放量 · 点击查看" if zh else "Volume surge · Tap to view"
+        if device.detailed:
+            body = f"{warning.symbol} · {warning.period}m · " + (
+                "成交量达到前20根均量的1.7倍，仅供观察"
+                if zh
+                else "Volume reached 1.7× the 20-bar mean · Observation"
+            )
+        return {
+            "title": "Alpha Radar · 放量观察" if zh else "Alpha Radar · Volume watch",
+            "body": body,
+            "warning": str(warning.id),
+            "expires": warning.expires_at.isoformat(),
+        }
     body = "候选条件出现 · 点击查看" if zh else "A setup is developing · Tap to view"
     if device.detailed:
         direction = "潜在上涨" if warning.direction == "higher" else "潜在下跌"
@@ -85,9 +101,17 @@ async def run_early_dispatch(push_available: bool) -> None:
             async_session_factory() as db,
             Redis.from_url(get_settings().redis_url, socket_timeout=1) as redis,  # pyright: ignore[reportUnknownMemberType]
         ):
-            warnings = await collect_warnings(
-                db, redis, datetime.now(UTC), observations=observations
-            )
+            warnings: list[Warning | VolumeNotice] = []
+            if shock_enabled():
+                current = await read_monitor(db, redis, datetime.now(UTC))
+                if current.shock and push_available:
+                    for notice in current.shock.warnings:
+                        if await claim_warning(redis, notice, datetime.now(UTC)):
+                            warnings.append(notice)
+            else:
+                warnings.extend(
+                    await collect_warnings(db, redis, datetime.now(UTC), observations=observations)
+                )
             if not warnings or not push_available:
                 return
             devices = list(
@@ -99,7 +123,7 @@ async def run_early_dispatch(push_available: bool) -> None:
                 )
             )
 
-            async def deliver(device: PushDevice, warning: Warning) -> None:
+            async def deliver(device: PushDevice, warning: Warning | VolumeNotice) -> None:
                 result = await send_push(
                     device,
                     warning_payload(device, warning),
