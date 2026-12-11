@@ -239,7 +239,11 @@ async def mark(db: AsyncSession, order: ShockRequest, tick: Tick | None, ms: int
             reference_price=tick.price,
             reference_source=SOURCE,
             settlement_source=SOURCE,
-            assessment={**assessment.model_dump(mode="json"), "profit_ticket": data["ticket"]},
+            assessment={
+                **assessment.model_dump(mode="json"),
+                "profit_ticket": data["ticket"],
+                "entry_rule": a.entry_rule,
+            },
             result="pending",
         )
         db.add(signal)
