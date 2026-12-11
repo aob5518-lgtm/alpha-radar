@@ -316,14 +316,16 @@ async def verify_manual_controls() -> None:
     async with async_session_factory() as db:
         decision = await db.get(SimulationDecision, (run_id, before_resume))
         assert decision and decision.reason == "simulation_paused"
-        assert await live_status(db, []) == ("shadow", {})
-    auto_at = resumed_at + timedelta(minutes=1)
-    auto = await frozen("ETHUSDT", 10, auto_at)
-    assert (await tick(auto_at))["shadow_opened"] == 1
-    auto_expiry = auto_at + timedelta(minutes=10)
-    await result(auto, "win", auto_expiry)
-    assert (await tick(auto_expiry))["shadow_settled"] == 1
-    ready_at = auto_expiry + timedelta(minutes=1)
+        assert await live_status(db, []) == ("normal", {})
+        episode = await db.get(RecoveryEpisode, episode_id)
+        assert episode and episode.end_reason == "manual_resume"
+    formal_at = resumed_at + timedelta(minutes=1)
+    normal_signal = await frozen("ETHUSDT", 10, formal_at)
+    assert (await tick(formal_at))["opened"] == 1
+    formal_expiry = formal_at + timedelta(minutes=10)
+    await result(normal_signal, "win", formal_expiry)
+    assert (await tick(formal_expiry))["settled"] == 1
+    ready_at = formal_expiry + timedelta(minutes=1)
     fresh = await frozen("BTCUSDT", 10, ready_at)
     assert (await tick(ready_at))["opened"] == 1
     async with async_session_factory() as db:
