@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import BaseModel, Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 CRYPTO_EVENT_TYPES = (
@@ -112,8 +112,31 @@ def _empty_social_accounts() -> list[SocialAccountKey]:
     return []
 
 
+class SignalSubscriber(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+    id: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    token: SecretStr = Field(min_length=32, max_length=256)
+
+    @field_validator("token")
+    @classmethod
+    def bearer_token(cls, value: SecretStr) -> SecretStr:
+        secret = value.get_secret_value()
+        if not secret.isascii() or any(character.isspace() for character in secret):
+            raise ValueError("Subscriber tokens must be printable ASCII without whitespace")
+        if any(ord(character) < 33 or ord(character) > 126 for character in secret):
+            raise ValueError("Subscriber tokens must be printable ASCII without whitespace")
+        return value
+
+
+def _empty_signal_subscribers() -> list[SignalSubscriber]:
+    return []
+
+
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
+    )
 
     app_name: str = "Alpha Radar API"
     app_env: Literal["development", "test", "production"] = "development"
@@ -132,6 +155,17 @@ class Settings(BaseSettings):
     event_shock_paper_enabled: bool = False
     event_ordinary_signals_enabled: bool = False
     event_simulator_admin_token: SecretStr = SecretStr("")
+    signal_broadcast_enabled: bool = False
+    signal_broadcast_provider_id: str = Field(
+        default="alpha_radar", pattern=r"^[a-z][a-z0-9_-]{0,31}$"
+    )
+    signal_broadcast_subscribers: list[SignalSubscriber] = Field(
+        default_factory=_empty_signal_subscribers, max_length=100
+    )
+    signal_broadcast_queue_size: int = Field(default=16, ge=1, le=256)
+    signal_broadcast_connection_limit: int = Field(default=100, ge=1, le=5000)
+    signal_broadcast_per_subscriber_limit: int = Field(default=2, ge=1, le=20)
+    signal_broadcast_send_timeout_seconds: float = Field(default=1, gt=0, le=10)
     event_alerts_enabled: bool = False
     event_push_enabled: bool = False
     web_push_vapid_public_key: str = ""
@@ -181,6 +215,21 @@ class Settings(BaseSettings):
     ai_model: str = ""
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
+
+    @model_validator(mode="after")
+    def broadcast_configuration(self) -> "Settings":
+        subscribers = self.signal_broadcast_subscribers
+        if len({item.id for item in subscribers}) != len(subscribers) or len(
+            {item.token.get_secret_value() for item in subscribers}
+        ) != len(subscribers):
+            raise ValueError("Subscriber IDs and tokens must each be unique")
+        if self.signal_broadcast_enabled and (
+            not self.event_signal_shadow_enabled
+            or not self.event_simulator_enabled
+            or not subscribers
+        ):
+            raise ValueError("Broadcast requires signals, simulator and subscriber credentials")
+        return self
 
 
 @lru_cache

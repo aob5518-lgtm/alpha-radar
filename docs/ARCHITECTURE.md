@@ -83,6 +83,8 @@ by signal UUID and retains the existing push subscriptions. Prior execution tabl
 are retained for archive and release rollback. See
 [Signal-only Event Contracts](EVENT_CONTRACT_SIGNAL_ONLY.md).
 
+模拟开仓的订阅协议、运行范围和部署核验见[信号广播 V1](SIGNAL_BROADCAST_V1.md)。
+
 ## Sources domain
 
 `alpha_radar.sources` is the first real-intelligence ingestion boundary. Typed adapters normalize

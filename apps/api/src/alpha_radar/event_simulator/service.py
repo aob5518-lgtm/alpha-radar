@@ -1,7 +1,9 @@
+import asyncio
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
+import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.config import get_settings
@@ -38,6 +40,41 @@ from alpha_radar.event_simulator.schemas import (
 )
 from alpha_radar.shock_shadow import account as shock_account
 from alpha_radar.shock_shadow.protection import Ticket
+from alpha_radar.signal_broadcast.publisher import prepare_opened, publish_qualified
+from alpha_radar.signal_broadcast.schemas import BroadcastEvent
+
+logger = structlog.get_logger(__name__)
+
+
+async def commit_with_broadcast(session: AsyncSession, events: tuple[BroadcastEvent, ...]) -> None:
+    if not events:
+        await session.commit()
+        return
+    # Only commit touches the session. Both branches finish within this worker's event loop.
+    commit = asyncio.create_task(session.commit(), name="paper-opening-commit")
+    publish = asyncio.create_task(publish_qualified(events), name="signal-broadcast-publish")
+    try:
+        committed, published = await asyncio.gather(commit, publish, return_exceptions=True)
+    finally:
+        for task in (commit, publish):
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(commit, publish, return_exceptions=True)
+    if isinstance(committed, BaseException):
+        await logger.awarning(
+            "signal_broadcast_opening_commit_failed",
+            signal_ids=[event.message.data.id for event in events],
+            error_type=type(committed).__name__,
+        )
+        # V1 cannot retract a message already delivered by the parallel branch.
+        raise committed
+    if isinstance(published, asyncio.CancelledError):
+        raise published
+    if isinstance(published, BaseException):
+        # An unexpected relay failure must not undo a successful paper opening.
+        await logger.awarning(
+            "signal_broadcast_publish_failed", error_type=type(published).__name__
+        )
 
 
 async def save_horizons(
@@ -266,6 +303,7 @@ async def process_tick(
     await repo.lock()
     now = at or datetime.now(UTC)
     settled = opened = skipped = shadow_opened = 0
+    opened_signals: list[EventShadowSignal] = []
     current = await repo.current()
     experimental = await repo.current("ordinary")
     shock_enabled = get_settings().event_shock_paper_enabled
@@ -359,6 +397,7 @@ async def process_tick(
                 run.total_bets += 1
                 stats.opened(bet)
                 opened += 1
+                opened_signals.append(signal)
             elif reason == "shadow_opened":
                 passive = recovery.horizon_shadow(settings, signal.horizon_minutes)
                 session.add(
@@ -383,7 +422,8 @@ async def process_tick(
                     )
                 )
         run.stats = stats.model_dump(mode="json")
-    await session.commit()
+    events = prepare_opened(opened_signals, at or datetime.now(UTC))
+    await commit_with_broadcast(session, events)
     return {
         "opened": opened,
         "settled": settled,

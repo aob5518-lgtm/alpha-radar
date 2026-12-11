@@ -34,6 +34,9 @@ services:
     restart: unless-stopped
 
   api:
+    env_file:
+      - path: ${SIGNAL_BROADCAST_ENV_FILE:-.env.signal-broadcast}
+        required: false
     build:
       context: .
       dockerfile: infra/docker/api.Dockerfile
@@ -96,7 +99,7 @@ services:
       OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
     command:
-      ["sh", "-c", "alembic upgrade head && python -m alpha_radar.assets.seed && python -m alpha_radar.market_data.seed && python -m alpha_radar.events.seed && uvicorn alpha_radar.main:app --host 0.0.0.0 --port 8000"]
+      ["sh", "-c", "alembic upgrade head && python -m alpha_radar.assets.seed && python -m alpha_radar.market_data.seed && python -m alpha_radar.events.seed && uvicorn alpha_radar.main:app --host 0.0.0.0 --port 8000 --ws websockets --ws-max-size 65536 --ws-per-message-deflate false --ws-ping-interval 15 --ws-ping-timeout 10"]
     ports:
       - "8000:8000"
     depends_on:
@@ -112,6 +115,9 @@ services:
     restart: unless-stopped
 
   worker:
+    env_file:
+      - path: ${SIGNAL_BROADCAST_ENV_FILE:-.env.signal-broadcast}
+        required: false
     build:
       context: .
       dockerfile: infra/docker/api.Dockerfile
