@@ -27,6 +27,7 @@ from alpha_radar.event_simulator.schemas import SimulationSettings
 from alpha_radar.event_simulator.service import build_run
 from alpha_radar.market_data.seed import seed_market_instruments
 from alpha_radar.shock_shadow.formal import reserve, touch
+from alpha_radar.shock_shadow.half_entry import HalfEntry, Update
 from alpha_radar.shock_shadow.journal import Journal
 from alpha_radar.shock_shadow.monitor import ScanFrame, board, describe
 from alpha_radar.shock_shadow.protection import DailyProtection
@@ -137,6 +138,62 @@ def test_request_checks_visible_prices() -> None:
     assert s.reason(a, now + 3000) == "quote_gap"
     assert replace(s, covered=False).reason(a, now) == "quote_gap"
     assert replace(s, start=B).reason(a, now) == "quote_gap"
+
+
+@pytest.mark.parametrize("higher", [True, False])
+async def test_intrabar_half_entry_uses_formal_account(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch, higher: bool
+) -> None:
+    async def lock(repo: SimulatorRepository) -> None:
+        pass
+
+    monkeypatch.setattr(SimulatorRepository, "lock", lock)
+    await seed_assets(session)
+    await seed_market_instruments(session)
+    await seed_indices(session)
+    run = build_run(SimulationSettings(), instant(B), "strong")
+    session.add(run)
+    await session.commit()
+    tracker = HalfEntry("BTCUSDT")
+    hist = series(5, higher)[0]
+
+    def tick(at: int, price: float) -> Tick:
+        return Tick(Decimal(str(price)), at, at)
+
+    tracker.trade(Update(hist[-1], tick(B - 10, 100), B - 5 * M))
+    tracker.set_history(hist, B)
+    tracker.observe(tick(B - 900, 100), B - 900)
+    tracker.observe(tick(B + 100, 100), B + 100)
+    extreme = 96 if higher else 104
+    step = 1 if higher else -1
+    c = replace(
+        bar(B, 5, min(100, extreme), max(100, extreme), extreme, 18), opening=100, confirmed=False
+    )
+    tracker.trade(Update(c, tick(B + 900, extreme), B))
+    assert tracker.observe(tick(B + 1000, extreme), B + 1000) is None
+    tracker.trade(Update(replace(c, close=extreme + step), tick(B + 1900, extreme + step), B))
+    a = tracker.observe(tick(B + 2000, extreme + step), B + 2000)
+    assert a and a.armed_ms == B + 1000 and a.close_ms == B + 2000
+    assert not a.near(extreme + 2.01 * step, extreme + step)
+    assert tracker.observe(tick(B + 2100, extreme + step), B + 2100) is None
+    snap = tracker.snapshot()
+    assert snap and snap.reason(a, B + 4101) == "quote_gap"
+    assert await reserve(session, a, snap, B + 2100)
+    assert not await reserve(session, a, snap, B + 2100)
+    assert await touch(session, a.symbol, tick(B + 3000, 100), B + 3000) == 1
+    assert run.total_bets == 1
+    assert (
+        await touch(session, a.symbol, tick(B + 3000 + 10 * M, 100 + step), B + 3000 + 10 * M) == 0
+    )
+    assert run.settled_bets == 1 and run.current_bankroll > 10000
+    assert not list(await session.scalars(select(RecoveryBet)))
+
+
+def test_half_requires_continuous_index_from_bucket_open() -> None:
+    tracker = HalfEntry("ETHUSDT")
+    for offset in (3000, 4000, 5000):
+        t = Tick(Decimal(100), B + offset, B + offset)
+        assert tracker.observe(t, t.received) is None and not tracker.covered
 
 
 @pytest.mark.parametrize(("settle", "outcome"), [("98", "win"), ("94", "loss"), ("97", "tie")])

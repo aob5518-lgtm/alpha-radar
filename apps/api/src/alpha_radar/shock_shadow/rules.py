@@ -10,6 +10,7 @@ from alpha_radar.event_contracts.shadow_strategy import Candle, continuous, rsi_
 from alpha_radar.event_contracts.strategy import Bar
 
 VERSION = "event-shock-tip-shadow-v1"
+HALF_ENTRY = "shock-half-reversal-10m-v1"
 HORIZONS = {5: 10, 15: 30}
 ALL_HORIZONS = {**HORIZONS, 30: 60, 240: 1440}
 ASSETS = {
@@ -43,12 +44,25 @@ class Alert:
     rsi: float
     close: float
     index_close: float
+    entry_rule: str = VERSION
+    opening: float = 0
+    index_opening: float = 0
+    armed_ms: int = 0
 
     @property
     def key(self) -> str:
         return f"{VERSION}/{self.asset}/{self.period}/{self.bucket}"
 
     def near(self, perp: float, index: float) -> bool:
+        if self.entry_rule == HALF_ENTRY:
+            sign = 1 if self.direction == "higher" else -1
+            return all(
+                0 < sign * (price - tip) <= sign * (opening - tip) / 2
+                for price, tip, opening in (
+                    (perp, self.tip, self.opening),
+                    (index, self.index_tip, self.index_opening),
+                )
+            )
         return (
             abs(perp - self.tip) <= self.band
             and abs(index - self.index_tip) <= self.band * self.index_tip / self.tip
@@ -151,11 +165,13 @@ class Snapshot:
     def reason(self, alert: Alert, now: int) -> str:
         if not alert.near(alert.close, alert.index_close):
             return "alert_outside_band"
+        half = alert.entry_rule == HALF_ENTRY
         if (
             not self.covered
-            or self.start != alert.close_ms
+            or self.start != (alert.bucket if half else alert.close_ms)
             or not 0 <= now - alert.close_ms <= MAX_DECISION_MS
-            or min(self.perp.event, self.index.event) < alert.close_ms
+            or (not half and min(self.perp.event, self.index.event) < alert.close_ms)
+            or (half and now >= alert.bucket + 5 * M)
             or not self.perp.fresh(now)
             or not self.index.fresh(now)
         ):

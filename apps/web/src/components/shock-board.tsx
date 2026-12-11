@@ -2,6 +2,11 @@ import type { ShockBoard } from "@alpha-radar/types/event-alerts";
 import type { Locale } from "@/lib/i18n/config";
 
 const reasons: Record<string, [string, string]> = {
+  half_wait_turn: ["等待永续和指数同时回转", "Waiting for both prices to turn"],
+  half_passed: [
+    "价格已回转过半，本根跳过",
+    "Reversal beyond halfway · skipped",
+  ],
   waiting_volume: ["等待放量", "Waiting for volume"],
   volume_unavailable: ["缺少量能基准", "Volume baseline unavailable"],
   both_extremes: ["双向突破，跳过", "Both extremes broken · skipped"],
