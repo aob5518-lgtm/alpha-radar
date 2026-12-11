@@ -9,6 +9,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import NAMESPACE_URL, UUID, uuid5
 
+import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,14 +24,15 @@ from alpha_radar.event_simulator.rules import CENT, SimulationStats, day_budget,
 from alpha_radar.event_simulator.schemas import SimulationSettings
 from alpha_radar.event_simulator.service import open_bet, process_tick
 from alpha_radar.market_data.models import MarketInstrument
+from alpha_radar.signal_broadcast.publisher import prepare_opened, publish_qualified
 
 from . import account
 from .models import ShockRequest
 from .protection import Ticket
-from .rules import VERSION, Alert, Snapshot, Tick, instant
+from .rules import INDEX_SOURCE, SETTLEMENT_VERSION, VERSION, Alert, Snapshot, Tick, instant
 
-SOURCE = "binance_public_index_target_second"
 LIVE = ("requested", "opened")
+logger = structlog.get_logger(__name__)
 
 
 async def reserve(
@@ -180,7 +182,9 @@ async def reserve(
     return reason == "requested"
 
 
-async def mark(db: AsyncSession, order: ShockRequest, tick: Tick | None, ms: int) -> None:
+async def mark(
+    db: AsyncSession, order: ShockRequest, tick: Tick | None, ms: int
+) -> EventShadowSignal | None:
     from alpha_radar.event_simulator.models import SimulationSession
 
     data: dict[str, Any] = dict(order.evidence)
@@ -189,7 +193,7 @@ async def mark(db: AsyncSession, order: ShockRequest, tick: Tick | None, ms: int
     assert run is not None
     if order.status == "requested" and tick is None:
         order.status = "missing_open"
-        return
+        return None
     if tick:
         data["opening" if order.status == "requested" else "closing"] = {
             "price": str(tick.price),
@@ -229,7 +233,7 @@ async def mark(db: AsyncSession, order: ShockRequest, tick: Tick | None, ms: int
             symbol=a.symbol,
             horizon_minutes=a.horizon,
             version=VERSION,
-            settlement_version="shock-index-second-v1",
+            settlement_version=SETTLEMENT_VERSION,
             direction=a.direction,
             score=0,
             episode_at=instant(a.bucket),
@@ -237,8 +241,8 @@ async def mark(db: AsyncSession, order: ShockRequest, tick: Tick | None, ms: int
             generated_at=order.at,
             expires_at=order.expiry,
             reference_price=tick.price,
-            reference_source=SOURCE,
-            settlement_source=SOURCE,
+            reference_source=INDEX_SOURCE,
+            settlement_source=INDEX_SOURCE,
             assessment={
                 **assessment.model_dump(mode="json"),
                 "profit_ticket": data["ticket"],
@@ -278,6 +282,7 @@ async def mark(db: AsyncSession, order: ShockRequest, tick: Tick | None, ms: int
             )
         )
         order.status = "opened"
+        return signal if data["route"] == "paper" else None
     else:
         signal = await db.get(EventShadowSignal, order.id)
         assert signal is not None
@@ -294,6 +299,7 @@ async def mark(db: AsyncSession, order: ShockRequest, tick: Tick | None, ms: int
         signal.result, signal.settled_at = result, instant(ms)
         signal.settled_price = tick.price if tick else None
         order.status = result if tick else "missing_expiry"
+        return None
 
 
 async def touch(db: AsyncSession, symbol: str, tick: Tick | None, ms: int) -> int:
@@ -307,6 +313,7 @@ async def touch(db: AsyncSession, symbol: str, tick: Tick | None, ms: int) -> in
         )
     )
     settled = False
+    paper_opens: list[EventShadowSignal] = []
     for row in rows:
         target = round(
             utc(row.target if row.status == "requested" else row.expiry).timestamp() * 1000
@@ -321,10 +328,21 @@ async def touch(db: AsyncSession, symbol: str, tick: Tick | None, ms: int) -> in
         )
         if missing or matching:
             settled |= row.status == "opened"
-            await mark(db, row, None if missing else tick, ms)
+            opened = await mark(db, row, None if missing else tick, ms)
+            if opened is not None:
+                paper_opens.append(opened)
+    events = prepare_opened(paper_opens, instant(ms), shock_paper=True) if paper_opens else ()
     if settled:
         await db.flush()
         await process_tick(db, at=instant(ms), ordinary_enabled=True)
     else:
         await db.commit()
+    # process_tick also commits. Only release the immutable events after either commit succeeds.
+    if events:
+        try:
+            await publish_qualified(events)
+        except Exception as error:
+            await logger.awarning(
+                "signal_broadcast_publish_failed", error_type=type(error).__name__
+            )
     return sum(row.status in LIVE for row in rows)

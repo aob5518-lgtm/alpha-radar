@@ -10,6 +10,8 @@ from alpha_radar.event_contracts.shadow_strategy import Candle, continuous, rsi_
 from alpha_radar.event_contracts.strategy import Bar
 
 VERSION = "event-shock-tip-shadow-v1"
+INDEX_SOURCE = "binance_public_index_target_second"
+SETTLEMENT_VERSION = "shock-index-second-v1"
 HALF_ENTRY = "shock-half-reversal-10m-v1"
 HORIZONS = {5: 10, 15: 30}
 ALL_HORIZONS = {**HORIZONS, 30: 60, 240: 1440}

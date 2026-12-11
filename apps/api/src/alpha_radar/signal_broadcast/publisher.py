@@ -13,6 +13,7 @@ from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_rules import FRESHNESS
 from alpha_radar.event_contracts.strategy import utc
 from alpha_radar.event_simulator.rules import frozen_assessment
+from alpha_radar.shock_shadow import rules as shock_rules
 from alpha_radar.signal_broadcast.hub import CHANNEL
 from alpha_radar.signal_broadcast.schemas import (
     BroadcastEvent,
@@ -25,13 +26,24 @@ logger = structlog.get_logger(__name__)
 
 
 def opened_message(
-    signal: EventShadowSignal, settings: Settings, now: datetime
+    signal: EventShadowSignal, settings: Settings, now: datetime, *, shock_paper: bool = False
 ) -> SignalMessage | None:
     """Map a normal opening decision; caller owns the complete account risk gate."""
+    if shock_paper:
+        if (
+            signal.version != shock_rules.VERSION
+            or signal.settlement_version != shock_rules.SETTLEMENT_VERSION
+            or signal.reference_source != shock_rules.INDEX_SOURCE
+            or signal.settlement_source != shock_rules.INDEX_SOURCE
+            or signal.direction not in ("higher", "lower")
+            or utc(signal.confirmed_at) > utc(signal.generated_at)
+        ):
+            return None
+    elif frozen_assessment(signal) is None:
+        return None
     deadline = min(utc(signal.expires_at), utc(signal.confirmed_at) + FRESHNESS)
     if (
-        frozen_assessment(signal) is None
-        or signal.symbol not in ("BTCUSDT", "ETHUSDT")
+        signal.symbol not in ("BTCUSDT", "ETHUSDT")
         or signal.horizon_minutes not in (10, 30)
         or signal.result != "pending"
         or not utc(signal.generated_at) <= now < deadline
@@ -55,7 +67,7 @@ def opened_message(
 
 
 def prepare_opened(
-    signals: list[EventShadowSignal], qualified_at: datetime
+    signals: list[EventShadowSignal], qualified_at: datetime, *, shock_paper: bool = False
 ) -> tuple[BroadcastEvent, ...]:
     """Copy ORM state before commit; the publisher must never access the shared session."""
     settings = get_settings()
@@ -64,7 +76,7 @@ def prepare_opened(
     events: list[BroadcastEvent] = []
     for signal in signals:
         try:
-            message = opened_message(signal, settings, qualified_at)
+            message = opened_message(signal, settings, qualified_at, shock_paper=shock_paper)
             if message is not None:
                 events.append(
                     BroadcastEvent(

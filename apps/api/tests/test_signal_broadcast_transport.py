@@ -4,20 +4,36 @@ import os
 import socket
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from time import perf_counter
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
 import uvicorn
 from fastapi import FastAPI
 from redis.asyncio import Redis
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 from alpha_radar.api.v1.signal_broadcast import router
+from alpha_radar.assets.seed import seed_assets
 from alpha_radar.config import get_settings
+from alpha_radar.event_contracts.service import seed_indices
+from alpha_radar.event_simulator.models import SimulationBet
+from alpha_radar.event_simulator.repository import SimulatorRepository
+from alpha_radar.event_simulator.schemas import SimulationSettings
+from alpha_radar.event_simulator.service import build_run
+from alpha_radar.market_data.seed import seed_market_instruments
+from alpha_radar.shock_shadow.formal import reserve, touch
+from alpha_radar.shock_shadow.rules import Tick, instant
 from alpha_radar.signal_broadcast.hub import CHANNEL, BroadcastHub
+from alpha_radar.signal_broadcast.schemas import SignalMessage
+from test_shock_shadow import candidate, snapshot
 from test_signal_broadcast import TOKEN, configuration, event
 
 
@@ -188,6 +204,49 @@ async def test_real_redis_relay_fanout_without_replay(monkeypatch: pytest.Monkey
             async with connect(url, additional_headers=headers) as recovered:
                 with pytest.raises(TimeoutError):
                     await asyncio.wait_for(recovered.recv(), 0.02)
+    finally:
+        await hub.stop()
+        get_settings.cache_clear()
+
+
+async def test_funded_shock_open_reaches_authenticated_socket(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    redis_url = os.environ.get("SIGNAL_BROADCAST_TEST_REDIS_URL")
+    if not redis_url:
+        pytest.skip("Requires a disposable Redis instance")
+    monkeypatch.setattr(SimulatorRepository, "lock", AsyncMock())
+    await seed_assets(session)
+    await seed_market_instruments(session)
+    await seed_indices(session)
+    session.add(build_run(SimulationSettings(), datetime.now(UTC) - timedelta(minutes=1), "strong"))
+    await session.commit()
+    setup(monkeypatch)
+    monkeypatch.setenv("REDIS_URL", redis_url)
+    get_settings.cache_clear()
+    hub = BroadcastHub(get_settings())
+    hub.start()
+    try:
+        await asyncio.wait_for(hub.ready.wait(), 3)
+        async with (
+            server(hub) as url,
+            connect(url, additional_headers={"Authorization": f"Bearer {TOKEN}"}) as ws,
+        ):
+            await asyncio.sleep(0.01)
+            ms = int(datetime.now(UTC).timestamp() * 1000)
+            a = replace(candidate(), close_ms=ms, bucket=ms - 60_000)
+            assert await reserve(session, a, snapshot(a, ms), ms)
+            target = (ms // 1000 + 1) * 1000
+            await asyncio.sleep(max(0, instant(target).timestamp() - datetime.now(UTC).timestamp()))
+            tick = Tick(Decimal("103.25"), target, target)
+            await touch(session, a.symbol, tick, target)
+            msg = SignalMessage.model_validate_json(await asyncio.wait_for(ws.recv(), 3))
+            bet = await session.scalar(select(SimulationBet))
+            assert bet and msg.data.id == bet.event_signal_id.hex
+            assert msg.data.reference_price == "103.25" and msg.data.score == "0"
+            await touch(session, a.symbol, tick, target)
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(ws.recv(), 0.1)
     finally:
         await hub.stop()
         get_settings.cache_clear()
