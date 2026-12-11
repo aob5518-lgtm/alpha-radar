@@ -21,3 +21,4 @@ pnpm-debug.log*
 .idea/
 .vscode/
 tools/mac-companion/.build/
+.env.signal-broadcast

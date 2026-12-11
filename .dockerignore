@@ -1,5 +1,6 @@
 .git
 .env
+.env.signal-broadcast
 .venv
 **/__pycache__
 **/.pytest_cache

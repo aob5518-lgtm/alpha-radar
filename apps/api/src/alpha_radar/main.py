@@ -11,6 +11,7 @@ from alpha_radar.db.session import engine
 from alpha_radar.errors import register_error_handlers
 from alpha_radar.logging import configure_logging
 from alpha_radar.middleware import request_logging_middleware
+from alpha_radar.signal_broadcast.hub import BroadcastHub
 
 settings = get_settings()
 configure_logging(settings.log_level)
@@ -19,6 +20,11 @@ logger = structlog.get_logger(__name__)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    current_settings = get_settings()
+    hub = BroadcastHub(current_settings) if current_settings.signal_broadcast_enabled else None
+    _app.state.signal_broadcast = hub
+    if hub:
+        hub.start()
     await logger.ainfo("application_started", environment=settings.app_env)
     from alpha_radar.shock_shadow.live import supervise
 
@@ -33,6 +39,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if task:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+        if hub:
+            await hub.stop()
         await engine.dispose()
     await logger.ainfo("application_stopped")
 
