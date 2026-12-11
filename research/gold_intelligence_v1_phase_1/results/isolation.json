@@ -1,0 +1,54 @@
+{
+  "baseline_merge_sha": "afafd9067c297efec552bc6f8efdcfd0b96b064a",
+  "checked_code_commit": "c480e1090cd9acd448e023c1b0301b8c70b6c3b5",
+  "protected_objects": {
+    "apps": {
+      "baseline_git_object": "4b46fdcdac9d67924676b0116ffceb1073651f2b",
+      "branch_git_object": "4b46fdcdac9d67924676b0116ffceb1073651f2b",
+      "identical": true
+    },
+    "packages": {
+      "baseline_git_object": "340d0b67247b5894dc0126c179470fd8c3e36705",
+      "branch_git_object": "340d0b67247b5894dc0126c179470fd8c3e36705",
+      "identical": true
+    },
+    "infra": {
+      "baseline_git_object": "7008e18a6bbd76221ab9ab7c86ab77d8f5cb9819",
+      "branch_git_object": "7008e18a6bbd76221ab9ab7c86ab77d8f5cb9819",
+      "identical": true
+    },
+    "compose.yaml": {
+      "baseline_git_object": "12a77fd457d208e16ec89215c323c502335adc6a",
+      "branch_git_object": "12a77fd457d208e16ec89215c323c502335adc6a",
+      "identical": true
+    },
+    ".github/workflows/ci.yml": {
+      "baseline_git_object": "a2cbc816788c2a3d7d373b7edf869399109b3910",
+      "branch_git_object": "a2cbc816788c2a3d7d373b7edf869399109b3910",
+      "identical": true
+    },
+    ".github/workflows/gold-research.yml": {
+      "baseline_git_object": "7f52b44b2199f58f99fbbeb0f90f0707a012808f",
+      "branch_git_object": "7f52b44b2199f58f99fbbeb0f90f0707a012808f",
+      "identical": true
+    },
+    "research/gold_intelligence_v1/evidence": {
+      "baseline_git_object": "cce928b76620dfabff4fbcad2c837aa508db3a20",
+      "branch_git_object": "cce928b76620dfabff4fbcad2c837aa508db3a20",
+      "identical": true
+    },
+    "docs/GOLD_INTELLIGENCE_V1_PHASE_0.md": {
+      "baseline_git_object": "f40276c221bf160798af2e2cd65fdde639c888b7",
+      "branch_git_object": "f40276c221bf160798af2e2cd65fdde639c888b7",
+      "identical": true
+    },
+    "research/gold_intelligence_v1/SOURCES.md": {
+      "baseline_git_object": "d1af37466836ae6945f60ad8d0ea37f1ea8c8280",
+      "branch_git_object": "d1af37466836ae6945f60ad8d0ea37f1ea8c8280",
+      "identical": true
+    }
+  },
+  "phase0_only_code_change": "timestamp normalizes aware offsets with astimezone(UTC); original evidence unchanged",
+  "production_commands_or_hosts_used": false,
+  "new_schema_api_changes": false
+}

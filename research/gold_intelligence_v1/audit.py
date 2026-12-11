@@ -42,7 +42,9 @@ def utc(ts: int) -> str:
 
 def timestamp(value: str) -> int:
     if "-" in value:
-        return int(datetime.fromisoformat(value).replace(tzinfo=UTC).timestamp() * 1000)
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        normalized = parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+        return int(normalized.timestamp() * 1000)
     number = int(value)
     if not 1_500_000_000_000 <= number < 4_000_000_000_000:
         raise ValueError("Expected UTC milliseconds in research date range")
