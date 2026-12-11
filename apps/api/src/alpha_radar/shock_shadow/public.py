@@ -86,6 +86,40 @@ def decimal_price(raw: Any) -> Decimal:
     return value
 
 
+def closed_minute(symbol: str, data: dict[str, Any], received: int) -> Candle | None:
+    k = data["k"]
+    start = int(k["t"])
+    if (
+        data["s"] != symbol
+        or k["s"] != symbol
+        or data["e"] != "kline"
+        or k["i"] != "1m"
+        or type(k["x"]) is not bool
+        or type(data["E"]) is not int
+        or start % M
+        or int(k["T"]) + 1 != start + M
+        or data["E"] > received + FRESH_MS
+    ):
+        raise ValueError("invalid_closed_minute")
+    if not k["x"]:
+        return None
+    if received < start + M - 1 or data["E"] < start + M - 1:
+        raise ValueError("future_closed_minute")
+    o, h, low, close = (decimal_price(k[key]) for key in ("o", "h", "l", "c"))
+    volume = Decimal(k["v"])
+    if not volume.is_finite() or volume < 0 or not low <= min(o, close) <= max(o, close) <= h:
+        raise ValueError("invalid_closed_ohlcv")
+    return Candle(
+        instant(start),
+        instant(start + M),
+        float(o),
+        float(h),
+        float(low),
+        float(close),
+        float(volume),
+    )
+
+
 @dataclass
 class Quotes:
     index: Tick | None = None

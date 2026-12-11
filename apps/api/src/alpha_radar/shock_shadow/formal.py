@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import asdict
 from datetime import timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 import structlog
@@ -27,12 +27,90 @@ from alpha_radar.market_data.models import MarketInstrument
 from alpha_radar.signal_broadcast.publisher import prepare_opened, publish_qualified
 
 from . import account
+from .horizon_entry import Candidate
+from .horizon_policy import ENTRY_RULES, PULLBACK
 from .models import ShockRequest
 from .protection import Ticket
-from .rules import INDEX_SOURCE, SETTLEMENT_VERSION, VERSION, Alert, Snapshot, Tick, instant
+from .rules import ASSETS, INDEX_SOURCE, SETTLEMENT_VERSION, VERSION, Alert, Snapshot, Tick, instant
 
 LIVE = ("requested", "opened")
 logger = structlog.get_logger(__name__)
+
+
+async def interrupt_setups(db: AsyncSession, observed: int) -> int:
+    await SimulatorRepository(db).lock()
+    rows = list(await db.scalars(select(ShockRequest).where(ShockRequest.status == "setup")))
+    count = 0
+    for row in rows:
+        alert = row.evidence.get("alert")
+        if (
+            not isinstance(alert, dict)
+            or cast(dict[str, object], alert).get("entry_rule") not in ENTRY_RULES
+        ):
+            continue
+        row.status = "restart_gap"
+        row.evidence = dict(row.evidence, interrupted_at=instant(observed).isoformat())
+        count += 1
+    await db.commit()
+    return count
+
+
+async def record_candidate(db: AsyncSession, candidate: Candidate, observed: int) -> None:
+    repo = SimulatorRepository(db)
+    await repo.lock()
+    run = await repo.current()
+    identity = uuid5(NAMESPACE_URL, candidate.key)
+    if run is None:
+        return
+    row = await db.get(ShockRequest, identity)
+    if row and (row.session_id != run.id or row.status != "setup"):
+        return
+    at = instant(observed)
+    alert: dict[str, object] = dict(
+        asset=ASSETS[candidate.symbol],
+        symbol=candidate.symbol,
+        horizon=candidate.horizon,
+        period=candidate.period,
+        bucket=candidate.bucket,
+        close_ms=candidate.confirm_ms,
+        direction=candidate.direction,
+        tip=candidate.tip,
+        index_tip=None,
+        band=candidate.atr,
+        multiple=candidate.multiple,
+        rsi=candidate.rsi,
+        close=candidate.close,
+        index_close=None,
+        entry_rule=candidate.rule,
+    )
+    evidence: dict[str, object] = dict(
+        alert=alert,
+        strategy=candidate.evidence(),
+        route="not_requested",
+        request_basis="not_requested",
+        first_observed_at=(row.evidence.get("first_observed_at") if row else None)
+        or candidate.context["first_observed_at"],
+        updated_at=at.isoformat(),
+    )
+    target = instant((observed // 1000 + 1) * 1000)
+    if row:
+        row.status, row.evidence = candidate.phase, evidence
+    else:
+        db.add(
+            ShockRequest(
+                id=identity,
+                session_id=run.id,
+                asset_id=UUID(ASSETS[candidate.symbol]),
+                symbol=candidate.symbol,
+                horizon=candidate.horizon,
+                status=candidate.phase,
+                at=at,
+                target=target,
+                expiry=target + timedelta(minutes=candidate.horizon),
+                evidence=evidence,
+            )
+        )
+    await db.commit()
 
 
 async def reserve(
@@ -42,12 +120,22 @@ async def reserve(
     ms: int,
     *,
     refresh: Callable[[], tuple[int, Snapshot | None]] | None = None,
+    strategy: dict[str, object] | None = None,
 ) -> bool:
     repo = SimulatorRepository(db)
     await repo.lock()
     run = await repo.current()
     identity = uuid5(NAMESPACE_URL, alert.key)
-    if not run or await db.get(ShockRequest, identity):
+    prior = await db.get(ShockRequest, identity)
+    if (
+        not run
+        or prior
+        and (
+            prior.session_id != run.id
+            or prior.status != "setup"
+            or alert.entry_rule not in ENTRY_RULES
+        )
+    ):
         return False
     now = instant(ms)
     target = instant((ms // 1000 + 1) * 1000)
@@ -159,25 +247,42 @@ async def reserve(
         settings=settings.model_dump(mode="json"),
         episode=str(episode.id) if route == "automatic" and episode else None,
     )
+    if strategy is not None:
+        evidence["strategy"] = strategy
+        evidence["first_observed_at"] = (
+            prior.evidence.get("first_observed_at") if prior else None
+        ) or strategy.get("first_observed_at")
+        evidence["request_basis"] = (
+            "recorded_research_request" if reason == "requested" else "not_requested"
+        )
     if snapshot:
         evidence["request_quotes"] = {
             k: dict(price=str(v.price), received=v.received, event=v.event)
             for k, v in (("index", snapshot.index), ("perp", snapshot.perp))
         }
-    db.add(
-        ShockRequest(
-            id=identity,
-            session_id=run.id,
-            asset_id=UUID(alert.asset),
-            symbol=alert.symbol,
-            horizon=alert.horizon,
-            status=reason,
-            at=now,
-            target=target,
-            expiry=target + timedelta(minutes=alert.horizon),
-            evidence=evidence,
+    if prior:
+        prior.status, prior.at, prior.target, prior.expiry, prior.evidence = (
+            reason,
+            now,
+            target,
+            target + timedelta(minutes=alert.horizon),
+            evidence,
         )
-    )
+    else:
+        db.add(
+            ShockRequest(
+                id=identity,
+                session_id=run.id,
+                asset_id=UUID(alert.asset),
+                symbol=alert.symbol,
+                horizon=alert.horizon,
+                status=reason,
+                at=now,
+                target=target,
+                expiry=target + timedelta(minutes=alert.horizon),
+                evidence=evidence,
+            )
+        )
     await db.commit()
     return reason == "requested"
 
@@ -223,7 +328,11 @@ async def mark(
             as_of=instant(a.close_ms),
             episode_at=instant(a.bucket),
             features={"volume_multiple": a.multiple, "rsi": a.rsi},
-            evidence={"volume_climax": True, "rsi_extreme": True},
+            evidence=(
+                {"trend_pullback": True, "trend_alignment": True}
+                if a.entry_rule == PULLBACK
+                else {"volume_climax": True, "rsi_extreme": True}
+            ),
         )
         signal = EventShadowSignal(
             id=order.id,
@@ -247,6 +356,7 @@ async def mark(
                 **assessment.model_dump(mode="json"),
                 "profit_ticket": data["ticket"],
                 "entry_rule": a.entry_rule,
+                "strategy": data.get("strategy", {}),
             },
             result="pending",
         )
@@ -255,6 +365,7 @@ async def mark(
         settings = SimulationSettings.model_validate(data["settings"])
         if data["route"] == "paper":
             bet = open_bet(run, settings, signal, assessment, utc(order.at))
+            bet.assessment = dict(signal.assessment)
             bet.virtual_stake = Decimal(data["stake"])
             bet.risk_version = "shock-profit-protection-v1"
             db.add(bet)

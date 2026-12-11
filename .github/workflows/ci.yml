@@ -100,6 +100,8 @@ jobs:
         run: docker compose exec -T -e EVIDENCE_OBSERVER_DISPOSABLE_TEST=1 api python -m alpha_radar.event_evidence_observer.integration_verify
       - name: Verify extended horizons on the disposable PostgreSQL ledger
         run: docker compose exec -T api python -c 'import asyncio; from alpha_radar.event_simulator.integration_verify import verify_extended; asyncio.run(verify_extended())'
+      - name: Verify horizon entries and versioned totals on disposable PostgreSQL
+        run: docker compose exec -T -e HORIZON_PAPER_VERIFY_DISPOSABLE=true -e EVENT_SHOCK_PAPER_ENABLED=true api python -m alpha_radar.shock_shadow.integration_verify
       - name: Show Compose logs on failure
         if: failure()
         run: docker compose logs

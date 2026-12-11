@@ -85,6 +85,8 @@ are retained for archive and release rollback. See
 
 模拟开仓的订阅协议、运行范围和部署核验见[信号广播 V1](SIGNAL_BROADCAST_V1.md)。
 
+当前10m/30m入场规则见[分周期正式模拟V1](EVENT_HORIZON_PAPER_V1.md)。在既有API行情循环内使用闭合1m聚合，复用原模拟账户与JSON证据，没有新增服务或表结构。
+
 ## Sources domain
 
 `alpha_radar.sources` is the first real-intelligence ingestion boundary. Typed adapters normalize
