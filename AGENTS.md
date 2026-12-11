@@ -332,3 +332,10 @@ A task is complete only when:
 - acceptance criteria are satisfied
 
 Always provide a concise completion report.
+
+## 22. 云端与 Mac 同步发布
+
+- Alpha Radar 每次更新、部署或启动都覆盖云端正式模拟和 Mac 本地实例。在同一次操作中选定一个 Git 发布版本，让两端的 Web、API 和相关 worker 都运行该版本。已经运行目标版本的一端可原地验收。
+- Mac 使用独立持久数据库和缓存，测试账本与云端正式模拟账本分别保存。数据库放在持久目录或持久卷中。本地仅绑定回环地址，使用本地配置和凭据。
+- 两端分别核实实际运行版本、数据库与 Redis 就绪状态、worker 状态，以及 `/event-contracts` 页面通过自身入口取得的实时监控和模拟账户数据。记录行情来源、最近扫描时间和账户状态。
+- 完成报告列出两端版本、访问地址和业务验收结果。任一端故障时，报告具体阻塞与已恢复的部分，并保留可用端和回滚版本。
