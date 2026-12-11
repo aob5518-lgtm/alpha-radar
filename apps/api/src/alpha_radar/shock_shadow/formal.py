@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import asdict
 from datetime import timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 import structlog
@@ -43,7 +43,10 @@ async def interrupt_setups(db: AsyncSession, observed: int) -> int:
     count = 0
     for row in rows:
         alert = row.evidence.get("alert")
-        if not isinstance(alert, dict) or alert.get("entry_rule") not in ENTRY_RULES:
+        if (
+            not isinstance(alert, dict)
+            or cast(dict[str, object], alert).get("entry_rule") not in ENTRY_RULES
+        ):
             continue
         row.status = "restart_gap"
         row.evidence = dict(row.evidence, interrupted_at=instant(observed).isoformat())
