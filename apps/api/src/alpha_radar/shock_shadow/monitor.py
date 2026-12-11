@@ -1,19 +1,22 @@
 """Read-only views of the live scanner and committed paper decisions."""
 
 from datetime import datetime, timedelta
+from decimal import Decimal
 from typing import Literal, cast
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import BaseModel, ValidationError
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.config import get_settings
 from alpha_radar.event_contracts.shadow_strategy import Candle, rsi_series
 from alpha_radar.event_contracts.strategy import utc
 
+from .horizon_policy import PULLBACK, REVERSAL
+from .horizon_policy import VERSION as HORIZON_VERSION
 from .models import ShockRequest
 from .rules import ALL_HORIZONS, ASSETS, VERSION, VOLUME_MULTIPLE, M, instant
 
@@ -43,6 +46,8 @@ class ScanSlot(BaseModel):
     rsi: float
     reason: str
     notice: VolumeNotice | None = None
+    strategy: str = VERSION
+    environment: str | None = None
 
 
 def describe(
@@ -107,6 +112,7 @@ def describe(
 class ScanFrame(BaseModel):
     scan_ms: int
     slots: list[ScanSlot]
+    version: str = VERSION
 
 
 class EventEvidence(BaseModel):
@@ -114,6 +120,7 @@ class EventEvidence(BaseModel):
     direction: str
     multiple: float
     rsi: float
+    entry_rule: str = VERSION
 
 
 class PaperEvent(BaseModel):
@@ -127,14 +134,28 @@ class PaperEvent(BaseModel):
     route: str
     multiple: float
     rsi: float
+    strategy: str = VERSION
+
+
+class MethodTotals(BaseModel):
+    strategy: str
+    horizon: int
+    total: int = 0
+    win: int = 0
+    loss: int = 0
+    pending: int = 0
+    void: int = 0
+    net_pnl: Decimal = Decimal(0)
+    win_rate: Decimal | None = None
 
 
 class ShockBoard(BaseModel):
-    version: str = VERSION
+    version: str = HORIZON_VERSION
     scan_at: datetime | None = None
     slots: list[ScanSlot] = []
     recent: list[PaperEvent] = []
     warnings: list[VolumeNotice] = []
+    strategies: list[MethodTotals] = []
 
 
 async def board(
@@ -143,6 +164,7 @@ async def board(
     result = ShockBoard()
     if session_id is None:
         return result
+    result.strategies = await method_totals(db, session_id)
     rows = await db.scalars(
         select(ShockRequest)
         .where(
@@ -169,6 +191,7 @@ async def board(
                 route=str(row.evidence["route"]),
                 multiple=a.multiple,
                 rsi=a.rsi,
+                strategy=a.entry_rule,
             )
         )
         if row.status in ("requested", "opened", "win", "loss", "tie", "missing_expiry"):
@@ -179,6 +202,7 @@ async def board(
             frame = ScanFrame.model_validate_json(raw)
             if timedelta(0) <= now - instant(frame.scan_ms) < timedelta(seconds=90):
                 result.scan_at = instant(frame.scan_ms)
+                result.version = frame.version
                 result.slots = frame.slots
                 result.warnings = [
                     s.notice
@@ -190,6 +214,47 @@ async def board(
     except (RedisError, ValidationError):
         pass
     return result
+
+
+async def method_totals(db: AsyncSession, session_id: UUID) -> list[MethodTotals]:
+    from alpha_radar.event_simulator.models import SimulationBet
+
+    method = SimulationBet.assessment["entry_rule"].as_string()
+    rows = await db.execute(
+        select(
+            method,
+            func.count(),
+            func.sum(case((SimulationBet.status == "win", 1), else_=0)),
+            func.sum(case((SimulationBet.status == "loss", 1), else_=0)),
+            func.sum(case((SimulationBet.status == "active", 1), else_=0)),
+            func.sum(case((SimulationBet.status == "void", 1), else_=0)),
+            func.coalesce(func.sum(SimulationBet.net_pnl), 0),
+        )
+        .where(
+            SimulationBet.simulation_session_id == session_id,
+            method.in_((REVERSAL, PULLBACK)),
+        )
+        .group_by(method)
+    )
+    values = {
+        name: MethodTotals(strategy=name, horizon=h) for name, h in ((REVERSAL, 10), (PULLBACK, 30))
+    }
+    for row in rows:
+        name, total, win, loss, pending, void, pnl = cast(
+            tuple[str, int, int, int, int, int, Decimal], tuple(row)
+        )
+        values[name] = MethodTotals(
+            strategy=name,
+            horizon=values[name].horizon,
+            total=total,
+            win=win,
+            loss=loss,
+            pending=pending,
+            void=void,
+            net_pnl=pnl,
+            win_rate=Decimal(win) / Decimal(win + loss) if win + loss else None,
+        )
+    return list(values.values())
 
 
 def paper_route(assessment: dict[str, object]) -> Literal["paper", "shadow"] | None:

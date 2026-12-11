@@ -166,7 +166,7 @@ export function PaperOrderHistory({
                         {item.direction === "higher"
                           ? t("涨", "Higher")
                           : t("跌", "Lower")}{" "}
-                        · {item.score || t("放量反转", "Volume reversal")}
+                        · {item.score || t("规则信号", "Rule-based signal")}
                       </td>
                       <td className="p-2">
                         {price(item.reference_price)} →{" "}

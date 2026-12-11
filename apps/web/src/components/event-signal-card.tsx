@@ -18,6 +18,18 @@ export function EventSignalCard({
   const zh = locale === "zh-CN";
   const up = signal.direction === "higher";
   const expired = Date.parse(signal.expires_at) <= now;
+  const method =
+    signal.entry_rule === "horizon-pullback-30m-v1"
+      ? zh
+        ? "趋势回踩"
+        : "Trend pullback"
+      : signal.entry_rule === "horizon-reversal-10m-v1"
+        ? zh
+          ? "衰竭反转"
+          : "Exhaustion reversal"
+        : zh
+          ? "放量反转"
+          : "Volume reversal";
   return (
     <article
       id={(popup ? "popup-" : "signal-") + signal.signal_id}
@@ -38,15 +50,7 @@ export function EventSignalCard({
         <dd className="text-right font-semibold">
           {signal.horizon_minutes} {zh ? "分钟" : "min"}
         </dd>
-        <dt>
-          {signal.route
-            ? zh
-              ? "放量反转"
-              : "Volume reversal"
-            : zh
-              ? "证据评分"
-              : "Evidence score"}
-        </dt>
+        <dt>{signal.route ? method : zh ? "证据评分" : "Evidence score"}</dt>
         <dd className="text-right font-semibold">
           {signal.route === "paper"
             ? zh

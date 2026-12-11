@@ -1,9 +1,10 @@
-"""Market input for the formal paper account in the existing API process."""
+"""One public connection for causal horizon entries and the existing paper ledger."""
 
 import asyncio
 import json
 import time
 from collections import Counter
+from dataclasses import replace
 from typing import Any
 
 import httpx
@@ -16,14 +17,14 @@ from alpha_radar.config import get_settings
 from alpha_radar.db.session import async_session_factory
 from alpha_radar.event_evidence_observer.protocol import TIME_URL
 
-from .formal import reserve, touch
-from .half_entry import WIDTH, HalfEntry, Update
-from .monitor import HEALTH_KEY
-from .public import STREAM, Candles, Quotes, decode
-from .rules import ASSETS, WARMUP, Alert, M
+from .formal import interrupt_setups, record_candidate, reserve, touch
+from .horizon_entry import Candidate, HorizonEntry
+from .horizon_policy import POLICY, VERSION
+from .monitor import HEALTH_KEY, ScanSlot
+from .public import STREAM, Candles, Quotes, closed_minute, decode
+from .rules import ALL_HORIZONS, ASSETS, MAX_DECISION_MS, M
 
-FORMAL_STREAM = STREAM + "".join(f"/{s.lower()}@kline_5m" for s in ASSETS)
-
+FORMAL_STREAM = STREAM
 logger = structlog.get_logger(__name__)
 
 
@@ -32,9 +33,12 @@ def clock() -> int:
 
 
 async def stream() -> None:
+    async with async_session_factory() as db:
+        await interrupt_setups(db, clock())
     quotes = {s: Quotes() for s in ASSETS}
-    half = {s: HalfEntry(s) for s in ASSETS}
-    entries: asyncio.Queue[Alert] = asyncio.Queue(maxsize=len(ASSETS))
+    engines = {s: HorizonEntry(s) for s in ASSETS}
+    changed = {s: asyncio.Event() for s in ASSETS}
+    entries: asyncio.Queue[Candidate] = asyncio.Queue(maxsize=16)
     counts: Counter[str] = Counter()
     clock_offset = time.time() - time.monotonic()
 
@@ -70,93 +74,125 @@ async def stream() -> None:
                     raw = await asyncio.wait_for(ws.recv(), timeout=10)
                     ms = now()
                     symbol, payload = decode(raw)
-                    if payload["stream"] == f"{symbol.lower()}@kline_5m":
-                        half[symbol].trade(Update.parse(symbol, payload["data"], ms))
-                        continue
                     tick = quotes[symbol].consume(symbol, payload, ms)
                     if tick:
                         counts[symbol] += 1
-                        entry = half[symbol].observe(tick, ms)
-                        if entry:
-                            entries.put_nowait(entry)
+                        changed[symbol].set()
                         if pending:
-                            async with updates:
-                                async with async_session_factory() as db:
-                                    pending = await touch(db, symbol, tick, ms)
+                            async with updates, async_session_factory() as db:
+                                pending = await touch(db, symbol, tick, ms)
+                    elif payload["stream"] == f"{symbol.lower()}@kline_1m":
+                        candle = closed_minute(symbol, payload["data"], ms)
+                        if candle:
+                            close_ms = int(candle.closed.timestamp() * 1000)
+                            if close_ms > ms:
+                                await asyncio.sleep((close_ms - ms) / 1000)
+                            for candidate in engines[symbol].push(candle, now()):
+                                entries.put_nowait(candidate)
 
             async def submit() -> None:
                 nonlocal pending
                 while True:
-                    entry = await entries.get()
-                    tracker = half[entry.symbol]
-                    async with updates, async_session_factory() as db:
-                        if await reserve(
-                            db,
-                            entry,
-                            tracker.snapshot(),
-                            now(),
-                            refresh=lambda t=tracker: (now(), t.snapshot()),
-                        ):
-                            pending += 1
+                    candidate = await entries.get()
+                    try:
+                        if candidate.phase != "entry":
+                            async with updates, async_session_factory() as db:
+                                await record_candidate(db, candidate, now())
+                            continue
+                        market = quotes[candidate.symbol]
+                        deadline = candidate.confirm_ms + MAX_DECISION_MS
+                        while now() < deadline:
+                            snapshot = market.snapshot()
+                            if (
+                                snapshot
+                                and snapshot.reason(candidate.alert(snapshot), now()) != "quote_gap"
+                            ):
+                                break
+                            changed[candidate.symbol].clear()
+                            try:
+                                await asyncio.wait_for(changed[candidate.symbol].wait(), 0.25)
+                            except TimeoutError:
+                                pass
+                        async with updates, async_session_factory() as db:
+                            snapshot = market.snapshot()
+                            if snapshot is None:
+                                await record_candidate(
+                                    db, replace(candidate, phase="quote_gap"), now()
+                                )
+                            elif await reserve(
+                                db,
+                                candidate.alert(snapshot),
+                                snapshot,
+                                now(),
+                                refresh=lambda q=market: (now(), q.snapshot()),
+                                strategy=candidate.evidence(),
+                            ):
+                                pending += 1
+                    finally:
+                        entries.task_done()
 
             async def warm() -> None:
                 while True:
-                    bucket = now() // WIDTH * WIDTH
-                    for symbol, tracker in half.items():
-                        if (
-                            tracker.final
-                            and tracker.final.start + WIDTH == bucket
-                            and (
-                                not tracker.history
-                                or tracker.history[-1].closed != tracker.final.candle.closed
+                    for symbol, engine in engines.items():
+                        if not engine.ready:
+                            end = now() // M * M
+                            rows = await source.trades(symbol, 1, end, POLICY.history_minutes)
+                            engine.seed(rows, now())
+                            await logger.ainfo(
+                                "horizon_warmup_ready", symbol=symbol, version=VERSION
                             )
-                        ):
-                            tracker.set_history(
-                                await source.trades(symbol, 5, bucket, WARMUP), bucket
-                            )
-                    await asyncio.sleep(1)
+                    await asyncio.sleep(5)
 
-            async def scan() -> None:
-                nonlocal pending
-                at = (now() // M + 1) * M
+            async def observations() -> None:
+                # The longer horizons keep their legacy, observation-only identity.
                 while True:
+                    at = (now() // M + 1) * M
                     await asyncio.sleep(max(0, (at + 1100 - now()) / 1000))
-                    for widths in ((5, 15), (30, 240)):
-                        for symbol in ASSETS:
-                            for alert in await source.alerts(symbol, at, widths):
-                                if alert.horizon == 10:
-                                    continue
-                                async with updates, async_session_factory() as db:
-                                    if await reserve(
-                                        db,
-                                        alert,
-                                        quotes[symbol].snapshot(),
-                                        now(),
-                                        refresh=lambda q=quotes[symbol]: (now(), q.snapshot()),
-                                    ):
-                                        pending += 1
-                    for symbol, tracker in half.items():
-                        slot = source.slots[symbol, 5]
-                        slot.reason, slot.multiple, slot.rsi = (
-                            tracker.reason,
-                            tracker.multiple,
-                            tracker.rsi,
-                        )
-                        slot.bucket = tracker.bucket
+                    for symbol in ASSETS:
+                        for alert in await source.alerts(symbol, at, (30, 240)):
+                            async with updates, async_session_factory() as db:
+                                await reserve(db, alert, quotes[symbol].snapshot(), now())
+
+            async def monitor() -> None:
+                while True:
+                    ms = now()
+                    slots = [
+                        item
+                        for symbol, engine in engines.items()
+                        for item in engine.slots(ms, quotes[symbol].snapshot())
+                    ]
+                    for symbol in ASSETS:
+                        for period in (30, 240):
+                            slots.append(
+                                source.slots.get((symbol, period))
+                                or ScanSlot(
+                                    symbol=symbol,
+                                    period=period,
+                                    horizon=ALL_HORIZONS[period],
+                                    bucket=0,
+                                    multiple=0,
+                                    rsi=50,
+                                    reason="observation_waiting",
+                                )
+                            )
                     await redis.set(
                         HEALTH_KEY,
                         json.dumps(
-                            {
-                                "scan_ms": at,
-                                "messages": dict(counts),
-                                "slots": [s.model_dump(mode="json") for s in source.slots.values()],
-                            }
+                            dict(
+                                version=VERSION,
+                                scan_ms=ms,
+                                messages=dict(counts),
+                                slots=[s.model_dump(mode="json") for s in slots],
+                            )
                         ),
-                        ex=150,
+                        ex=90,
                     )
-                    at = (now() // M + 1) * M
+                    await asyncio.sleep(2)
 
-            tasks = [asyncio.create_task(job()) for job in (receive, scan, warm, submit)]
+            tasks = [
+                asyncio.create_task(job())
+                for job in (receive, warm, observations, monitor, submit, submit, submit, submit)
+            ]
             try:
                 done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
                 for job in done:

@@ -749,8 +749,8 @@ export function EventSimulator({
                     : "Archived ordinary experiment"
                   : result.shock_enabled
                     ? locale === "zh-CN"
-                      ? "正式模拟 · 放量反转"
-                      : "Paper strategy · Volume reversal"
+                      ? "正式模拟 · 分周期策略"
+                      : "Paper strategy · Horizon strategies"
                     : result.unified_admission
                       ? locale === "zh-CN"
                         ? "正式模拟 · 75–100 分"
@@ -909,8 +909,8 @@ export function EventSimulator({
               <div className={box + " space-y-2 text-sm"} data-shock-paper>
                 <p>
                   {locale === "zh-CN"
-                    ? "BTC、ETH · 5分钟放量 → 10分钟到期 · 15分钟放量 → 30分钟到期"
-                    : "BTC and ETH · 5m shock → 10m expiry · 15m shock → 30m expiry"}
+                    ? "BTC、ETH · 10分钟衰竭反转（5m/3m/1m）· 30分钟趋势回踩（15m/30m/5m/1m）"
+                    : "BTC and ETH · 10m exhaustion reversal (5m/3m/1m) · 30m trend pullback (15m/30m/5m/1m)"}
                 </p>
                 <p>
                   {locale === "zh-CN"

@@ -168,6 +168,7 @@ async def enqueue(
 
 class SignalView(BaseModel):
     version: str = VERSION
+    entry_rule: str | None = None
     route: Literal["paper", "shadow"] | None = None
     signal_id: UUID
     symbol: str
@@ -193,6 +194,9 @@ class SignalDetail(BaseModel):
 def signal_view(alert: SignalAlert, signal: EventShadowSignal) -> SignalView:
     return SignalView(
         version=signal.version,
+        entry_rule=str(signal.assessment["entry_rule"])
+        if signal.assessment.get("entry_rule")
+        else None,
         route=paper_route(signal.assessment) if signal.version == SHOCK_VERSION else None,
         signal_id=signal.id,
         symbol=signal.symbol,
@@ -330,7 +334,15 @@ def push_payload(
                 if zh
                 else signal.direction.upper()
             )
-            body = f"{signal.symbol} · {signal.horizon_minutes}m · {side} · {route}"
+            entry_rule = signal.assessment.get("entry_rule")
+            method = (
+                ("趋势回踩" if zh else "Trend pullback")
+                if entry_rule == "horizon-pullback-30m-v1"
+                else ("衰竭反转" if zh else "Exhaustion reversal")
+                if entry_rule == "horizon-reversal-10m-v1"
+                else ("放量反转" if zh else "Volume reversal")
+            )
+            body = f"{signal.symbol} · {signal.horizon_minutes}m · {method} · {side} · {route}"
     if ORDINARY_MIN <= signal.score < STRONG_MIN:
         title = "ALPHA RADAR · 普通信号" if zh else "ALPHA RADAR · Ordinary signal"
     return {

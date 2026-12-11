@@ -9,6 +9,8 @@ from uuid import NAMESPACE_URL, uuid5
 from alpha_radar.event_contracts.shadow_strategy import Candle, continuous, rsi_series, scale
 from alpha_radar.event_contracts.strategy import Bar
 
+from .horizon_policy import ENTRY_RULES
+
 VERSION = "event-shock-tip-shadow-v1"
 INDEX_SOURCE = "binance_public_index_target_second"
 SETTLEMENT_VERSION = "shock-index-second-v1"
@@ -53,9 +55,15 @@ class Alert:
 
     @property
     def key(self) -> str:
-        return f"{VERSION}/{self.asset}/{self.period}/{self.bucket}"
+        version = self.entry_rule if self.entry_rule in ENTRY_RULES else VERSION
+        return f"{version}/{self.asset}/{self.period}/{self.bucket}"
 
     def near(self, perp: float, index: float) -> bool:
+        if self.entry_rule in ENTRY_RULES:
+            return (
+                abs(perp - self.close) <= self.band
+                and abs(index - self.index_close) <= self.band * self.index_close / self.close
+            )
         if self.entry_rule == HALF_ENTRY:
             sign = 1 if self.direction == "higher" else -1
             return all(
@@ -180,9 +188,15 @@ class Snapshot:
             return "quote_gap"
         if (
             alert.direction == "higher"
-            and (self.low < alert.tip or self.index_low < alert.index_tip)
+            and (
+                self.low < alert.tip
+                or (alert.entry_rule not in ENTRY_RULES and self.index_low < alert.index_tip)
+            )
             or alert.direction == "lower"
-            and (self.high > alert.tip or self.index_high > alert.index_tip)
+            and (
+                self.high > alert.tip
+                or (alert.entry_rule not in ENTRY_RULES and self.index_high > alert.index_tip)
+            )
         ):
             return "new_extreme"
         if not alert.near(float(self.perp.price), float(self.index.price)):

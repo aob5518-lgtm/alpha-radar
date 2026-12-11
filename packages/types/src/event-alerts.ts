@@ -3,6 +3,7 @@ import type { PaperHorizon, SimulatorDecision } from "./event-simulator";
 
 export type SignalAlert = {
   version?: string;
+  entry_rule?: string | null;
   route?: "paper" | "shadow" | null;
   signal_id: string;
   symbol: string;
@@ -76,8 +77,9 @@ export type VolumeNotice = Pick<EarlyWarning, "id" | "expires_at" | "dedup_until
 export type ShockBoard = {
   version: string;
   scan_at: string | null;
-  slots: {symbol: string; period: number; horizon: number; bucket: number; multiple: number; rsi: number; reason: string}[];
-  recent: {id: string; symbol: string; horizon: number; at: string; bucket: number; direction: string; status: string; route: string; multiple: number; rsi: number}[];
+  slots: {symbol: string; period: number; horizon: number; bucket: number; multiple: number; rsi: number; reason: string; strategy?: string; environment?: string | null}[];
+  recent: {id: string; symbol: string; horizon: number; at: string; bucket: number; direction: string; status: string; route: string; multiple: number; rsi: number; strategy?: string}[];
   warnings: VolumeNotice[];
+  strategies?: {strategy: string; horizon: number; total: number; win: number; loss: number; pending: number; void: number; net_pnl: string; win_rate: string | null}[];
 };
 export type SignalMonitor = { server_now: string; signals: MonitorSignal[]; shock?: ShockBoard | null };
