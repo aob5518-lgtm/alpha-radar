@@ -27,7 +27,7 @@ SHADOW_RECOVERY = "shadow-recovery-v1"
 LOSS_LIMIT = 2
 WIN_TARGET = 1
 Trigger = Literal["loss_streak", "legacy_cooldown"]
-EndReason = Literal["shadow_win", "session_archived"]
+EndReason = Literal["shadow_win", "session_archived", "manual_resume"]
 
 
 class RecoverySwitch(Base):

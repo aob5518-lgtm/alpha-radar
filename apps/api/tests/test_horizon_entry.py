@@ -13,16 +13,18 @@ from alpha_radar.config import get_settings
 from alpha_radar.event_contracts.service import seed_indices
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_strategy import Candle
+from alpha_radar.event_simulator import recovery, service
 from alpha_radar.event_simulator.models import SimulationBet
 from alpha_radar.event_simulator.repository import SimulatorRepository
 from alpha_radar.event_simulator.schemas import SimulationSettings
 from alpha_radar.event_simulator.service import build_run
 from alpha_radar.market_data.seed import seed_market_instruments
-from alpha_radar.shock_shadow import formal
+from alpha_radar.shock_shadow import account, formal
 from alpha_radar.shock_shadow.horizon_entry import Candidate, HorizonEntry, aggregate
 from alpha_radar.shock_shadow.horizon_policy import POLICY_HASH, PULLBACK, REVERSAL
 from alpha_radar.shock_shadow.models import ShockRequest
 from alpha_radar.shock_shadow.monitor import method_totals
+from alpha_radar.shock_shadow.protection import LOCAL_ZONE, DailyProtection
 from alpha_radar.shock_shadow.public import closed_minute
 from alpha_radar.shock_shadow.rules import M, Snapshot, Tick, instant
 
@@ -31,6 +33,60 @@ B = 6000 * M
 
 def test_frozen_policy_has_explicit_identity() -> None:
     assert POLICY_HASH == "3505b1dd2b27db537e2a792d3538082430061f4a0570a3ac6bd8580bc4de2f7d"
+
+
+@pytest.mark.parametrize("kind", ["automatic", "profit"])
+async def test_explicit_resume_preserves_capital_and_future_protection(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    monkeypatch.setattr(SimulatorRepository, "lock", AsyncMock())
+    monkeypatch.setattr(get_settings(), "event_shock_paper_enabled", True)
+    await seed_assets(session)
+    await seed_market_instruments(session)
+    await seed_indices(session)
+    run = build_run(SimulationSettings(), instant(B), "strong")
+    session.add(run)
+    await session.commit()
+    switch = await recovery.activate(session, run.id, at=instant(B))
+    await account.initialize(session, run, instant(B))
+    episode = None
+    if kind == "automatic":
+        run.risk_loss_count = 2
+        episode = recovery.trigger(
+            session, run, instant(B + 1000), "loss_streak", None, draining=False
+        )
+    else:
+        run.shock_protection = dict(
+            DailyProtection(
+                equity=run.current_bankroll,
+                day_start=Decimal(9000),
+                day=instant(B).astimezone(LOCAL_ZONE).date().isoformat(),
+                mode="recovery_shadow",
+                cycle=2,
+                shadow_wins=2,
+            ).report()
+        )
+    await session.commit()
+    capital, ledger, terms = run.current_bankroll, dict(run.stats), dict(run.settings_snapshot)
+    await service.control_run(session, run.id, running=True, at=instant(B + 2000))
+    assert run.status == "running" and run.risk_loss_count == 0
+    assert (
+        run.current_bankroll == capital and run.stats == ledger and run.settings_snapshot == terms
+    )
+    assert switch.enabled and switch.loss_limit == 2 and switch.win_target == 1
+    if episode:
+        assert episode.end_reason == "manual_resume" and episode.ended_at == instant(B + 2000)
+        run.risk_loss_count = 2
+        await session.commit()
+        await service.process_tick(session, at=instant(B + 3000))
+        following = await recovery.active_episode(session, run.id)
+        assert following and following.id != episode.id
+    else:
+        state = account.current(run, instant(B + 2000))
+        assert state.mode == "protected_paper" and state.cycle == 3 and state.shadow_wins == 0
+        assert state.day_start == 9000 and state.equity == capital
+        later = state.settle(state.ticket(10), "loss")
+        assert later.mode == "recovery_shadow" and later.cycle == 4
 
 
 def bar(at: int, opening: float, close: float, volume: float = 10) -> Candle:

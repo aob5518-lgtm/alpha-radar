@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
@@ -185,12 +186,31 @@ async def control_run(
             current.status = "paused"
             current.stopped_at = current.stopped_at or now
             current.manual_shadow_at = now
-    elif running and current.status == "paused":
+    elif running:
         await recovery.require_reconciled(session, current.id)
-        current.status = "running"
-        current.stopped_at = None
-        current.accept_after = now
-        current.manual_shadow_at = None
+        episode = await recovery.active_episode(session, current.id)
+        profit = (
+            shock_account.current(current, now) if current.shock_protection is not None else None
+        )
+        profit_shadow = profit is not None and profit.mode == "recovery_shadow"
+        if current.status == "paused" or episode is not None or profit_shadow:
+            if episode:
+                episode.ended_at, episode.end_reason = now, "manual_resume"
+            if profit_shadow and profit is not None:
+                current.shock_protection = dict(
+                    replace(
+                        profit,
+                        mode="protected_paper",
+                        cycle=profit.cycle + 1,
+                        shadow_wins=0,
+                        change="manual_resume",
+                    ).report()
+                )
+            current.status = "running"
+            current.stopped_at = None
+            current.accept_after = now
+            current.manual_shadow_at = None
+            current.risk_loss_count = 0
     elif not running:
         if current.status == "running":
             current.status = "paused"

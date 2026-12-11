@@ -801,7 +801,7 @@ export function EventSimulator({
                         !authenticated ||
                         (action === "pause" && mode === "manualPause") ||
                         (action === "shadow" && mode === "manualShadow") ||
-                        (action === "start" && session.status !== "paused")
+                        (action === "start" && mode === "normal")
                       }
                       onClick={() =>
                         void mutate("PATCH", { session_id: session.id, action })
