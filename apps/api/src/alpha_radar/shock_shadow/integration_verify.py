@@ -14,7 +14,7 @@ from alpha_radar.event_contracts.shadow_strategy import Candle
 from alpha_radar.event_simulator.models import SimulationBet
 from alpha_radar.event_simulator.repository import SimulatorRepository
 from alpha_radar.event_simulator.schemas import SimulationSettings
-from alpha_radar.event_simulator.service import new_run
+from alpha_radar.event_simulator.service import control_run, new_run
 
 from .formal import record_candidate, reserve, touch
 from .horizon_entry import HorizonEntry
@@ -36,6 +36,8 @@ async def verify() -> None:
         async with async_session_factory() as db:
             await seed_indices(db)
             old = await SimulatorRepository(db).current()
+            if old and old.status == "paused":
+                await control_run(db, old.id, running=True, at=instant(B))
             run = await new_run(db, SimulationSettings(), old.id if old else None, at=instant(B))
             session_id = run.id
 
