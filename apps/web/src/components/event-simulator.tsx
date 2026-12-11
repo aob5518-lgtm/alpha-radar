@@ -733,7 +733,12 @@ export function EventSimulator({
         </div>
         <p className="mt-2 text-sm">{copy.disclaimer}</p>
         <p className="mt-1 text-xs text-[var(--muted)]">
-          {copy.proxy} · {copy.proxyNote}
+          {result?.shock_enabled
+            ? locale === "zh-CN"
+              ? "结算代理 · Binance公开指数目标秒观测"
+              : "Settlement proxy · Binance public index target-second observation"
+            : copy.proxy}{" "}
+          · {copy.proxyNote}
         </p>
       </header>
       {failed && <p role="alert">{copy.error}</p>}
