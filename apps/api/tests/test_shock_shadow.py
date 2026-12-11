@@ -26,6 +26,7 @@ from alpha_radar.event_simulator.repository import SimulatorRepository
 from alpha_radar.event_simulator.schemas import SimulationSettings
 from alpha_radar.event_simulator.service import build_run
 from alpha_radar.market_data.seed import seed_market_instruments
+from alpha_radar.shock_shadow import formal
 from alpha_radar.shock_shadow.formal import reserve, touch
 from alpha_radar.shock_shadow.half_entry import HalfEntry, Update
 from alpha_radar.shock_shadow.journal import Journal
@@ -42,6 +43,7 @@ from alpha_radar.shock_shadow.rules import (
     detect,
     instant,
 )
+from alpha_radar.signal_broadcast.schemas import BroadcastEvent, timestamp
 
 B = 6000 * M
 
@@ -382,6 +384,14 @@ async def test_formal_account_switch_and_profit_cycle(
     monkeypatch.setattr(SimulatorRepository, "lock", sqlite_lock)
     monkeypatch.setattr(get_settings(), "event_shock_paper_enabled", True)
     monkeypatch.setattr(get_settings(), "event_simulator_enabled", True)
+    monkeypatch.setattr(get_settings(), "signal_broadcast_enabled", True)
+    sent: list[BroadcastEvent] = []
+
+    async def publish(events: tuple[BroadcastEvent, ...]) -> None:
+        assert not session.in_transaction()
+        sent.extend(events)
+
+    monkeypatch.setattr(formal, "publish_qualified", publish)
     await seed_assets(session)
     await seed_market_instruments(session)
     await seed_indices(session)
@@ -438,3 +448,49 @@ async def test_formal_account_switch_and_profit_cycle(
     await session.commit()
     a = replace(template, bucket=B + 11 * 15 * M, close_ms=B + (11 * 15 + 1) * M)
     assert not await reserve(session, a, snapshot(a, a.close_ms + 1000), a.close_ms + 1000)
+    assert [item.message.data.id for item in sent] == [bet.event_signal_id.hex for bet in bets]
+    assert all(item.message.data.score == "0" for item in sent)
+
+
+@pytest.mark.parametrize("case", ["committed", "rollback", "missing_open", "relay_error"])
+async def test_shock_broadcast_follows_funded_commit(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    monkeypatch.setattr(SimulatorRepository, "lock", AsyncMock())
+    monkeypatch.setattr(get_settings(), "signal_broadcast_enabled", True)
+    await seed_assets(session)
+    await seed_market_instruments(session)
+    await seed_indices(session)
+    session.add(build_run(SimulationSettings(), instant(B), "strong"))
+    await session.commit()
+    a = candidate(15, False)
+    ms = a.close_ms + 1500
+    start = (ms // 1000 + 1) * 1000
+    publish = AsyncMock(side_effect=RuntimeError("relay down") if case == "relay_error" else None)
+    monkeypatch.setattr(formal, "publish_qualified", publish)
+    assert await reserve(session, a, snapshot(a, ms), ms)
+    publish.assert_not_awaited()
+    price = Decimal("100.01234567")
+    tick = Tick(price, start, start)
+    if case == "rollback":
+        with monkeypatch.context() as patch:
+            patch.setattr(session, "commit", AsyncMock(side_effect=RuntimeError("commit failed")))
+            with pytest.raises(RuntimeError, match="commit failed"):
+                await touch(session, a.symbol, tick, start)
+        await session.rollback()
+        publish.assert_not_awaited()
+        assert await session.scalar(select(SimulationBet)) is None
+    if case == "missing_open":
+        assert await touch(session, a.symbol, None, start + 1000) == 0
+        publish.assert_not_awaited()
+        return
+    await touch(session, a.symbol, tick, start)
+    await touch(session, a.symbol, tick, start)
+    publish.assert_awaited_once()
+    bet = await session.scalar(select(SimulationBet))
+    assert bet is not None
+    assert publish.await_args is not None
+    (event,) = publish.await_args.args[0]
+    data = event.message.data
+    assert (data.id, data.timeframe, data.direction) == (bet.event_signal_id.hex, "30m", "down")
+    assert (data.reference_price, data.occurred_at) == (str(price), timestamp(instant(ms)))
