@@ -16,6 +16,8 @@ const simulatorRoutes: Record<string, string> = {
   "PATCH simulator": "/event-simulator",
   "PUT simulator/recovery-settings": "/event-simulator/recovery-settings",
   "PUT simulator/horizon-settings": "/event-simulator/horizon-settings",
+  "PUT simulator/profit-protection-settings":
+    "/event-simulator/profit-protection-settings",
   "POST simulator/review": "/event-reviews/ai",
 };
 

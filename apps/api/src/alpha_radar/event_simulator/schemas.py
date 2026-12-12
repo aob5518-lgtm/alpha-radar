@@ -248,6 +248,32 @@ class RecoverySettings(BaseModel):
     win_target: int = Field(default=1, ge=1, le=10, strict=True)
 
 
+class ProfitProtectionSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    enabled: bool = Field(default=True, strict=True)
+    profit_percent: Decimal = Field(
+        default=Decimal("3"), ge=Decimal("0.01"), le=100, max_digits=5, decimal_places=2
+    )
+    win_target: int = Field(default=3, ge=1, le=100, strict=True)
+
+
+class SaveProfitProtectionSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: UUID
+    settings: ProfitProtectionSettings
+
+    @field_validator("settings")
+    @classmethod
+    def require_explicit_settings(
+        cls, settings: ProfitProtectionSettings
+    ) -> ProfitProtectionSettings:
+        if settings.model_fields_set != set(ProfitProtectionSettings.model_fields):
+            raise ValueError("Provide all three profit protection settings.")
+        return settings
+
+
 class SaveRecoverySettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -293,6 +319,7 @@ class SimulatorState(BaseModel):
     shock_streak: int = 0
     shock_day_pnl: Decimal | None = None
     shock_scan_at: datetime | None = None
+    profit_protection_settings: ProfitProtectionSettings | None = None
     last_tick_at: datetime | None = None
     current_session_id: UUID | None
     session: SessionView | None

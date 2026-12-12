@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import timedelta, timezone
 from decimal import Decimal
 from typing import Literal, Self
@@ -10,7 +10,7 @@ from typing import Literal, Self
 from pydantic import BaseModel, ConfigDict
 
 from alpha_radar.event_simulator.rules import cash_result, stake_for
-from alpha_radar.event_simulator.schemas import SimulationSettings
+from alpha_radar.event_simulator.schemas import ProfitProtectionSettings, SimulationSettings
 
 from .rules import instant
 
@@ -54,6 +54,8 @@ class DailyProtection:
     cycle: int = 0
     shadow_wins: int = 0
     change: str = "initialized"
+    settings: ProfitProtectionSettings = field(default_factory=ProfitProtectionSettings)
+    settings_updated_at: str | None = None
 
     def on_date(self, at: int) -> Self:
         day = instant(at).astimezone(LOCAL_ZONE).date().isoformat()
@@ -61,7 +63,14 @@ class DailyProtection:
             return self
         if day < self.day:
             raise ValueError("paper_ledger_clock_reversed")
-        return type(self)(equity=self.equity, day_start=self.equity, day=day, change="new_day")
+        return type(self)(
+            equity=self.equity,
+            day_start=self.equity,
+            day=day,
+            change="new_day",
+            settings=self.settings,
+            settings_updated_at=self.settings_updated_at,
+        )
 
     def ticket(self, horizon: int) -> Ticket:
         if horizon not in (10, 30):
@@ -82,25 +91,41 @@ class DailyProtection:
             raise ValueError("invalid_paper_outcome")
         current_cycle = ticket.day == self.day and ticket.cycle == self.cycle
         if ticket.route == "recovery_shadow":
-            if self.mode != "recovery_shadow" or not current_cycle:
+            if not self.settings.enabled or self.mode != "recovery_shadow" or not current_cycle:
                 return self
             wins = self.shadow_wins + 1 if outcome == "win" else 0
-            if wins == RECOVERY_WINS:
-                return replace(self, mode="protected_paper", shadow_wins=0, change="three_wins")
+            if wins >= self.settings.win_target:
+                return replace(
+                    self,
+                    mode="protected_paper",
+                    shadow_wins=0,
+                    change="three_wins" if self.settings.win_target == 3 else "shadow_wins_reached",
+                )
             return replace(self, shadow_wins=wins)
 
         _, pnl = cash_result(ticket.stake, ticket.payout, outcome)
         state = replace(self, equity=self.equity + pnl)
-        if self.mode == "normal" and state.equity - self.day_start >= self.day_start * TRIGGER:
+        if (
+            self.settings.enabled
+            and self.mode == "normal"
+            and state.equity - self.day_start
+            >= self.day_start * self.settings.profit_percent / Decimal(100)
+        ):
             return replace(state, mode="protected_paper", change="profit_reached")
-        if self.mode == "protected_paper" and outcome == "loss":
+        if self.settings.enabled and self.mode == "protected_paper" and outcome == "loss":
             return replace(state, mode="recovery_shadow", cycle=self.cycle + 1, change="paper_loss")
         return state
 
-    def report(self) -> dict[str, str | int]:
-        return {
+    def report(self) -> dict[str, object]:
+        result: dict[str, object] = {
             **asdict(self),
             "equity": str(self.equity),
             "day_start": str(self.day_start),
             "realized_today": str(self.equity - self.day_start),
+            "settings": self.settings.model_dump(mode="json"),
         }
+        # Keep the frozen default journal representation readable without rewriting archives.
+        if self.settings_updated_at is None and self.settings == ProfitProtectionSettings():
+            result.pop("settings")
+            result.pop("settings_updated_at")
+        return result

@@ -3,6 +3,7 @@ import { ShockActivity } from "@/components/shock-board";
 
 import type {
   PaperBet,
+  ProfitProtectionSettings,
   RecoverySettings,
   SimulationSettings,
   SimulatorAssessment,
@@ -24,6 +25,10 @@ import { StrategyReviewPanel } from "@/components/strategy-review";
 import { EventRecoveryPanel } from "@/components/event-recovery-panel";
 import { PaperOrderHistory } from "@/components/paper-order-history";
 import { PaperHorizonSettings } from "@/components/paper-horizon-settings";
+import {
+  ProfitProtectionForm,
+  ProfitProtectionStatus,
+} from "@/components/profit-protection-settings";
 import { useEventAlerts } from "@/components/event-alert-provider";
 import { paperOperatorApi } from "@/lib/event-operator-session";
 
@@ -687,6 +692,21 @@ export function EventSimulator({
           setMessage(
             locale === "zh-CN" ? "期限设置已保存。" : "Horizons saved.",
           );
+        if (
+          method === "PUT" &&
+          settingsPath === "/profit-protection-settings"
+        ) {
+          const settings = (await response.json()) as ProfitProtectionSettings;
+          setResult(
+            (current) =>
+              current && { ...current, profit_protection_settings: settings },
+          );
+          setMessage(
+            locale === "zh-CN"
+              ? "盈利保护设置已保存。"
+              : "Profit protection settings saved.",
+          );
+        }
         setSessionId("");
         setSessionsBefore("");
         setRevision((value) => value + 1);
@@ -934,20 +954,18 @@ export function EventSimulator({
                   {locale === "zh-CN" ? "当日已实现盈亏" : "Realized today"} ·{" "}
                   {format.amount(result.shock_day_pnl ?? null)}
                   {" · "}
-                  {result.shock_mode === "recovery_shadow"
-                    ? (locale === "zh-CN"
-                        ? "盈利保护影子"
-                        : "Profit protection shadow") +
-                      " " +
-                      (result.shock_streak ?? 0) +
-                      "/3"
-                    : result.shock_mode === "protected_paper"
-                      ? locale === "zh-CN"
-                        ? "盈利保护中"
-                        : "Profit protected"
-                      : locale === "zh-CN"
-                        ? "盈利保护待触发（3%）"
-                        : "Profit trigger pending (3%)"}
+                  <ProfitProtectionStatus
+                    settings={
+                      result.profit_protection_settings ?? {
+                        enabled: true,
+                        profit_percent: "3",
+                        win_target: 3,
+                      }
+                    }
+                    mode={result.shock_mode ?? "normal"}
+                    wins={result.shock_streak ?? 0}
+                    zh={locale === "zh-CN"}
+                  />
                 </p>
               </div>
             )}
@@ -1182,6 +1200,25 @@ export function EventSimulator({
                   copy={copy.shadowSettings}
                   submit={(settings) =>
                     void mutate("PUT", { session_id: session.id, settings })
+                  }
+                />
+              )}
+            {session &&
+              session.id === result.current_session_id &&
+              result.shock_enabled &&
+              result.profit_protection_settings && (
+                <ProfitProtectionForm
+                  key={`${session.id}-${result.profit_protection_settings.enabled}-${result.profit_protection_settings.profit_percent}-${result.profit_protection_settings.win_target}`}
+                  settings={result.profit_protection_settings}
+                  zh={locale === "zh-CN"}
+                  busy={busy}
+                  saveBlockedReason={saveBlockedReason}
+                  onSave={(settings) =>
+                    void mutate(
+                      "PUT",
+                      { session_id: session.id, settings },
+                      "/profit-protection-settings",
+                    )
                   }
                 />
               )}

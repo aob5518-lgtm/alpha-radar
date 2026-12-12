@@ -39,6 +39,7 @@ from alpha_radar.event_simulator.schemas import (
     EquityPoint,
     Market,
     PaperBet,
+    ProfitProtectionSettings,
     RecoverySettings,
     SessionSummary,
     SessionView,
@@ -274,6 +275,9 @@ async def state(
         shock_mode=protection.mode if protection else "normal",
         shock_streak=protection.shadow_wins if protection else 0,
         shock_scan_at=scan_at,
+        profit_protection_settings=(
+            protection.settings if protection else ProfitProtectionSettings() if shock else None
+        ),
         shock_day_pnl=protection.equity - protection.day_start if protection else None,
         last_tick_at=last_tick,
         current_session_id=current.id if current else None,
