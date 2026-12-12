@@ -11,11 +11,12 @@ from alpha_radar.config import get_settings
 from alpha_radar.db.session import async_session_factory, engine
 from alpha_radar.event_contracts.service import seed_indices
 from alpha_radar.event_contracts.shadow_strategy import Candle
-from alpha_radar.event_simulator.models import SimulationBet
+from alpha_radar.event_simulator.models import SimulationBet, SimulationSession
 from alpha_radar.event_simulator.repository import SimulatorRepository
-from alpha_radar.event_simulator.schemas import SimulationSettings
+from alpha_radar.event_simulator.schemas import ProfitProtectionSettings, SimulationSettings
 from alpha_radar.event_simulator.service import control_run, new_run
 
+from .account import current, save_settings
 from .formal import record_candidate, reserve, touch
 from .horizon_entry import HorizonEntry
 from .monitor import method_totals
@@ -83,6 +84,11 @@ async def verify() -> None:
                 )
             )
             assert len(bets) == 1 and bets[0].assessment["entry_rule"] == entry.rule
+            assert bets[0].assessment["profit_protection_settings"] == {
+                "enabled": True,
+                "profit_percent": "3",
+                "win_target": 3,
+            }
         expiry = opening + 10 * M
         async with async_session_factory() as db:
             await touch(db, "BTCUSDT", Tick(Decimal("99"), expiry, expiry), expiry)
@@ -91,6 +97,15 @@ async def verify() -> None:
         print(
             "PostgreSQL: setup evidence, concurrency, opening, settlement and version totals passed"
         )
+        custom = ProfitProtectionSettings(profit_percent=Decimal("1.25"), win_target=5)
+        async with async_session_factory() as db:
+            await save_settings(db, session_id, custom, at=instant(expiry + 1000))
+        async with async_session_factory() as db:
+            persisted = await db.get(SimulationSession, session_id)
+            assert persisted is not None
+            assert current(persisted, instant(expiry + 2000)).settings == custom
+            assert persisted.current_bankroll == 10080 and persisted.total_bets == 1
+        print("PostgreSQL: custom profit settings persisted without resetting the paper ledger")
     finally:
         await engine.dispose()
 

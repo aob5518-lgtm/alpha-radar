@@ -71,6 +71,12 @@ export interface RecoverySettings {
   win_target: number;
 }
 
+export interface ProfitProtectionSettings {
+  enabled: boolean;
+  profit_percent: string;
+  win_target: number;
+}
+
 export interface SimulatorSession extends SimulatorSessionSummary {
   strategy_version: string;
   signal_version: string;
@@ -182,6 +188,7 @@ export interface SimulatorPerformance {
 }
 
 export interface SimulatorState {
+  profit_protection_settings?: ProfitProtectionSettings | null;
   shock_board?: import("./event-alerts").ShockBoard | null;
   shock_enabled?: boolean;
   shock_mode?: "normal" | "protected_paper" | "recovery_shadow";

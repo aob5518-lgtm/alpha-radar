@@ -244,6 +244,7 @@ async def reserve(
         route=route,
         stake=str(stake),
         ticket=ticket.model_dump(mode="json"),
+        profit_protection_settings=state.settings.model_dump(mode="json"),
         settings=settings.model_dump(mode="json"),
         episode=str(episode.id) if route == "automatic" and episode else None,
     )
@@ -355,6 +356,11 @@ async def mark(
             assessment={
                 **assessment.model_dump(mode="json"),
                 "profit_ticket": data["ticket"],
+                **(
+                    {"profit_protection_settings": data["profit_protection_settings"]}
+                    if "profit_protection_settings" in data
+                    else {}
+                ),
                 "entry_rule": a.entry_rule,
                 "strategy": data.get("strategy", {}),
             },

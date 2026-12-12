@@ -17,14 +17,17 @@ from alpha_radar.event_simulator.schemas import (
     ControlSimulation,
     HorizonSettings,
     NewSimulation,
+    ProfitProtectionSettings,
     RecoverySettings,
     SaveHorizonSettings,
+    SaveProfitProtectionSettings,
     SaveRecoverySettings,
     SessionSummary,
     SimulatorState,
 )
 from alpha_radar.event_simulator.service import control_run, new_run, save_horizons
 from alpha_radar.event_simulator.views import state
+from alpha_radar.shock_shadow import account as shock_account
 
 router = APIRouter(prefix="/event-simulator", tags=["event-paper-simulator"])
 bearer = HTTPBearer(auto_error=False)
@@ -126,3 +129,17 @@ async def put_horizon_settings(
 ) -> HorizonSettings:
     response.headers["Cache-Control"] = "private, no-store"
     return await save_horizons(db, payload.session_id, payload.settings)
+
+
+@router.put(
+    "/profit-protection-settings",
+    response_model=ProfitProtectionSettings,
+    dependencies=[Depends(operator)],
+)
+async def put_profit_protection_settings(
+    payload: SaveProfitProtectionSettings,
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> ProfitProtectionSettings:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await shock_account.save_settings(db, payload.session_id, payload.settings)
