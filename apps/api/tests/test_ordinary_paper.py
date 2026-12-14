@@ -71,7 +71,6 @@ async def test_unified_account_keeps_experiment_history_and_reminders(
 
     signal_at = AT + timedelta(minutes=1)
     ordinary = await freeze(session, "BTCUSDT", 10, "higher", signal_at, strong=False)
-    strong = await freeze(session, "ETHUSDT", 10, "lower", signal_at)
     unclosed = await freeze(session, "ETHUSDT", 30, "higher", signal_at, strong=False, closed=False)
     device_id = uuid4()
     session.add(
@@ -89,14 +88,14 @@ async def test_unified_account_keeps_experiment_history_and_reminders(
     )
     await session.commit()
     processed = await process_tick(session, at=signal_at, ordinary_enabled=True)
-    assert processed["opened"] == 2
-    assert await enqueue(session, signal_at, True, ordinary_enabled=True) == 2
+    assert processed["opened"] == 1
+    assert await enqueue(session, signal_at, True, ordinary_enabled=True) == 1
     await session.commit()
     assert await enqueue(session, signal_at, False, ordinary_enabled=True) == 0
     assert (await process_tick(session, at=signal_at, ordinary_enabled=True))["opened"] == 0
     assert await session.get(SignalAlert, old.id) is None
     assert await session.get(SignalAlert, unclosed.id) is None
-    assert set(await session.scalars(select(SignalAlert.signal_id))) == {ordinary.id, strong.id}
+    assert set(await session.scalars(select(SignalAlert.signal_id))) == {ordinary.id}
 
     next_at = signal_at + timedelta(minutes=1)
     overlapping = await freeze(session, "BTCUSDT", 10, "lower", next_at)
@@ -125,25 +124,36 @@ async def test_unified_account_keeps_experiment_history_and_reminders(
     assert await repo.current("ordinary") is None
     assert (await repo.current()) is primary
     assert secondary.starting_bankroll == primary.starting_bankroll
+    settled_at = signal_at + timedelta(minutes=10)
+    old.settled_at = settled_at - timedelta(minutes=1)
+    ordinary.settled_at = settled_at
+    ordinary.settled_price = old.settled_price = Decimal(101)
+    ordinary.result = old.result = "win"
+    await session.commit()
+    await process_tick(session, at=settled_at, ordinary_enabled=True)
+
+    strong_at = settled_at + timedelta(minutes=1)
+    strong = await freeze(session, "ETHUSDT", 10, "lower", strong_at)
+    await session.commit()
+    assert (await process_tick(session, at=strong_at, ordinary_enabled=True))["opened"] == 1
+    assert await enqueue(session, strong_at, True, ordinary_enabled=True) == 1
+    await session.commit()
     bets = {bet.event_signal_id: bet for bet in await session.scalars(select(SimulationBet))}
     assert bets[ordinary.id].simulation_session_id == primary.id
     assert bets[strong.id].simulation_session_id == primary.id
-    assert bets[strong.id].virtual_stake == bets[ordinary.id].virtual_stake == Decimal("25")
+    assert bets[ordinary.id].virtual_stake == Decimal("25")
+    assert bets[strong.id].virtual_stake == Decimal("25.25")
     assert bets[ordinary.id].risk_version == bets[strong.id].risk_version == "shadow-recovery-v1"
     assert primary.settings_snapshot == settings.model_dump(mode="json")
     assert len(bets) == 3
 
-    settled_at = signal_at + timedelta(minutes=10)
-    old.settled_at = settled_at - timedelta(minutes=1)
-    ordinary.settled_at = strong.settled_at = settled_at
-    ordinary.settled_price = strong.settled_price = old.settled_price = Decimal(101)
-    ordinary.result, strong.result, old.result = "win", "loss", "win"
+    strong.settled_at, strong.settled_price, strong.result = strong.expires_at, Decimal(101), "loss"
     await session.commit()
-    await process_tick(session, at=settled_at, ordinary_enabled=True)
+    await process_tick(session, at=utc(strong.expires_at), ordinary_enabled=True)
     assert secondary.current_bankroll == Decimal("2020")
-    assert primary.current_bankroll == Decimal("1995")
+    assert primary.current_bankroll == Decimal("1994.75")
     assert await repo.class_totals(primary.id, 75, 84) == (1, 1, 0, Decimal(20))
-    assert await repo.class_totals(primary.id, 85, 100) == (1, 0, 1, Decimal(-25))
+    assert await repo.class_totals(primary.id, 85, 100) == (1, 0, 1, Decimal("-25.25"))
     assert SimulationStats.model_validate(secondary.stats).overall.current_losing_streak == 0
 
 

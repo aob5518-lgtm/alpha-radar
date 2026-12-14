@@ -20,7 +20,13 @@ from alpha_radar.event_simulator import recovery
 from alpha_radar.event_simulator.models import SimulationDecision
 from alpha_radar.event_simulator.recovery_models import RecoveryEpisode, RecoverySwitch
 from alpha_radar.event_simulator.repository import SimulatorRepository
-from alpha_radar.event_simulator.rules import CENT, SimulationStats, day_budget, stake_for
+from alpha_radar.event_simulator.rules import (
+    CENT,
+    SimulationStats,
+    formal_stake,
+    stake_block,
+    stake_for,
+)
 from alpha_radar.event_simulator.schemas import SimulationSettings
 from alpha_radar.event_simulator.service import open_bet, process_tick
 from alpha_radar.market_data.models import MarketInstrument
@@ -180,18 +186,17 @@ async def reserve(
             route = "automatic"
         elif run.cooldown_until and utc(run.cooldown_until) > now:
             reason = "cooldown"
-    stake = stake_for(settings, run.current_bankroll)
-    cash_waiting = [
-        r for r in reserved if r.status == "requested" and r.evidence["route"] == "paper"
-    ]
-    held = sum((b.virtual_stake for b in active), Decimal(0)) + sum(
-        (Decimal(str(r.evidence["stake"])) for r in cash_waiting), Decimal(0)
+    stats = SimulationStats.model_validate(run.stats)
+    stake = (
+        formal_stake(settings, run.current_bankroll, stats.doubling_step)
+        if route == "paper"
+        else stake_for(settings, run.current_bankroll)
     )
     if reason == "requested":
-        if any(r.symbol == alert.symbol and r.horizon == alert.horizon for r in reserved) or any(
-            b.symbol == alert.symbol and b.horizon_minutes == alert.horizon for b in active
-        ):
-            reason = "overlap"
+        if active or reserved or await recovery.pending_shadow(db, run.id, include_passive=True):
+            reason = "position_busy"
+        elif not stats.after_position(instant(alert.close_ms)):
+            reason = "before_position_closed"
         elif await db.scalar(
             select(ShockRequest.id)
             .where(
@@ -204,26 +209,12 @@ async def reserve(
             .limit(1)
         ):
             reason = "overlap"
-        elif route in ("profit", "automatic", "manual") and (
-            await recovery.pending_shadow(db, run.id)
-            or any(
-                r.status == "requested" and r.evidence["route"] in ("profit", "manual", "automatic")
-                for r in reserved
-            )
-        ):
-            reason = "recovery_pending"
-        elif route == "automatic" and (active or episode and episode.shadow_started_at is None):
+        elif route == "automatic" and episode and episode.shadow_started_at is None:
             reason = "recovery_draining"
-        elif stake < CENT or (route == "paper" and stake + held > run.current_bankroll):
+        elif route == "paper":
+            reason = stake_block(run, settings, now, stake) or "requested"
+        elif stake < CENT:
             reason = "insufficient_bankroll"
-        elif (
-            route == "paper"
-            and sum(b.horizon_minutes <= 30 for b in active) + len(cash_waiting)
-            >= settings.max_active_bets
-        ):
-            reason = "max_active_bets"
-        elif route == "paper" and stake + held > day_budget(run, settings, now):
-            reason = "daily_loss_limit"
     if refresh is not None and reason == "requested":
         ms, snapshot = refresh()
         completed = instant(ms)
@@ -248,6 +239,8 @@ async def reserve(
         settings=settings.model_dump(mode="json"),
         episode=str(episode.id) if route == "automatic" and episode else None,
     )
+    if route == "paper" and settings.doubling.enabled:
+        evidence["doubling_ticket"] = stats.doubling_ticket(run)
     if strategy is not None:
         evidence["strategy"] = strategy
         evidence["first_observed_at"] = (
@@ -299,6 +292,9 @@ async def mark(
     assert run is not None
     if order.status == "requested" and tick is None:
         order.status = "missing_open"
+        stats = SimulationStats.model_validate(run.stats)
+        stats.close_position(instant(ms))
+        run.stats = stats.model_dump(mode="json")
         return None
     if tick:
         data["opening" if order.status == "requested" else "closing"] = {
@@ -363,6 +359,11 @@ async def mark(
                 ),
                 "entry_rule": a.entry_rule,
                 "strategy": data.get("strategy", {}),
+                **(
+                    {"doubling_ticket": data["doubling_ticket"]}
+                    if "doubling_ticket" in data
+                    else {}
+                ),
             },
             result="pending",
         )

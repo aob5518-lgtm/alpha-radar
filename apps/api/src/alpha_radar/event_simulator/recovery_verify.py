@@ -21,8 +21,9 @@ from alpha_radar.event_simulator.models import SimulationDecision, SimulationSes
 from alpha_radar.event_simulator.recovery_models import RecoveryBet, RecoveryEpisode
 from alpha_radar.event_simulator.recovery_views import live_status, recovery_view
 from alpha_radar.event_simulator.repository import SimulatorRepository
+from alpha_radar.event_simulator.rules import SimulationStats, frozen_assessment
 from alpha_radar.event_simulator.schemas import Market, SimulationSettings
-from alpha_radar.event_simulator.service import control_run, new_run
+from alpha_radar.event_simulator.service import control_run, new_run, open_bet
 
 AT = datetime(2026, 11, 16, 15, 45, tzinfo=UTC)
 
@@ -58,7 +59,32 @@ async def verify_recovery(prior: UUID) -> None:
     btc = await frozen("BTCUSDT", 10, AT)
     eth = await frozen("ETHUSDT", 10, AT)
     long = await frozen("BTCUSDT", 30, AT)
-    assert (await tick(AT))["opened"] == 3
+    # Simulate pre-upgrade exposure so the existing draining path still gets exercised.
+    async with async_session_factory() as db:
+        run = await db.get(SimulationSession, run_id)
+        assert run
+        stats = SimulationStats.model_validate(run.stats)
+        for key in (btc, eth, long):
+            signal = await db.get(EventShadowSignal, key)
+            assert signal
+            assessment = frozen_assessment(signal)
+            assert assessment
+            bet = open_bet(run, SimulationSettings(), signal, assessment, AT)
+            db.add(bet)
+            stats.opened(bet)
+            run.total_bets += 1
+            db.add(
+                SimulationDecision(
+                    simulation_session_id=run_id,
+                    event_signal_id=key,
+                    symbol=signal.symbol,
+                    horizon_minutes=signal.horizon_minutes,
+                    reason="opened",
+                    decided_at=AT,
+                )
+            )
+        run.stats = stats.model_dump(mode="json")
+        await db.commit()
     expired = AT + timedelta(minutes=10)
     for key in (btc, eth):
         await result(key, "loss", expired)
@@ -89,7 +115,7 @@ async def verify_recovery(prior: UUID) -> None:
             {skipped: "recovery_draining", queued: "before_shadow", on_boundary: "before_shadow"},
         )
         balance, peak, drawdown = run.current_bankroll, run.max_bankroll, run.max_drawdown
-        stats = run.stats
+        stats = SimulationStats.model_validate(run.stats).overall
     assert balance == Decimal(9880)
 
     first_at = drained + timedelta(minutes=1)
@@ -160,7 +186,7 @@ async def verify_recovery(prior: UUID) -> None:
     async with async_session_factory() as db:
         current = await db.get(SimulationSession, run_id)
         assert current and current.status == "paused"
-        assert current.stats == stats
+        assert SimulationStats.model_validate(current.stats).overall == stats
         assert (current.current_bankroll, current.max_bankroll, current.max_drawdown) == (
             balance,
             peak,
@@ -257,7 +283,8 @@ async def verify_manual_controls() -> None:
         assert run and run.status == "paused" and run.manual_shadow_at is None
         decision = await db.get(SimulationDecision, (run_id, paused))
         assert decision and decision.reason == "simulation_paused"
-        formal_stats, balance = run.stats, run.current_bankroll
+        formal_stats = SimulationStats.model_validate(run.stats).overall
+        balance = run.current_bankroll
         assert balance == Decimal(10080)
 
     manual_at = expiry + timedelta(minutes=1)
@@ -283,7 +310,8 @@ async def verify_manual_controls() -> None:
     assert (await tick(ordinary_expiry))["shadow_settled"] == 1
     async with async_session_factory() as db:
         run = await db.get(SimulationSession, run_id)
-        assert run and run.status == "paused" and run.stats == formal_stats
+        assert run and run.status == "paused"
+        assert SimulationStats.model_validate(run.stats).overall == formal_stats
         assert run.manual_shadow_at == manual_at and run.current_bankroll == balance
         view = await recovery_view(db, run, None)
         assert view and view.totals.wins == 1 and view.history[0].manual
@@ -304,7 +332,8 @@ async def verify_manual_controls() -> None:
     async with async_session_factory() as db:
         run = await db.get(SimulationSession, run_id)
         episode = await recovery.active_episode(db, run_id)
-        assert run and run.manual_shadow_at == manual_at and run.stats == formal_stats
+        assert run and run.manual_shadow_at == manual_at
+        assert SimulationStats.model_validate(run.stats).overall == formal_stats
         assert episode and episode.id == episode_id and episode.ended_at is None
         await control_run(db, run_id, running=False, at=strong_expiry)
         assert run.status == "paused" and run.manual_shadow_at is None

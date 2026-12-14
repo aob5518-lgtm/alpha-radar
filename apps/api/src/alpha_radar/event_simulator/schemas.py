@@ -37,6 +37,8 @@ DecisionReason = Literal[
     "shadow_opened",
     "before_recovery",
     "before_shadow",
+    "position_busy",
+    "before_position_closed",
 ]
 
 VERSION = "event-paper-simulator-v1"
@@ -81,6 +83,42 @@ class SaveHorizonSettings(BaseModel):
         return settings
 
 
+class DoublingSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    enabled: bool = Field(default=False, strict=True)
+    initial_stake: Decimal = Field(
+        default=Decimal("1"), ge=Decimal("0.01"), le=200_000, decimal_places=2
+    )
+    multiplier: Decimal = Field(default=Decimal("2"), gt=1, le=10, decimal_places=2)
+    max_doubles: int = Field(default=6, ge=1, le=6, strict=True)
+
+
+class MoneyManagementSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    markets: tuple[Market, ...] = Field(min_length=1, max_length=2)
+    stake_mode: Literal["fixed", "percentage"]
+    fixed_stake: Decimal = Field(ge=Decimal("0.01"), le=200_000, decimal_places=2)
+    stake_percent: Decimal = Field(ge=Decimal("0.01"), le=2, decimal_places=2)
+    max_daily_loss_percent: Decimal = Field(ge=Decimal("0.01"), le=100, decimal_places=2)
+    doubling: DoublingSettings
+
+    @field_validator("markets")
+    @classmethod
+    def unique_markets(cls, value: tuple[Market, ...]) -> tuple[Market, ...]:
+        if len(set(value)) != len(value):
+            raise ValueError("Selections must be unique")
+        return value
+
+
+class SaveMoneyManagementSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: UUID
+    settings: MoneyManagementSettings
+
+
 class SimulationSettings(HorizonSettings):
     starting_bankroll: Decimal = Field(
         default=Decimal("10000"), ge=1, le=10_000_000, decimal_places=2
@@ -99,6 +137,7 @@ class SimulationSettings(HorizonSettings):
     max_consecutive_losses: int = Field(default=5, ge=1, le=50)
     cooldown_minutes: int = Field(default=60, ge=1, le=1440)
     max_active_bets: int = Field(default=4, ge=1, le=4)
+    doubling: DoublingSettings = Field(default_factory=DoublingSettings)
 
     @field_validator("markets")
     @classmethod
@@ -155,6 +194,9 @@ class SessionView(SessionSummary):
     settled_bets: int
     active_bets: int
     net_pnl: Decimal
+    doubling_step: int = 0
+    next_stake: Decimal | None = None
+    next_stake_block: Literal["insufficient_bankroll", "daily_loss_limit"] | None = None
 
 
 class PaperBet(BaseModel):

@@ -28,9 +28,11 @@ from alpha_radar.event_simulator.rules import (
     SimulationStats,
     admission_settings,
     day_budget,
+    formal_stake,
     frozen_assessment,
     is_ordinary,
     performance,
+    stake_block,
 )
 from alpha_radar.event_simulator.schemas import (
     CurrentSignal,
@@ -174,6 +176,7 @@ async def state(
         active = await repo.active(run.id)
         settings = SimulationSettings.model_validate(run.settings_snapshot)
         reserved = sum((bet.virtual_stake for bet in active), Decimal(0))
+        next_stake = formal_stake(settings, run.current_bankroll, stats.doubling_step)
         session_view = SessionView(
             **SessionSummary.model_validate(run).model_dump(),
             strategy_version=run.strategy_version,
@@ -192,6 +195,9 @@ async def state(
             settled_bets=run.settled_bets,
             active_bets=len(active),
             net_pnl=run.current_bankroll - starting,
+            doubling_step=stats.doubling_step,
+            next_stake=next_stake,
+            next_stake_block=stake_block(run, settings, now, next_stake),
         )
         if include_history:
             history, next_cursor = await repo.history(run.id, before)

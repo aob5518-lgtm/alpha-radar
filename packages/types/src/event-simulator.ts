@@ -32,7 +32,25 @@ export type SimulatorDecision =
   | "recovery_pending"
   | "shadow_opened"
   | "before_recovery"
-  | "before_shadow";
+  | "before_shadow"
+  | "position_busy"
+  | "before_position_closed";
+
+export interface DoublingSettings {
+  enabled: boolean;
+  initial_stake: string;
+  multiplier: string;
+  max_doubles: number;
+}
+
+export interface MoneyManagementSettings {
+  markets: SimulatorMarket[];
+  stake_mode: "fixed" | "percentage";
+  fixed_stake: string;
+  stake_percent: string;
+  max_daily_loss_percent: string;
+  doubling: DoublingSettings;
+}
 
 export interface SimulationSettings {
   starting_bankroll: string;
@@ -51,6 +69,7 @@ export interface SimulationSettings {
   max_consecutive_losses: number;
   cooldown_minutes: number;
   max_active_bets: number;
+  doubling?: DoublingSettings;
 }
 
 export interface SimulatorSessionSummary {
@@ -83,6 +102,9 @@ export interface SimulatorSession extends SimulatorSessionSummary {
   settlement_version: string;
   settings_snapshot: SimulationSettings;
   current_bankroll: string;
+  doubling_step?: number;
+  next_stake?: string | null;
+  next_stake_block?: "insufficient_bankroll" | "daily_loss_limit" | null;
   available_bankroll: string;
   max_bankroll: string;
   max_drawdown: string;

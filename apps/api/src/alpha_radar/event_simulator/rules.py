@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field, ValidationError
 
@@ -55,6 +56,32 @@ class SimulationStats(BaseModel):
     markets: dict[str, Stats] = Field(default_factory=dict)
     score_buckets: dict[str, Stats] = Field(default_factory=dict)
     directions: dict[str, Stats] = Field(default_factory=dict)
+    doubling_step: int = Field(default=0, ge=0, le=6)
+    doubling_revision: UUID | None = None
+    position_closed_at: datetime | None = None
+
+    def close_position(self, now: datetime) -> None:
+        if self.position_closed_at is None or now > self.position_closed_at:
+            self.position_closed_at = now
+
+    def after_position(self, confirmed: datetime) -> bool:
+        return self.position_closed_at is None or utc(confirmed) > self.position_closed_at
+
+    def doubling_ticket(self, run: SimulationSession) -> dict[str, str | int]:
+        return {"revision": str(self.doubling_revision or run.id), "step": self.doubling_step}
+
+    def settle_doubling(
+        self, run: SimulationSession, bet: SimulationBet, result: Literal["win", "loss", "void"]
+    ) -> None:
+        if result == "void" or bet.assessment.get("doubling_ticket") != self.doubling_ticket(run):
+            return
+        ladder = SimulationSettings.model_validate(bet.settings_snapshot).doubling
+        if ladder.enabled:
+            self.doubling_step = (
+                self.doubling_step + 1
+                if result == "loss" and self.doubling_step < ladder.max_doubles
+                else 0
+            )
 
     def groups(self, bet: SimulationBet) -> list[Stats]:
         score = bet.signal_score
@@ -133,6 +160,23 @@ def stake_for(settings: SimulationSettings, bankroll: Decimal) -> Decimal:
         else (bankroll * settings.stake_percent / PERCENT)
     )
     return min(requested, bankroll * Decimal(".02")).quantize(CENT, rounding=ROUND_DOWN)
+
+
+def formal_stake(settings: SimulationSettings, bankroll: Decimal, step: int) -> Decimal:
+    ladder = settings.doubling
+    if not ladder.enabled:
+        return stake_for(settings, bankroll)
+    return (ladder.initial_stake * ladder.multiplier**step).quantize(CENT, rounding=ROUND_DOWN)
+
+
+def stake_block(
+    run: SimulationSession, settings: SimulationSettings, now: datetime, stake: Decimal
+) -> Literal["insufficient_bankroll", "daily_loss_limit"] | None:
+    if stake < CENT or stake > run.current_bankroll:
+        return "insufficient_bankroll"
+    if stake > day_budget(run, settings, now):
+        return "daily_loss_limit"
+    return None
 
 
 def frozen_assessment(signal: EventShadowSignal) -> ShadowAssessment | None:
@@ -228,7 +272,12 @@ def eligibility(
     slot_count = sum((bet.horizon_minutes > 30) == extended for bet in active)
     if slot_count >= (1 if extended else settings.max_active_bets):
         return "max_active_bets"
-    stake = stake_for(settings, run.current_bankroll)
+    stats = SimulationStats.model_validate(run.stats or {})
+    stake = (
+        stake_for(settings, run.current_bankroll)
+        if shadow
+        else formal_stake(settings, run.current_bankroll, stats.doubling_step)
+    )
     reserved = sum((bet.virtual_stake for bet in active), Decimal(0))
     if stake < CENT or stake > run.current_bankroll - reserved:
         return "insufficient_bankroll"

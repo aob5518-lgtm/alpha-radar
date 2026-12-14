@@ -25,6 +25,7 @@ import { StrategyReviewPanel } from "@/components/strategy-review";
 import { EventRecoveryPanel } from "@/components/event-recovery-panel";
 import { PaperOrderHistory } from "@/components/paper-order-history";
 import { PaperHorizonSettings } from "@/components/paper-horizon-settings";
+import { PaperMoneyManagement } from "@/components/paper-money-management";
 import {
   ProfitProtectionForm,
   ProfitProtectionStatus,
@@ -403,7 +404,8 @@ function SettingsForm({
       max_daily_loss_percent: value("max_daily_loss_percent"),
       max_consecutive_losses: defaults.max_consecutive_losses,
       cooldown_minutes: defaults.cooldown_minutes,
-      max_active_bets: Number(value("max_active_bets")),
+      max_active_bets: 1,
+      doubling: defaults.doubling,
     });
   }
   const numeric: [keyof SimulationSettings, string, number, number, number][] =
@@ -413,7 +415,6 @@ function SettingsForm({
       ["stake_percent", copy.percentage, 0.01, 2, 0.01],
       ["fixed_stake", copy.fixed, 0.01, 200000, 0.01],
       ["max_daily_loss_percent", copy.dailyLoss, 0.01, 100, 0.01],
-      ["max_active_bets", copy.activeLimit, 1, 4, 1],
     ];
   return (
     <form className="mt-3 space-y-3" onSubmit={onSubmit}>
@@ -691,6 +692,12 @@ export function EventSimulator({
         if (method === "PUT" && settingsPath === "/horizon-settings")
           setMessage(
             locale === "zh-CN" ? "期限设置已保存。" : "Horizons saved.",
+          );
+        if (method === "PUT" && settingsPath === "/money-management")
+          setMessage(
+            locale === "zh-CN"
+              ? "模拟资金设置已保存。"
+              : "Paper stake settings saved.",
           );
         if (
           method === "PUT" &&
@@ -1246,6 +1253,21 @@ export function EventSimulator({
                     "PUT",
                     { session_id: session.id, settings },
                     "/horizon-settings",
+                  )
+                }
+              />
+            )}
+            {session && session.id === result.current_session_id && (
+              <PaperMoneyManagement
+                key={JSON.stringify([session.id, session.settings_snapshot])}
+                session={session}
+                zh={locale === "zh-CN"}
+                disabled={busy || failed || !authenticated}
+                onSave={(settings) =>
+                  void mutate(
+                    "PUT",
+                    { session_id: session.id, settings },
+                    "/money-management",
                   )
                 }
               />

@@ -176,7 +176,9 @@
       "recovery_pending": "Shadow order already open",
       "shadow_opened": "Accepted as a shadow order",
       "before_recovery": "Signal predates the risk transition",
-      "before_shadow": "Signal predates shadow verification"
+      "before_shadow": "Signal predates shadow verification",
+      "position_busy": "A position is already pending or active",
+      "before_position_closed": "Signal confirmed before the last position closed"
     }
   },
   "events": {

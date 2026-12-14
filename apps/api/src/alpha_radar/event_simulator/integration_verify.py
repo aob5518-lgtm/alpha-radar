@@ -123,18 +123,18 @@ async def verify() -> None:
             await freeze(db, "ETHUSDT", 30, "lower", AT, strong=False)
             await db.commit()
         opened = await asyncio.gather(tick(AT), tick(AT))
-        assert sum(item["opened"] for item in opened) == 2, opened
-        assert sum(item["skipped"] for item in opened) == 2, opened
+        assert sum(item["opened"] for item in opened) == 1, opened
+        assert sum(item["skipped"] for item in opened) == 3, opened
         async with async_session_factory() as db:
             repo = SimulatorRepository(db)
             active = await repo.active(first.id)
-            assert {(item.symbol, item.horizon_minutes) for item in active} == {
-                ("BTCUSDT", 10),
-                ("ETHUSDT", 10),
-            }
-            assert all(item.virtual_stake == Decimal(100) for item in active)
+            assert len(active) == 1 and active[0].horizon_minutes == 10
+            assert active[0].event_signal_id == min(btc.id, eth.id)
+            assert active[0].virtual_stake == Decimal(100)
+            won = active[0].symbol == "BTCUSDT"
             assert {item.reason for item in await repo.decisions(first.id)} == {
                 "opened",
+                "position_busy",
                 "invalid_signal",
                 "signal_not_strong",
             }
@@ -143,7 +143,8 @@ async def verify() -> None:
             await db.commit()
             assert (await process_tick(db, at=minute))["skipped"] == 1
             assert any(
-                item.reason == "existing_active_bet" for item in await repo.decisions(first.id)
+                item.reason in ("existing_active_bet", "position_busy")
+                for item in await repo.decisions(first.id)
             )
             await control_run(db, first.id, running=False, at=minute + timedelta(seconds=1))
             await control_run(db, first.id, running=True, at=minute + timedelta(seconds=2))
@@ -171,7 +172,7 @@ async def verify() -> None:
                 await ShadowRepository(db).settle(reference.id, expiry)
             await db.commit()
         closed = await asyncio.gather(tick(expiry), tick(expiry))
-        assert sum(item["settled"] for item in closed) == 2, closed
+        assert sum(item["settled"] for item in closed) == 1, closed
         assert not any(item["opened"] for item in closed)
         async with async_session_factory() as db:
             archived = await db.get(SimulationSession, first.id)
@@ -179,12 +180,12 @@ async def verify() -> None:
             assert (
                 archived
                 and archived.status == "archived"
-                and archived.current_bankroll == Decimal(9980)
+                and archived.current_bankroll == Decimal(10080 if won else 9900)
             )
             assert fresh and fresh.current_bankroll == Decimal(2000) and fresh.total_bets == 0
-            assert archived.total_bets == archived.settled_bets == 2
+            assert archived.total_bets == archived.settled_bets == 1
             stats = SimulationStats.model_validate(archived.stats).overall
-            assert (stats.wins, stats.losses) == (1, 1)
+            assert (stats.wins, stats.losses) == (int(won), int(not won))
             ledger = list(
                 (
                     await db.scalars(
@@ -194,10 +195,9 @@ async def verify() -> None:
                     )
                 ).all()
             )
-            assert len(ledger) == 2
+            assert len(ledger) == 1
             assert ledger[0].bankroll_before == Decimal(10000)
-            assert ledger[0].bankroll_after == ledger[1].bankroll_before
-            assert ledger[1].bankroll_after == Decimal(9980)
+            assert ledger[0].bankroll_after == archived.current_bankroll
         print("PostgreSQL simulator concurrency, idempotency and archived settlement passed.")
     finally:
         await engine.dispose()
@@ -215,12 +215,16 @@ async def verify_extended() -> None:
         run = await new_run(db, SimulationSettings(), previous.id if previous else None, at=start)
         current_id = run.id
         await save_horizons(db, current_id, HorizonSettings(horizons=(10, 30, 60, 1440)))
-        long = await freeze(db, "ETHUSDT", 1440, "higher", start, strong=False)
         short = await freeze(db, "BTCUSDT", 30, "higher", start)
         await db.commit()
-        assert (await process_tick(db, at=start, ordinary_enabled=True))["opened"] == 2
-        assert (await process_tick(db, at=start, ordinary_enabled=True))["opened"] == 0
-        for row in (long, short):
+        assert (await process_tick(db, at=start, ordinary_enabled=True))["opened"] == 1
+        old = await freeze(
+            db, "ETHUSDT", 1440, "higher", start + timedelta(minutes=15), strong=False
+        )
+        await db.commit()
+        assert (await process_tick(db, at=old.confirmed_at, ordinary_enabled=True))["opened"] == 0
+
+        async def provide_price(row: EventShadowSignal, price: Decimal) -> None:
             reference = await db.get(MarketInstrument, row.reference_instrument_id)
             assert reference is not None
             expiry = row.expires_at
@@ -230,11 +234,13 @@ async def verify_extended() -> None:
                     MarketInterval.ONE_MINUTE,
                     expiry - timedelta(minutes=1),
                     expiry,
-                    Decimal(100 if row is long else 101),
+                    price,
                     closed=True,
                 )
             )
-        await db.commit()
+            await db.commit()
+
+        await provide_price(short, Decimal(101))
         assert (
             await ShadowRepository(db).settle(short.reference_instrument_id, short.expires_at) >= 1
         )
@@ -247,7 +253,12 @@ async def verify_extended() -> None:
             )
         )
         assert short_bet and short_bet.status == "win" and short_bet.net_pnl == Decimal(80)
-        assert (await SimulatorRepository(db).active(current_id))[0].event_signal_id == long.id
+        assert not await SimulatorRepository(db).active(current_id)
+        fresh = short.expires_at + timedelta(minutes=1)
+        long = await freeze(db, "ETHUSDT", 1440, "higher", fresh, strong=False)
+        await db.commit()
+        assert (await process_tick(db, at=fresh, ordinary_enabled=True))["opened"] == 1
+        await provide_price(long, Decimal(100))
         await control_run(db, current_id, running=False, at=long.expires_at)
         await save_horizons(db, current_id, HorizonSettings())
         assert await ShadowRepository(db).settle(long.reference_instrument_id, long.expires_at) >= 1
@@ -256,7 +267,7 @@ async def verify_extended() -> None:
         assert (await tick(long.expires_at))["settled"] == 0
         row = await db.scalar(select(SimulationBet).where(SimulationBet.event_signal_id == long.id))
         assert row and row.status == "void" and row.net_pnl == 0
-        print("Extended paper admission, isolated slots, payout and duplicate settlement passed.")
+        print("Extended paper admission, shared slot, payout and duplicate settlement passed.")
 
 
 if __name__ == "__main__":

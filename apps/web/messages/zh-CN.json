@@ -176,7 +176,9 @@
       "recovery_pending": "已有影子单待结算",
       "shadow_opened": "已接受为影子单",
       "before_recovery": "风控切换前信号",
-      "before_shadow": "进入影子验证前的信号"
+      "before_shadow": "进入影子验证前的信号",
+      "position_busy": "已有在途或未结算订单",
+      "before_position_closed": "信号在上一仓结束前已确认"
     }
   },
   "events": {

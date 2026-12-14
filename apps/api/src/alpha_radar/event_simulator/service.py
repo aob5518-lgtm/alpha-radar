@@ -2,9 +2,10 @@ import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import structlog
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.config import get_settings
@@ -24,22 +25,24 @@ from alpha_radar.event_simulator.rules import (
     SimulationStats,
     admission_settings,
     cash_result,
+    formal_stake,
     frozen_assessment,
     is_ordinary,
     roll_day,
     settled_outcome,
-    stake_for,
 )
 from alpha_radar.event_simulator.schemas import (
     PAYOUT_SOURCE,
     VERSION,
     DecisionReason,
     HorizonSettings,
+    MoneyManagementSettings,
     RecoverySettings,
     SimulationCohort,
     SimulationSettings,
 )
 from alpha_radar.shock_shadow import account as shock_account
+from alpha_radar.shock_shadow.models import ShockRequest
 from alpha_radar.shock_shadow.protection import Ticket
 from alpha_radar.signal_broadcast.publisher import prepare_opened, publish_qualified
 from alpha_radar.signal_broadcast.schemas import BroadcastEvent
@@ -91,6 +94,28 @@ async def save_horizons(
     config = SimulationSettings.model_validate(
         {**run.settings_snapshot, **settings.model_dump(mode="json")}
     )
+    run.settings_snapshot = config.model_dump(mode="json")
+    await session.commit()
+    return settings
+
+
+async def save_money_management(
+    session: AsyncSession, run_id: UUID, settings: MoneyManagementSettings
+) -> MoneyManagementSettings:
+    repo = SimulatorRepository(session)
+    await repo.lock()
+    run = await repo.current()
+    if run is None or run.id != run_id:
+        raise AppError("stale_simulation", "Reload the current simulation.", 409)
+    before = SimulationSettings.model_validate(run.settings_snapshot)
+    config = SimulationSettings.model_validate(
+        {**run.settings_snapshot, **settings.model_dump(mode="json")}
+    )
+    if before.doubling != config.doubling:
+        stats = SimulationStats.model_validate(run.stats)
+        stats.doubling_step = 0
+        stats.doubling_revision = uuid4()
+        run.stats = stats.model_dump(mode="json")
     run.settings_snapshot = config.model_dump(mode="json")
     await session.commit()
     return settings
@@ -232,6 +257,10 @@ def open_bet(
     payout = settings.payout(signal.horizon_minutes)
     if signal.direction not in ("higher", "lower"):
         raise ValueError("Unsupported frozen direction")
+    stats = SimulationStats.model_validate(run.stats)
+    evidence = assessment.model_dump(mode="json")
+    if settings.doubling.enabled:
+        evidence["doubling_ticket"] = stats.doubling_ticket(run)
     return SimulationBet(
         simulation_session_id=run.id,
         event_signal_id=signal.id,
@@ -247,11 +276,11 @@ def open_bet(
         reference_price=signal.reference_price,
         reference_source=signal.reference_source,
         expiry_at=utc(signal.expires_at),
-        virtual_stake=stake_for(settings, run.current_bankroll),
+        virtual_stake=formal_stake(settings, run.current_bankroll, stats.doubling_step),
         payout_multiplier=payout,
         payout_source=PAYOUT_SOURCE,
         breakeven_probability=(Decimal(1) / payout).quantize(RATIO),
-        assessment=assessment.model_dump(mode="json"),
+        assessment=evidence,
         settings_snapshot=settings.model_dump(mode="json"),
         status="active",
         settlement_source=signal.settlement_source,
@@ -312,6 +341,8 @@ def settle_bet(
     bet.gross_return, bet.net_pnl = gross, pnl
     stats = SimulationStats.model_validate(run.stats)
     stats.settled(bet, result, pnl)
+    stats.settle_doubling(run, bet, result)
+    stats.close_position(now)
     run.stats = stats.model_dump(mode="json")
     return True
 
@@ -383,7 +414,21 @@ async def process_tick(
         pending_shadow = bool(
             (episode or manual_shadow) and await recovery.pending_shadow(session, run.id)
         )
-        for signal in [] if shock_enabled else await repo.undecided(run, now):
+        candidates = [] if shock_enabled else await repo.undecided(run, now)
+        position_busy = bool(active)
+        if candidates and not position_busy:
+            position_busy = bool(
+                await recovery.pending_shadow(session, run.id, include_passive=True)
+                or await session.scalar(
+                    select(ShockRequest.id)
+                    .where(
+                        ShockRequest.session_id == run.id,
+                        ShockRequest.status.in_(("requested", "opened")),
+                    )
+                    .limit(1)
+                )
+            )
+        for signal in candidates:
             assessment = frozen_assessment(signal)
             reason: DecisionReason = "invalid_signal"
             if assessment:
@@ -408,6 +453,11 @@ async def process_tick(
                     reason = "duplicate_signal"
             if reason in ("opened", "shadow_opened") and not await repo.has_closed_trigger(signal):
                 reason = "invalid_signal"
+            if reason in ("opened", "shadow_opened"):
+                if position_busy:
+                    reason = "position_busy"
+                elif not stats.after_position(signal.confirmed_at):
+                    reason = "before_position_closed"
             if reason == "opened" and assessment:
                 bet = open_bet(run, settings, signal, assessment, now)
                 if switch:
@@ -418,6 +468,7 @@ async def process_tick(
                 stats.opened(bet)
                 opened += 1
                 opened_signals.append(signal)
+                position_busy = True
             elif reason == "shadow_opened":
                 passive = recovery.horizon_shadow(settings, signal.horizon_minutes)
                 session.add(
@@ -428,6 +479,7 @@ async def process_tick(
                 if not passive:
                     pending_shadow = True
                 shadow_opened += 1
+                position_busy = True
             else:
                 skipped += 1
             if signal.symbol in ("BTCUSDT", "ETHUSDT"):

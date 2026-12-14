@@ -332,14 +332,16 @@ def open_shadow(
     )
 
 
-async def pending_shadow(db: AsyncSession, run_id: UUID) -> RecoveryBet | None:
-    return await db.scalar(
-        select(RecoveryBet).where(
-            RecoveryBet.simulation_session_id == run_id,
-            RecoveryBet.status == "active",
-            RecoveryBet.version != HORIZON_SHADOW,
-        )
+async def pending_shadow(
+    db: AsyncSession, run_id: UUID, *, include_passive: bool = False
+) -> RecoveryBet | None:
+    query = select(RecoveryBet).where(
+        RecoveryBet.simulation_session_id == run_id,
+        RecoveryBet.status == "active",
     )
+    if not include_passive:
+        query = query.where(RecoveryBet.version != HORIZON_SHADOW)
+    return await db.scalar(query.limit(1))
 
 
 async def settle_shadows(db: AsyncSession, now: datetime) -> int:
@@ -370,8 +372,12 @@ async def settle_shadows(db: AsyncSession, now: datetime) -> int:
         bet.settlement_price = signal.settled_price
         bet.hypothetical_pnl = pnl
         count += 1
+        owner = await db.get(SimulationSession, bet.simulation_session_id)
+        if owner:
+            stats = SimulationStats.model_validate(owner.stats)
+            stats.close_position(now)
+            owner.stats = stats.model_dump(mode="json")
         if bet.version == "shock-profit-shadow-v1":
-            owner = await db.get(SimulationSession, bet.simulation_session_id)
             if owner and owner.shock_protection:
                 shock_account.settled(
                     owner, now, result, Ticket.model_validate(signal.assessment["profit_ticket"])
@@ -386,7 +392,6 @@ async def settle_shadows(db: AsyncSession, now: datetime) -> int:
             continue
         episode.shadow_win_streak += 1
         switch = await db.get(RecoverySwitch, bet.simulation_session_id)
-        owner = await db.get(SimulationSession, bet.simulation_session_id)
         if (
             switch
             and owner

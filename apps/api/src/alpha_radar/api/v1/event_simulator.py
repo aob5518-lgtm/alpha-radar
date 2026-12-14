@@ -16,16 +16,23 @@ from alpha_radar.event_simulator.history import HistoryFilter, HistoryPage, hist
 from alpha_radar.event_simulator.schemas import (
     ControlSimulation,
     HorizonSettings,
+    MoneyManagementSettings,
     NewSimulation,
     ProfitProtectionSettings,
     RecoverySettings,
     SaveHorizonSettings,
+    SaveMoneyManagementSettings,
     SaveProfitProtectionSettings,
     SaveRecoverySettings,
     SessionSummary,
     SimulatorState,
 )
-from alpha_radar.event_simulator.service import control_run, new_run, save_horizons
+from alpha_radar.event_simulator.service import (
+    control_run,
+    new_run,
+    save_horizons,
+    save_money_management,
+)
 from alpha_radar.event_simulator.views import state
 from alpha_radar.shock_shadow import account as shock_account
 
@@ -129,6 +136,20 @@ async def put_horizon_settings(
 ) -> HorizonSettings:
     response.headers["Cache-Control"] = "private, no-store"
     return await save_horizons(db, payload.session_id, payload.settings)
+
+
+@router.put(
+    "/money-management",
+    response_model=MoneyManagementSettings,
+    dependencies=[Depends(operator)],
+)
+async def put_money_management(
+    payload: SaveMoneyManagementSettings,
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> MoneyManagementSettings:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await save_money_management(db, payload.session_id, payload.settings)
 
 
 @router.put(

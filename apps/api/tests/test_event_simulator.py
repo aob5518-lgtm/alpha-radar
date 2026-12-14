@@ -23,12 +23,19 @@ from alpha_radar.event_simulator.rules import (
     SimulationStats,
     cash_result,
     eligibility,
+    formal_stake,
     frozen_assessment,
     performance,
     roll_day,
+    stake_block,
     stake_for,
 )
-from alpha_radar.event_simulator.schemas import Market, SessionStatus, SimulationSettings
+from alpha_radar.event_simulator.schemas import (
+    DoublingSettings,
+    Market,
+    SessionStatus,
+    SimulationSettings,
+)
 from alpha_radar.event_simulator.service import open_bet, settle_bet
 from alpha_radar.main import app
 
@@ -109,6 +116,41 @@ def test_default_signal_gate(direction: Direction, state: State, score: int, exp
     settings = SimulationSettings()
     row, assessment = signal(direction, state, score)
     assert eligibility(run(settings), settings, row, assessment, [], AT) == expected
+
+
+def test_doubling_final_loss_and_void() -> None:
+    settings = SimulationSettings(doubling=DoublingSettings(enabled=True, initial_stake=Decimal(5)))
+    account = run(settings)
+    for i, (result, price, expected_step) in enumerate(
+        [
+            ("loss", Decimal(99), 1),
+            ("missing", None, 1),
+            *[("loss", Decimal(99), step) for step in (2, 3, 4, 5, 6, 0)],
+        ]
+    ):
+        at = AT + timedelta(minutes=11 * i)
+        row, assessment = signal(cutoff=at)
+        bet = open_bet(account, settings, row, assessment, at)
+        seq = (5, 10, 10, 20, 40, 80, 160, 320)
+        assert bet.virtual_stake == seq[i]
+        row.result = result
+        row.settled_at = row.expires_at
+        row.settled_price = price
+        assert settle_bet(account, bet, row, row.expires_at, dynamic=True)
+        assert not settle_bet(account, bet, row, row.expires_at, dynamic=True)
+        assert SimulationStats.model_validate(account.stats).doubling_step == expected_step
+    assert account.settled_bets == 8
+
+
+def test_doubling_amount_respects_balance_and_daily_budget() -> None:
+    settings = SimulationSettings(
+        doubling=DoublingSettings(enabled=True, initial_stake=Decimal(100)),
+    )
+    account = run(settings)
+    assert formal_stake(settings, account.current_bankroll, 2) == 400
+    assert stake_block(account, settings, AT, Decimal(400)) is None
+    assert stake_block(account, settings, AT, Decimal(800)) == "daily_loss_limit"
+    assert stake_block(account, settings, AT, Decimal(10_001)) == "insufficient_bankroll"
 
 
 @pytest.mark.parametrize("horizon", [60, 1440])
@@ -319,12 +361,13 @@ def test_public_writes_require_operator(monkeypatch: pytest.MonkeyPatch) -> None
     get_settings.cache_clear()
     try:
         with TestClient(app) as client:
-            for method in ("POST", "PATCH"):
-                response = client.request(method, "/api/v1/event-simulator", json={})
+            for method, suffix in (("POST", ""), ("PATCH", ""), ("PUT", "/money-management")):
+                path = f"/api/v1/event-simulator{suffix}"
+                response = client.request(method, path, json={})
                 assert response.status_code == 401
                 response = client.request(
                     method,
-                    "/api/v1/event-simulator",
+                    path,
                     json={},
                     headers={"Authorization": "Bearer wrong"},
                 )

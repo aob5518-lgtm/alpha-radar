@@ -76,6 +76,11 @@ const reasons: Record<string, [string, string]> = {
   loss: ["已结算 · 未命中", "Settled · loss"],
   tie: ["已结算 · 平局", "Settled · tie"],
   overlap: ["同期限持仓重叠", "Overlapping position"],
+  position_busy: ["已有在途单，跳过本信号", "Position occupied"],
+  before_position_closed: [
+    "信号早于上一仓结束",
+    "Signal preceded the last close",
+  ],
   manual_pause: ["手动暂停", "Manually paused"],
   insufficient_bankroll: ["可用模拟资金不足", "Insufficient paper funds"],
   daily_loss_limit: ["当日亏损上限", "Daily loss limit"],

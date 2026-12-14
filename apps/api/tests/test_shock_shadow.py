@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from unittest.mock import AsyncMock
+from uuid import NAMESPACE_URL, uuid5
 
 import pytest
 from sqlalchemy import select
@@ -20,20 +21,29 @@ from alpha_radar.event_contracts.service import seed_indices
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_strategy import Candle
 from alpha_radar.event_contracts.strategy import Bar
+from alpha_radar.event_simulator import recovery
 from alpha_radar.event_simulator.models import SimulationBet
 from alpha_radar.event_simulator.recovery_models import RecoveryBet
 from alpha_radar.event_simulator.repository import SimulatorRepository
-from alpha_radar.event_simulator.schemas import SimulationSettings
-from alpha_radar.event_simulator.service import build_run
+from alpha_radar.event_simulator.rules import SimulationStats
+from alpha_radar.event_simulator.schemas import (
+    DoublingSettings,
+    MoneyManagementSettings,
+    RecoverySettings,
+    SimulationSettings,
+)
+from alpha_radar.event_simulator.service import build_run, save_money_management
 from alpha_radar.market_data.seed import seed_market_instruments
 from alpha_radar.shock_shadow import formal
 from alpha_radar.shock_shadow.formal import reserve, touch
 from alpha_radar.shock_shadow.half_entry import HalfEntry, Update
 from alpha_radar.shock_shadow.journal import Journal
+from alpha_radar.shock_shadow.models import ShockRequest
 from alpha_radar.shock_shadow.monitor import ScanFrame, board, describe
 from alpha_radar.shock_shadow.protection import DailyProtection
 from alpha_radar.shock_shadow.public import Quotes
 from alpha_radar.shock_shadow.rules import (
+    ASSETS,
     VERSION,
     WARMUP,
     Alert,
@@ -450,6 +460,95 @@ async def test_formal_account_switch_and_profit_cycle(
     assert not await reserve(session, a, snapshot(a, a.close_ms + 1000), a.close_ms + 1000)
     assert [item.message.data.id for item in sent] == [bet.event_signal_id.hex for bet in bets]
     assert all(item.message.data.score == "0" for item in sent)
+
+
+async def test_doubling_shadow_and_account_wide_slot(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(SimulatorRepository, "lock", AsyncMock())
+    monkeypatch.setattr(get_settings(), "event_shock_paper_enabled", True)
+    await seed_assets(session)
+    await seed_market_instruments(session)
+    await seed_indices(session)
+    run = build_run(
+        SimulationSettings(doubling=DoublingSettings(enabled=True, initial_stake=Decimal(25))),
+        instant(B),
+        "strong",
+    )
+    session.add(run)
+    await session.flush()
+    await recovery.configure(session, run, instant(B), RecoverySettings(), [])
+    await session.commit()
+    template = candidate()
+    other = replace(candidate(15), symbol="ETHUSDT", asset=ASSETS["ETHUSDT"])
+    for i, (outcome, step, stake) in enumerate(
+        [(-1, 1, 25), (-1, 2, 50), (1, 2, None), (1, 0, 100)]
+    ):
+        close = B + (i * 15 + 1) * M
+        a = replace(template, bucket=close - M, close_ms=close)
+        simultaneous = replace(other, bucket=close - M, close_ms=close)
+        now = close + 1500
+        assert await reserve(session, a, snapshot(a, now), now)
+        assert not await reserve(session, simultaneous, snapshot(simultaneous, now), now)
+        rejected = await session.get(ShockRequest, uuid5(NAMESPACE_URL, simultaneous.key))
+        assert rejected is not None and rejected.status == "position_busy"
+        start = close + 2000
+        await touch(session, a.symbol, Tick(Decimal(100), start, start), start)
+        active = await SimulatorRepository(session).active(run.id)
+        assert [bet.virtual_stake for bet in active] == ([] if stake is None else [stake])
+        assert bool(await recovery.pending_shadow(session, run.id)) == (stake is None)
+        end = start + 10 * M
+        bankroll = run.current_bankroll
+        await touch(session, a.symbol, Tick(Decimal(100 + outcome), end, end), end)
+        await session.refresh(run)
+        assert SimulationStats.model_validate(run.stats).doubling_step == step
+        if stake is None:
+            assert run.current_bankroll == bankroll
+        # A delayed candidate confirmed while the prior position was still open.
+        stale = replace(other, bucket=end - M, close_ms=end - 500)
+        assert not await reserve(session, stale, snapshot(stale, end + 500), end + 500)
+        rejected = await session.get(ShockRequest, uuid5(NAMESPACE_URL, stale.key))
+        assert rejected is not None and rejected.status == "before_position_closed"
+    assert run.total_bets == run.settled_bets == 3
+
+
+async def test_doubling_settings_do_not_reprice_reserved_order(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(SimulatorRepository, "lock", AsyncMock())
+    monkeypatch.setattr(get_settings(), "event_shock_paper_enabled", True)
+    await seed_assets(session)
+    await seed_market_instruments(session)
+    await seed_indices(session)
+    original = SimulationSettings(doubling=DoublingSettings(enabled=True))
+    run = build_run(original, instant(B), "strong")
+    session.add(run)
+    await session.commit()
+    a = candidate()
+    now = a.close_ms + 1500
+    assert await reserve(session, a, snapshot(a, now), now)
+    await save_money_management(
+        session,
+        run.id,
+        MoneyManagementSettings(
+            markets=original.markets,
+            stake_mode=original.stake_mode,
+            fixed_stake=original.fixed_stake,
+            stake_percent=original.stake_percent,
+            max_daily_loss_percent=original.max_daily_loss_percent,
+            doubling=DoublingSettings(enabled=True, initial_stake=Decimal(50)),
+        ),
+    )
+    start = a.close_ms + 2000
+    await touch(session, a.symbol, Tick(Decimal(100), start, start), start)
+    (bet,) = await SimulatorRepository(session).active(run.id)
+    assert bet.virtual_stake == Decimal(1)
+    expiry = start + 10 * M
+    await touch(session, a.symbol, Tick(Decimal(99), expiry, expiry), expiry)
+    await session.refresh(run)
+    assert SimulationStats.model_validate(run.stats).doubling_step == 0
+    assert SimulationSettings.model_validate(run.settings_snapshot).doubling.initial_stake == 50
+    assert run.current_bankroll == 9999
 
 
 @pytest.mark.parametrize("case", ["committed", "rollback", "missing_open", "relay_error"])

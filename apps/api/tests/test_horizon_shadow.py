@@ -24,7 +24,7 @@ AT = datetime(2026, 12, 7, tzinfo=UTC)
 MIN = timedelta(minutes=1)
 
 
-async def test_horizon_routes_share_no_cash_or_recovery_slot(
+async def test_horizon_shadow_shares_position_without_changing_cash(
     session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(SimulatorRepository, "lock", AsyncMock())
@@ -34,12 +34,12 @@ async def test_horizon_routes_share_no_cash_or_recovery_slot(
     run = await new_run(
         session, SimulationSettings(horizons=(10,)), None, at=AT - MIN, initialize_recovery=True
     )
-    daily = await freeze(session, "BTCUSDT", 1440, "higher", AT, strong=False)
     half = await freeze(session, "ETHUSDT", 30, "lower", AT)
+    await freeze(session, "BTCUSDT", 1440, "higher", AT + MIN, strong=False)
     await freeze(session, "BTCUSDT", 60, "higher", AT + MIN, strong=False)
     await session.commit()
     first = await process_tick(session, at=AT + MIN, ordinary_enabled=True)
-    assert first["shadow_opened"] == 3 and first["opened"] == 0
+    assert first["shadow_opened"] == 1 and first["opened"] == 0
     assert (await process_tick(session, at=AT + MIN, ordinary_enabled=True))["shadow_opened"] == 0
     assert await recovery.pending_shadow(session, run.id) is None
     assert all(
@@ -49,19 +49,18 @@ async def test_horizon_routes_share_no_cash_or_recovery_slot(
     await save_horizons(session, run.id, HorizonSettings(horizons=(10, 30)))
     await freeze(session, "BTCUSDT", 30, "higher", AT + 2 * MIN)
     await session.commit()
-    assert (await process_tick(session, at=AT + 2 * MIN, ordinary_enabled=True))["opened"] == 1
+    assert (await process_tick(session, at=AT + 2 * MIN, ordinary_enabled=True))["opened"] == 0
     await control_run(session, run.id, running=False, at=AT + 3 * MIN)
     await freeze(session, "ETHUSDT", 60, "higher", AT + 4 * MIN)
     await session.commit()
     assert (await process_tick(session, at=AT + 4 * MIN, ordinary_enabled=True))["skipped"] == 1
     half.result, half.settled_price, half.settled_at = "win", Decimal(99), half.expires_at
-    daily.result, daily.settled_price, daily.settled_at = "win", Decimal(101), daily.expires_at
     await session.commit()
-    assert (await process_tick(session, at=AT + timedelta(days=1)))["shadow_settled"] == 2
+    assert (await process_tick(session, at=AT + timedelta(days=1)))["shadow_settled"] == 1
     assert run.status == "paused" and run.current_bankroll == Decimal(10000)
-    assert run.total_bets == 1 and run.settled_bets == 0 and run.risk_loss_count == 0
+    assert run.total_bets == run.settled_bets == run.risk_loss_count == 0
     page = await history_page(session, run.id, 1, "shadow")
-    assert page.total == 2 and all(b.horizon_shadow and not b.manual for b in page.items)
+    assert page.total == 1 and all(b.horizon_shadow and not b.manual for b in page.items)
 
 
 async def test_hour_path_frozen_inputs(session: AsyncSession) -> None:

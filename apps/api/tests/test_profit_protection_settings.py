@@ -252,4 +252,4 @@ async def test_api_auth_validation_and_immediate_save(
         result = await client.put(url, json=payload, headers=headers)
         assert result.status_code == 200 and result.json() == payload["settings"]
         assert result.headers["cache-control"] == "private, no-store"
-        assert account.current(run, AT).settings == options()
+        assert account.current(run, datetime.now(UTC)).settings == options()

@@ -44,7 +44,7 @@ retain the new tables for a later reactivation.
 | Total payout assumption | 1.80× for both horizons |
 | Daily loss budget | 5% of UTC day-opening bankroll |
 | Automatic shadow orders | On after 2 consecutive losses, recover after 1 consecutive shadow win |
-| Active limit | 4 |
+| Active limit | 1 across markets and horizons |
 
 Fixed amount and fixed percentage use Decimal and round down to cents. Both
 are capped at 2%. The full stake is reserved while a bet is active. An entry
@@ -54,6 +54,22 @@ can restore the budget up to its initial cap. The first tick on a new UTC day
 uses the then-current realized balance as the new baseline. Pending positions
 remain reserved across midnight. Outstanding bets continue to settle during
 automatic shadow phases. Historical sessions retain their original risk snapshots.
+
+The current account accepts one pending or active order across BTC and ETH, including
+shadow orders. A signal confirmed during a position cannot be opened after that
+position settles. Multiple positions already open when this rule is introduced
+continue to settle normally.
+
+The current account's stake settings can be saved without starting a new session.
+Optional stake progression starts at a configurable fixed amount and multiplies it
+after each funded paper loss, up to six increases. A win or a loss at the final step
+returns the next paper stake to the starting amount. Shadow results and voids leave
+the stake step in place. The existing shadow recovery rules decide when the account
+can open its next funded paper order. The progression amount uses the daily loss
+budget and available balance as admission checks. The ordinary 2% stake cap applies
+to fixed and balance-percentage sizing when progression is off. An order retains
+the amount and settings accepted at reservation. Changing the progression settings
+starts a new progression at its starting amount.
 
 ## Settlement and performance
 
