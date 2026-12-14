@@ -12,8 +12,9 @@ from alpha_radar.config import Settings, get_settings
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_rules import FRESHNESS
 from alpha_radar.event_contracts.strategy import utc
+from alpha_radar.event_simulator.models import SimulationBet
 from alpha_radar.event_simulator.rules import frozen_assessment
-from alpha_radar.event_simulator.schemas import DoublingSettings
+from alpha_radar.event_simulator.schemas import SimulationSettings
 from alpha_radar.shock_shadow import rules as shock_rules
 from alpha_radar.signal_broadcast.hub import CHANNEL
 from alpha_radar.signal_broadcast.schemas import (
@@ -24,7 +25,7 @@ from alpha_radar.signal_broadcast.schemas import (
 )
 
 logger = structlog.get_logger(__name__)
-OpenedSignal = tuple[EventShadowSignal, DoublingSettings]
+OpenedSignal = tuple[EventShadowSignal, SimulationBet]
 
 
 def opened_message(
@@ -32,7 +33,7 @@ def opened_message(
     settings: Settings,
     now: datetime,
     *,
-    doubling: DoublingSettings | None = None,
+    bet: SimulationBet | None = None,
     shock_paper: bool = False,
 ) -> SignalMessage | None:
     """Map a normal opening decision; caller owns the complete account risk gate."""
@@ -57,9 +58,11 @@ def opened_message(
     ):
         return None
     multiplier: int | float = 1
-    if doubling and doubling.enabled:
-        value = doubling.multiplier
-        multiplier = int(value) if value == value.to_integral_value() else float(value)
+    if bet is not None:
+        doubling = SimulationSettings.model_validate(bet.settings_snapshot).doubling
+        if doubling.enabled:
+            value = bet.virtual_stake / doubling.initial_stake
+            multiplier = int(value) if value == value.to_integral_value() else float(value)
     return SignalMessage(
         version=1,
         type="signal",
@@ -86,10 +89,10 @@ def prepare_opened(
     if not settings.signal_broadcast_enabled or not signals:
         return ()
     events: list[BroadcastEvent] = []
-    for signal, doubling in signals:
+    for signal, bet in signals:
         try:
             message = opened_message(
-                signal, settings, qualified_at, doubling=doubling, shock_paper=shock_paper
+                signal, settings, qualified_at, bet=bet, shock_paper=shock_paper
             )
             if message is not None:
                 events.append(

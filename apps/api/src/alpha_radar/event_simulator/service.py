@@ -468,7 +468,7 @@ async def process_tick(
                 run.total_bets += 1
                 stats.opened(bet)
                 opened += 1
-                opened_signals.append((signal, settings.doubling))
+                opened_signals.append((signal, bet))
                 position_busy = True
             elif reason == "shadow_opened":
                 passive = recovery.horizon_shadow(settings, signal.horizon_minutes)

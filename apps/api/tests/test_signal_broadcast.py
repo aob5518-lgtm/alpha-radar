@@ -19,6 +19,7 @@ from alpha_radar.event_simulator import recovery, service
 from alpha_radar.event_simulator.integration_verify import freeze
 from alpha_radar.event_simulator.models import SimulationSession
 from alpha_radar.event_simulator.repository import SimulatorRepository
+from alpha_radar.event_simulator.rules import SimulationStats
 from alpha_radar.event_simulator.schemas import DoublingSettings, SimulationSettings
 from alpha_radar.market_data.seed import seed_market_instruments
 from alpha_radar.signal_broadcast import publisher
@@ -97,6 +98,34 @@ def test_legacy_message_defaults_to_no_doubling() -> None:
     assert parse_event(payload).message.data.doubling_multiplier == 1
 
 
+def test_wire_accepts_the_maximum_effective_multiplier() -> None:
+    payload = event(multiplier=1_000_000).model_dump_json(by_alias=True)
+    assert parse_event(payload).message.data.doubling_multiplier == 1_000_000
+
+
+@pytest.mark.parametrize(
+    ("initial_stake", "step_factor", "step", "stake", "applied_factor"),
+    [("0.03", "1.5", 1, "0.04", 4 / 3), ("0.01", "10", 6, "10000.00", 1_000_000)],
+)
+def test_multiplier_tracks_funded_amount_with_cent_truncation(
+    initial_stake: str, step_factor: str, step: int, stake: str, applied_factor: int | float
+) -> None:
+    from test_event_simulator import signal
+
+    row, assessment = signal(cutoff=AT)
+    simulation = SimulationSettings(
+        doubling=DoublingSettings(
+            enabled=True, initial_stake=Decimal(initial_stake), multiplier=Decimal(step_factor)
+        )
+    )
+    run = service.build_run(simulation, AT, "strong")
+    run.stats = SimulationStats(doubling_step=step).model_dump(mode="json")
+    bet = service.open_bet(run, simulation, row, assessment, AT)
+    wire = publisher.opened_message(row, configuration(), AT, bet=bet)
+    assert bet.virtual_stake == Decimal(stake)
+    assert wire is not None and wire.data.doubling_multiplier == applied_factor
+
+
 @pytest.mark.parametrize("score", ["0", "100", "0.00", "99.99999999999999999999"])
 def test_score_boundaries(score: str) -> None:
     payload = message().data.model_dump(by_alias=True)
@@ -123,7 +152,7 @@ def test_score_boundaries(score: str) -> None:
         ("doublingMultiplier", "1.5"),
         ("doublingMultiplier", True),
         ("doublingMultiplier", 0),
-        ("doublingMultiplier", 10.1),
+        ("doublingMultiplier", 1_000_000.1),
         ("doublingMultiplier", float("nan")),
         ("doublingMultiplier", float("inf")),
         ("symbol", "btc-usdt"),
@@ -328,7 +357,7 @@ async def test_only_normal_opens_passing_all_account_gates_are_published(
         sent = cast(tuple[BroadcastEvent, ...], publish.call_args.args[0])
         assert len(sent) == 1 and sent[0].message.data.id == row.id.hex
         assert sent[0].qualified_at == timestamp(AT)
-        assert sent[0].message.data.doubling_multiplier == (3 if condition == "opened" else 1)
+        assert sent[0].message.data.doubling_multiplier == 1
     else:
         publish.assert_not_awaited()
     assert result["opened"] == (1 if condition in ("opened", "regular_unified") else 0)
@@ -521,8 +550,12 @@ async def test_publisher_is_fail_soft_without_retries(monkeypatch: pytest.Monkey
     # Build a complete frozen row using the same paper acceptance fixture instead of fake prices.
     from test_event_simulator import signal
 
-    row, _ = signal(cutoff=datetime.now(UTC))
-    events = publisher.prepare_opened([(row, DoublingSettings())], datetime.now(UTC))
+    now = datetime.now(UTC)
+    row, assessment = signal(cutoff=now)
+    simulation = SimulationSettings()
+    run = service.build_run(simulation, now, "strong")
+    bet = service.open_bet(run, simulation, row, assessment, now)
+    events = publisher.prepare_opened([(row, bet)], now)
     row.reference_price = Decimal("1")
     await publisher.publish_qualified(events)
     client.publish.assert_awaited_once()

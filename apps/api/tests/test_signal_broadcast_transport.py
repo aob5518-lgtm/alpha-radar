@@ -26,6 +26,7 @@ from alpha_radar.config import get_settings
 from alpha_radar.event_contracts.service import seed_indices
 from alpha_radar.event_simulator.models import SimulationBet
 from alpha_radar.event_simulator.repository import SimulatorRepository
+from alpha_radar.event_simulator.rules import SimulationStats
 from alpha_radar.event_simulator.schemas import DoublingSettings, SimulationSettings
 from alpha_radar.event_simulator.service import build_run
 from alpha_radar.market_data.seed import seed_market_instruments
@@ -224,7 +225,9 @@ async def test_funded_shock_open_reaches_authenticated_socket(
     settings = SimulationSettings(
         doubling=DoublingSettings(enabled=True, multiplier=Decimal("1.5"))
     )
-    session.add(build_run(settings, datetime.now(UTC) - timedelta(minutes=1), "strong"))
+    run = build_run(settings, datetime.now(UTC) - timedelta(minutes=1), "strong")
+    run.stats = SimulationStats(doubling_step=1).model_dump(mode="json")
+    session.add(run)
     await session.commit()
     setup(monkeypatch)
     monkeypatch.setenv("REDIS_URL", redis_url)
@@ -250,6 +253,7 @@ async def test_funded_shock_open_reaches_authenticated_socket(
             msg = SignalMessage.model_validate_json(raw)
             bet = await session.scalar(select(SimulationBet))
             assert bet and msg.data.id == bet.event_signal_id.hex
+            assert bet.virtual_stake == Decimal("1.50")
             assert msg.data.reference_price == "103.25" and msg.data.score == "0"
             await touch(session, a.symbol, tick, target)
             with pytest.raises(TimeoutError):

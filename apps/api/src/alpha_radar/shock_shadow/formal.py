@@ -383,6 +383,7 @@ async def mark(
         db.add(signal)
         await db.flush()
         settings = SimulationSettings.model_validate(data["settings"])
+        opened: OpenedSignal | None = None
         if data["route"] == "paper":
             bet = open_bet(run, settings, signal, assessment, utc(order.at))
             bet.assessment = dict(signal.assessment)
@@ -393,6 +394,7 @@ async def mark(
             stats.opened(bet)
             run.stats = stats.model_dump(mode="json")
             run.total_bets += 1
+            opened = (signal, bet)
         else:
             episode = (
                 await db.get(RecoveryEpisode, UUID(data["episode"])) if data["episode"] else None
@@ -413,7 +415,7 @@ async def mark(
             )
         )
         order.status = "opened"
-        return (signal, settings.doubling) if data["route"] == "paper" else None
+        return opened
     else:
         signal = await db.get(EventShadowSignal, order.id)
         assert signal is not None

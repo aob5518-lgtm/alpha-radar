@@ -604,6 +604,9 @@ async def test_doubling_shadow_and_account_wide_slot(
 ) -> None:
     monkeypatch.setattr(SimulatorRepository, "lock", AsyncMock())
     monkeypatch.setattr(get_settings(), "event_shock_paper_enabled", True)
+    monkeypatch.setattr(get_settings(), "signal_broadcast_enabled", True)
+    publish = AsyncMock()
+    monkeypatch.setattr(formal, "publish_qualified", publish)
     await seed_assets(session)
     await seed_market_instruments(session)
     await seed_indices(session)
@@ -618,8 +621,8 @@ async def test_doubling_shadow_and_account_wide_slot(
     await session.commit()
     template = candidate()
     other = replace(candidate(15), symbol="ETHUSDT", asset=ASSETS["ETHUSDT"])
-    for i, (outcome, step, stake) in enumerate(
-        [(-1, 1, 25), (-1, 2, 50), (1, 2, None), (1, 0, 100)]
+    for i, (outcome, step, stake, factor) in enumerate(
+        [(-1, 1, 25, 1), (-1, 2, 50, 2), (1, 2, None, None), (1, 0, 100, 4), (1, 0, 25, 1)]
     ):
         close = B + (i * 15 + 1) * M
         a = replace(template, bucket=close - M, close_ms=close)
@@ -630,9 +633,17 @@ async def test_doubling_shadow_and_account_wide_slot(
         rejected = await session.get(ShockRequest, uuid5(NAMESPACE_URL, simultaneous.key))
         assert rejected is not None and rejected.status == "position_busy"
         start = close + 2000
+        publish.reset_mock()
         await touch(session, a.symbol, Tick(Decimal(100), start, start), start)
         active = await SimulatorRepository(session).active(run.id)
         assert [bet.virtual_stake for bet in active] == ([] if stake is None else [stake])
+        if factor is None:
+            publish.assert_not_awaited()
+        else:
+            publish.assert_awaited_once()
+            assert publish.await_args is not None
+            (event,) = publish.await_args.args[0]
+            assert event.message.data.doubling_multiplier == factor
         assert bool(await recovery.pending_shadow(session, run.id)) == (stake is None)
         end = start + 10 * M
         bankroll = run.current_bankroll
@@ -646,12 +657,16 @@ async def test_doubling_shadow_and_account_wide_slot(
         assert not await reserve(session, stale, snapshot(stale, end + 500), end + 500)
         rejected = await session.get(ShockRequest, uuid5(NAMESPACE_URL, stale.key))
         assert rejected is not None and rejected.status == "before_position_closed"
-    assert run.total_bets == run.settled_bets == 3
+    assert run.total_bets == run.settled_bets == 4
 
 
-@pytest.mark.parametrize("multiplier", [2, 1.5, 3])
+@pytest.mark.parametrize(("multiplier", "step", "expected"), [(2, 2, 4), (1.5, 1, 1.5), (3, 2, 9)])
 async def test_doubling_settings_do_not_reprice_reserved_order(
-    session: AsyncSession, monkeypatch: pytest.MonkeyPatch, multiplier: int | float
+    session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+    multiplier: int | float,
+    step: int,
+    expected: int | float,
 ) -> None:
     monkeypatch.setattr(SimulatorRepository, "lock", AsyncMock())
     monkeypatch.setattr(get_settings(), "event_shock_paper_enabled", True)
@@ -665,6 +680,7 @@ async def test_doubling_settings_do_not_reprice_reserved_order(
         doubling=DoublingSettings(enabled=True, multiplier=Decimal(str(multiplier)))
     )
     run = build_run(original, instant(B), "strong")
+    run.stats = SimulationStats(doubling_step=step).model_dump(mode="json")
     session.add(run)
     await session.commit()
     a = candidate()
@@ -687,19 +703,19 @@ async def test_doubling_settings_do_not_reprice_reserved_order(
     start = a.close_ms + 2000
     await touch(session, a.symbol, Tick(Decimal(100), start, start), start)
     (bet,) = await SimulatorRepository(session).active(run.id)
-    assert bet.virtual_stake == Decimal(1)
+    assert bet.virtual_stake == Decimal(str(expected))
     publish.assert_awaited_once()
     assert publish.await_args is not None
     (event,) = publish.await_args.args[0]
     data = event.message.data
-    assert data.doubling_multiplier == multiplier
-    assert type(data.doubling_multiplier) is type(multiplier)
+    assert data.doubling_multiplier == expected
+    assert type(data.doubling_multiplier) is type(expected)
     expiry = start + 10 * M
     await touch(session, a.symbol, Tick(Decimal(99), expiry, expiry), expiry)
     await session.refresh(run)
     assert SimulationStats.model_validate(run.stats).doubling_step == 0
     assert SimulationSettings.model_validate(run.settings_snapshot).doubling.initial_stake == 50
-    assert run.current_bankroll == 9999
+    assert run.current_bankroll == 10000 - Decimal(str(expected))
 
 
 @pytest.mark.parametrize("case", ["committed", "rollback", "missing_open", "relay_error"])
