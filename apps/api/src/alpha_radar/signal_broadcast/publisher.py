@@ -13,6 +13,7 @@ from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_rules import FRESHNESS
 from alpha_radar.event_contracts.strategy import utc
 from alpha_radar.event_simulator.rules import frozen_assessment
+from alpha_radar.event_simulator.schemas import DoublingSettings
 from alpha_radar.shock_shadow import rules as shock_rules
 from alpha_radar.signal_broadcast.hub import CHANNEL
 from alpha_radar.signal_broadcast.schemas import (
@@ -23,10 +24,16 @@ from alpha_radar.signal_broadcast.schemas import (
 )
 
 logger = structlog.get_logger(__name__)
+OpenedSignal = tuple[EventShadowSignal, DoublingSettings]
 
 
 def opened_message(
-    signal: EventShadowSignal, settings: Settings, now: datetime, *, shock_paper: bool = False
+    signal: EventShadowSignal,
+    settings: Settings,
+    now: datetime,
+    *,
+    doubling: DoublingSettings | None = None,
+    shock_paper: bool = False,
 ) -> SignalMessage | None:
     """Map a normal opening decision; caller owns the complete account risk gate."""
     if shock_paper:
@@ -49,6 +56,10 @@ def opened_message(
         or not utc(signal.generated_at) <= now < deadline
     ):
         return None
+    multiplier: int | float = 1
+    if doubling and doubling.enabled:
+        value = doubling.multiplier
+        multiplier = int(value) if value == value.to_integral_value() else float(value)
     return SignalMessage(
         version=1,
         type="signal",
@@ -60,6 +71,7 @@ def opened_message(
             direction="up" if signal.direction == "higher" else "down",
             referencePrice=format(signal.reference_price, "f"),
             score=str(signal.score),
+            doublingMultiplier=multiplier,
             occurredAt=timestamp(utc(signal.generated_at)),
             expiresAt=timestamp(deadline),
         ),
@@ -67,16 +79,18 @@ def opened_message(
 
 
 def prepare_opened(
-    signals: list[EventShadowSignal], qualified_at: datetime, *, shock_paper: bool = False
+    signals: list[OpenedSignal], qualified_at: datetime, *, shock_paper: bool = False
 ) -> tuple[BroadcastEvent, ...]:
     """Copy ORM state before commit; the publisher must never access the shared session."""
     settings = get_settings()
     if not settings.signal_broadcast_enabled or not signals:
         return ()
     events: list[BroadcastEvent] = []
-    for signal in signals:
+    for signal, doubling in signals:
         try:
-            message = opened_message(signal, settings, qualified_at, shock_paper=shock_paper)
+            message = opened_message(
+                signal, settings, qualified_at, doubling=doubling, shock_paper=shock_paper
+            )
             if message is not None:
                 events.append(
                     BroadcastEvent(

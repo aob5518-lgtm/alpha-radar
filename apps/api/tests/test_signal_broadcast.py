@@ -19,7 +19,7 @@ from alpha_radar.event_simulator import recovery, service
 from alpha_radar.event_simulator.integration_verify import freeze
 from alpha_radar.event_simulator.models import SimulationSession
 from alpha_radar.event_simulator.repository import SimulatorRepository
-from alpha_radar.event_simulator.schemas import SimulationSettings
+from alpha_radar.event_simulator.schemas import DoublingSettings, SimulationSettings
 from alpha_radar.market_data.seed import seed_market_instruments
 from alpha_radar.signal_broadcast import publisher
 from alpha_radar.signal_broadcast.hub import BroadcastHub
@@ -48,7 +48,9 @@ def configuration(**overrides: object) -> Settings:
     return Settings.model_validate(values)
 
 
-def message(at: datetime = AT, *, identifier: str = "a" * 32) -> SignalMessage:
+def message(
+    at: datetime = AT, *, identifier: str = "a" * 32, multiplier: int | float = 1
+) -> SignalMessage:
     return SignalMessage(
         version=1,
         type="signal",
@@ -60,17 +62,20 @@ def message(at: datetime = AT, *, identifier: str = "a" * 32) -> SignalMessage:
             direction="up",
             referencePrice="91823.12345678901234567890123456789",
             score="86.25",
+            doublingMultiplier=multiplier,
             occurredAt=timestamp(at),
             expiresAt=timestamp(at + timedelta(seconds=30)),
         ),
     )
 
 
-def event(at: datetime = AT, *, identifier: str = "a" * 32) -> BroadcastEvent:
+def event(
+    at: datetime = AT, *, identifier: str = "a" * 32, multiplier: int | float = 1
+) -> BroadcastEvent:
     return BroadcastEvent(
         qualified_at=timestamp(at),
         produced_at=timestamp(at, microseconds=True),
-        message=message(at, identifier=identifier),
+        message=message(at, identifier=identifier, multiplier=multiplier),
     )
 
 
@@ -83,6 +88,13 @@ def test_strict_wire_contract_preserves_decimals_and_has_no_internal_fields() ->
     assert restored.message.data.reference_price == "91823.12345678901234567890123456789"
     assert restored.message.data.score == "86.25"
     assert restored.message.data.occurred_at == "2026-12-05T12:00:00.000Z"
+    assert restored.message.data.doubling_multiplier == 1
+
+
+def test_legacy_message_defaults_to_no_doubling() -> None:
+    payload = event().model_dump_json(by_alias=True).replace(',"doublingMultiplier":1', "")
+    assert "doublingMultiplier" not in payload
+    assert parse_event(payload).message.data.doubling_multiplier == 1
 
 
 @pytest.mark.parametrize("score", ["0", "100", "0.00", "99.99999999999999999999"])
@@ -108,6 +120,12 @@ def test_score_boundaries(score: str) -> None:
         ("score", "100.0000000000000000001"),
         ("score", "-1"),
         ("score", None),
+        ("doublingMultiplier", "1.5"),
+        ("doublingMultiplier", True),
+        ("doublingMultiplier", 0),
+        ("doublingMultiplier", 10.1),
+        ("doublingMultiplier", float("nan")),
+        ("doublingMultiplier", float("inf")),
         ("symbol", "btc-usdt"),
         ("timeframe", "5m"),
         ("direction", "higher"),
@@ -270,6 +288,10 @@ async def test_only_normal_opens_passing_all_account_gates_are_published(
     monkeypatch.setattr(publisher, "get_settings", configuration)
     publish = AsyncMock()
     monkeypatch.setattr(service, "publish_qualified", publish)
+    if condition == "opened":
+        run.settings_snapshot = SimulationSettings(
+            doubling=DoublingSettings(enabled=True, multiplier=Decimal(3))
+        ).model_dump(mode="json")
     if condition == "active":
         await freeze(session, "BTCUSDT", 10, "higher", AT - timedelta(minutes=1))
         await session.commit()
@@ -306,6 +328,7 @@ async def test_only_normal_opens_passing_all_account_gates_are_published(
         sent = cast(tuple[BroadcastEvent, ...], publish.call_args.args[0])
         assert len(sent) == 1 and sent[0].message.data.id == row.id.hex
         assert sent[0].qualified_at == timestamp(AT)
+        assert sent[0].message.data.doubling_multiplier == (3 if condition == "opened" else 1)
     else:
         publish.assert_not_awaited()
     assert result["opened"] == (1 if condition in ("opened", "regular_unified") else 0)
@@ -499,7 +522,7 @@ async def test_publisher_is_fail_soft_without_retries(monkeypatch: pytest.Monkey
     from test_event_simulator import signal
 
     row, _ = signal(cutoff=datetime.now(UTC))
-    events = publisher.prepare_opened([row], datetime.now(UTC))
+    events = publisher.prepare_opened([(row, DoublingSettings())], datetime.now(UTC))
     row.reference_price = Decimal("1")
     await publisher.publish_qualified(events)
     client.publish.assert_awaited_once()

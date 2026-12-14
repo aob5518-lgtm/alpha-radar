@@ -512,15 +512,21 @@ async def test_doubling_shadow_and_account_wide_slot(
     assert run.total_bets == run.settled_bets == 3
 
 
+@pytest.mark.parametrize("multiplier", [2, 1.5, 3])
 async def test_doubling_settings_do_not_reprice_reserved_order(
-    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch, multiplier: int | float
 ) -> None:
     monkeypatch.setattr(SimulatorRepository, "lock", AsyncMock())
     monkeypatch.setattr(get_settings(), "event_shock_paper_enabled", True)
+    monkeypatch.setattr(get_settings(), "signal_broadcast_enabled", True)
+    publish = AsyncMock()
+    monkeypatch.setattr(formal, "publish_qualified", publish)
     await seed_assets(session)
     await seed_market_instruments(session)
     await seed_indices(session)
-    original = SimulationSettings(doubling=DoublingSettings(enabled=True))
+    original = SimulationSettings(
+        doubling=DoublingSettings(enabled=True, multiplier=Decimal(str(multiplier)))
+    )
     run = build_run(original, instant(B), "strong")
     session.add(run)
     await session.commit()
@@ -536,13 +542,21 @@ async def test_doubling_settings_do_not_reprice_reserved_order(
             fixed_stake=original.fixed_stake,
             stake_percent=original.stake_percent,
             max_daily_loss_percent=original.max_daily_loss_percent,
-            doubling=DoublingSettings(enabled=True, initial_stake=Decimal(50)),
+            doubling=DoublingSettings(
+                enabled=True, initial_stake=Decimal(50), multiplier=Decimal(4)
+            ),
         ),
     )
     start = a.close_ms + 2000
     await touch(session, a.symbol, Tick(Decimal(100), start, start), start)
     (bet,) = await SimulatorRepository(session).active(run.id)
     assert bet.virtual_stake == Decimal(1)
+    publish.assert_awaited_once()
+    assert publish.await_args is not None
+    (event,) = publish.await_args.args[0]
+    data = event.message.data
+    assert data.doubling_multiplier == multiplier
+    assert type(data.doubling_multiplier) is type(multiplier)
     expiry = start + 10 * M
     await touch(session, a.symbol, Tick(Decimal(99), expiry, expiry), expiry)
     await session.refresh(run)

@@ -44,7 +44,7 @@ from alpha_radar.event_simulator.schemas import (
 from alpha_radar.shock_shadow import account as shock_account
 from alpha_radar.shock_shadow.models import ShockRequest
 from alpha_radar.shock_shadow.protection import Ticket
-from alpha_radar.signal_broadcast.publisher import prepare_opened, publish_qualified
+from alpha_radar.signal_broadcast.publisher import OpenedSignal, prepare_opened, publish_qualified
 from alpha_radar.signal_broadcast.schemas import BroadcastEvent
 
 logger = structlog.get_logger(__name__)
@@ -354,7 +354,7 @@ async def process_tick(
     await repo.lock()
     now = at or datetime.now(UTC)
     settled = opened = skipped = shadow_opened = 0
-    opened_signals: list[EventShadowSignal] = []
+    opened_signals: list[OpenedSignal] = []
     current = await repo.current()
     experimental = await repo.current("ordinary")
     shock_enabled = get_settings().event_shock_paper_enabled
@@ -467,7 +467,7 @@ async def process_tick(
                 run.total_bets += 1
                 stats.opened(bet)
                 opened += 1
-                opened_signals.append(signal)
+                opened_signals.append((signal, settings.doubling))
                 position_busy = True
             elif reason == "shadow_opened":
                 passive = recovery.horizon_shadow(settings, signal.horizon_minutes)

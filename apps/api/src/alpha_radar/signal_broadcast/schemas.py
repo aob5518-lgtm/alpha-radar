@@ -33,6 +33,7 @@ class SignalData(WireModel):
     direction: Literal["up", "down"]
     reference_price: DecimalText = Field(alias="referencePrice")
     score: DecimalText
+    doubling_multiplier: int | float = Field(default=1, alias="doublingMultiplier", ge=1, le=10)
     occurred_at: TimestampText = Field(alias="occurredAt")
     expires_at: TimestampText = Field(alias="expiresAt")
 

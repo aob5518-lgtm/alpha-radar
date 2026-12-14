@@ -26,7 +26,7 @@ from alpha_radar.config import get_settings
 from alpha_radar.event_contracts.service import seed_indices
 from alpha_radar.event_simulator.models import SimulationBet
 from alpha_radar.event_simulator.repository import SimulatorRepository
-from alpha_radar.event_simulator.schemas import SimulationSettings
+from alpha_radar.event_simulator.schemas import DoublingSettings, SimulationSettings
 from alpha_radar.event_simulator.service import build_run
 from alpha_radar.market_data.seed import seed_market_instruments
 from alpha_radar.shock_shadow.formal import reserve, touch
@@ -119,10 +119,12 @@ async def test_real_upgrade_authentication_compression_ping_and_live_only_reconn
                     async with connect(url, additional_headers=headers):
                         pytest.fail("Per-subscriber connection limit was bypassed")
                 assert limited.value.response.status_code == 429
-                current = event(datetime.now(UTC))
+                current = event(datetime.now(UTC), multiplier=1.5)
                 hub.dispatch(current.model_dump_json(by_alias=True))
                 expected = current.message.model_dump_json(by_alias=True)
-                assert await asyncio.wait_for(first.recv(), 1) == expected
+                raw = await asyncio.wait_for(first.recv(), 1)
+                assert raw == expected
+                assert json.loads(raw)["data"]["doublingMultiplier"] == 1.5
                 assert await asyncio.wait_for(second.recv(), 1) == expected
             await asyncio.sleep(0.01)
             assert not hub.clients
@@ -219,7 +221,10 @@ async def test_funded_shock_open_reaches_authenticated_socket(
     await seed_assets(session)
     await seed_market_instruments(session)
     await seed_indices(session)
-    session.add(build_run(SimulationSettings(), datetime.now(UTC) - timedelta(minutes=1), "strong"))
+    settings = SimulationSettings(
+        doubling=DoublingSettings(enabled=True, multiplier=Decimal("1.5"))
+    )
+    session.add(build_run(settings, datetime.now(UTC) - timedelta(minutes=1), "strong"))
     await session.commit()
     setup(monkeypatch)
     monkeypatch.setenv("REDIS_URL", redis_url)
@@ -240,7 +245,9 @@ async def test_funded_shock_open_reaches_authenticated_socket(
             await asyncio.sleep(max(0, instant(target).timestamp() - datetime.now(UTC).timestamp()))
             tick = Tick(Decimal("103.25"), target, target)
             await touch(session, a.symbol, tick, target)
-            msg = SignalMessage.model_validate_json(await asyncio.wait_for(ws.recv(), 3))
+            raw = await asyncio.wait_for(ws.recv(), 3)
+            assert json.loads(raw)["data"]["doublingMultiplier"] == 1.5
+            msg = SignalMessage.model_validate_json(raw)
             bet = await session.scalar(select(SimulationBet))
             assert bet and msg.data.id == bet.event_signal_id.hex
             assert msg.data.reference_price == "103.25" and msg.data.score == "0"

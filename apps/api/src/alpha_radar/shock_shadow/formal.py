@@ -30,7 +30,7 @@ from alpha_radar.event_simulator.rules import (
 from alpha_radar.event_simulator.schemas import SimulationSettings
 from alpha_radar.event_simulator.service import open_bet, process_tick
 from alpha_radar.market_data.models import MarketInstrument
-from alpha_radar.signal_broadcast.publisher import prepare_opened, publish_qualified
+from alpha_radar.signal_broadcast.publisher import OpenedSignal, prepare_opened, publish_qualified
 
 from . import account
 from .horizon_entry import Candidate
@@ -283,7 +283,7 @@ async def reserve(
 
 async def mark(
     db: AsyncSession, order: ShockRequest, tick: Tick | None, ms: int
-) -> EventShadowSignal | None:
+) -> OpenedSignal | None:
     from alpha_radar.event_simulator.models import SimulationSession
 
     data: dict[str, Any] = dict(order.evidence)
@@ -400,7 +400,7 @@ async def mark(
             )
         )
         order.status = "opened"
-        return signal if data["route"] == "paper" else None
+        return (signal, settings.doubling) if data["route"] == "paper" else None
     else:
         signal = await db.get(EventShadowSignal, order.id)
         assert signal is not None
@@ -431,7 +431,7 @@ async def touch(db: AsyncSession, symbol: str, tick: Tick | None, ms: int) -> in
         )
     )
     settled = False
-    paper_opens: list[EventShadowSignal] = []
+    paper_opens: list[OpenedSignal] = []
     for row in rows:
         target = round(
             utc(row.target if row.status == "requested" else row.expiry).timestamp() * 1000
