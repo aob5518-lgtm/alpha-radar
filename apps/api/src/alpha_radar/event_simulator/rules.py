@@ -28,6 +28,7 @@ from alpha_radar.event_simulator.schemas import (
     SimulationSettings,
     Stats,
 )
+from alpha_radar.shock_shadow.settlement import MINUTE_BOUND_SOURCE, bounded_result
 
 CENT = Decimal(".01")
 RATIO = Decimal(".0000000001")
@@ -300,6 +301,17 @@ def settled_outcome(
     ):
         return None
     price = signal.settled_price
+    if signal.settlement_source == MINUTE_BOUND_SOURCE:
+        if signal.version != "event-shock-tip-shadow-v1" or price is not None:
+            return None
+        bound = bounded_result(
+            signal.assessment.get("settlement_minute"),
+            direction,
+            reference,
+            expiry_at,
+            signal.settled_at,
+        )
+        return bound if bound == signal.result else None
     if signal.result == "missing" and price is None:
         return "void"
     if (

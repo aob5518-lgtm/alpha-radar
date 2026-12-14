@@ -175,7 +175,15 @@ export function PaperOrderHistory({
                       <td className="p-2">
                         {value(item.stake)} · {Number(item.payout)}×
                       </td>
-                      <td className="p-2">{status[item.status]}</td>
+                      <td className="p-2">
+                        {item.settlement_source ===
+                        "binance_public_index_minute_bound_v1"
+                          ? `${status[item.status]} · ${t("指数区间补核", "Index range verified")}`
+                          : item.status === "void" &&
+                              item.settlement_price === null
+                            ? t("缺价退款", "Refund · price unavailable")
+                            : status[item.status]}
+                      </td>
                       <td className="p-2">{value(item.pnl)}</td>
                       <td className="p-2">{value(item.bankroll_after)}</td>
                     </tr>

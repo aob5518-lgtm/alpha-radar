@@ -337,6 +337,7 @@ def settle_bet(
             run.risk_loss_count = 0
     run.settled_bets += 1
     bet.status, bet.settlement_price, bet.settled_at = result, signal.settled_price, now
+    bet.settlement_source = signal.settlement_source
     bet.settlement_sequence = run.settled_bets
     bet.gross_return, bet.net_pnl = gross, pnl
     stats = SimulationStats.model_validate(run.stats)

@@ -10,19 +10,23 @@ from typing import Any
 import httpx
 import structlog
 from redis.asyncio import Redis
+from sqlalchemy import select
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
 
 from alpha_radar.config import get_settings
 from alpha_radar.db.session import async_session_factory
+from alpha_radar.event_contracts.provider import BinanceIndexProvider
 from alpha_radar.event_evidence_observer.protocol import TIME_URL
 
-from .formal import interrupt_setups, record_candidate, reserve, touch
+from .formal import MISSING_DEADLINE, interrupt_setups, record_candidate, reserve, touch
 from .horizon_entry import Candidate, HorizonEntry
 from .horizon_policy import POLICY, VERSION
+from .models import ShockRequest
 from .monitor import HEALTH_KEY, ScanSlot
 from .public import STREAM, Candles, Quotes, closed_minute, decode
-from .rules import ALL_HORIZONS, ASSETS, MAX_DECISION_MS, M
+from .rules import ALL_HORIZONS, ASSETS, MAX_DECISION_MS, M, instant
+from .settlement import minute_end
 
 FORMAL_STREAM = STREAM
 logger = structlog.get_logger(__name__)
@@ -30,6 +34,64 @@ logger = structlog.get_logger(__name__)
 
 def clock() -> int:
     return time.time_ns() // 1_000_000
+
+
+async def recover_expiries() -> None:
+    """Check only expired positions, independently of WebSocket delivery."""
+    async with httpx.AsyncClient(timeout=8) as client:
+        provider = BinanceIndexProvider(client)
+        retry_at = 0
+        while True:
+            await asyncio.sleep(5)
+            ms = clock()
+            try:
+                async with async_session_factory() as db:
+                    due = (
+                        await db.execute(
+                            select(ShockRequest.symbol, ShockRequest.expiry)
+                            .where(
+                                ShockRequest.status == "opened", ShockRequest.expiry <= instant(ms)
+                            )
+                            .order_by(ShockRequest.expiry)
+                            .limit(8)
+                        )
+                    ).all()
+                for symbol, expiry in due:
+                    end = minute_end(expiry)
+                    if end > instant(ms):
+                        continue
+                    bar = None
+                    checked = False
+                    if ms >= retry_at:
+                        try:
+                            bars = await provider.fetch(symbol, end=end, limit=1)
+                            bar = bars[0] if len(bars) == 1 else None
+                            checked = True
+                        except (httpx.HTTPError, ValueError) as exc:
+                            status = (
+                                exc.response.status_code
+                                if isinstance(exc, httpx.HTTPStatusError)
+                                else None
+                            )
+                            retry_at = clock() + (
+                                300_000 if status in (403, 418, 429, 451) else 15_000
+                            )
+                            await logger.awarning("shock_expiry_index_unavailable", status=status)
+                    observed = clock()
+                    if not checked and instant(observed) < end + MISSING_DEADLINE:
+                        continue
+                    async with async_session_factory() as db:
+                        await touch(
+                            db,
+                            symbol,
+                            None,
+                            observed,
+                            minute=bar,
+                            expiry=expiry,
+                            finalize_expired=True,
+                        )
+            except Exception as exc:
+                await logger.awarning("shock_expiry_check_failed", error=type(exc).__name__)
 
 
 async def stream() -> None:
@@ -203,7 +265,7 @@ async def stream() -> None:
                 await asyncio.gather(*tasks, return_exceptions=True)
 
 
-async def supervise() -> None:
+async def reconnect() -> None:
     while True:
         try:
             await stream()
@@ -219,3 +281,9 @@ async def supervise() -> None:
             if status in (403, 418, 429, 451):
                 return
             await asyncio.sleep(30)
+
+
+async def supervise() -> None:
+    async with asyncio.TaskGroup() as tasks:
+        tasks.create_task(reconnect())
+        tasks.create_task(recover_expiries())

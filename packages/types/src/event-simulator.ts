@@ -274,6 +274,7 @@ export interface HistoryOrder {
   settled_at: string | null;
   reference_price: string;
   settlement_price: string | null;
+  settlement_source?: string;
   status: PaperBet["status"];
   stake: string;
   payout: string;

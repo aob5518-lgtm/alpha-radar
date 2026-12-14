@@ -33,6 +33,7 @@ class HistoryOrder(BaseModel):
     settled_at: datetime | None
     reference_price: Decimal
     settlement_price: Decimal | None
+    settlement_source: str
     status: BetStatus
     stake: Decimal
     payout: Decimal
@@ -68,6 +69,7 @@ async def history_page(
         bet.settled_at,
         bet.reference_price,
         bet.settlement_price,
+        bet.settlement_source,
         bet.status,
         bet.virtual_stake.label("stake"),
         bet.payout_multiplier.label("payout"),
@@ -88,6 +90,7 @@ async def history_page(
             shadow.settled_at,
             signal.reference_price,
             shadow.settlement_price,
+            signal.settlement_source,
             shadow.status,
             shadow.hypothetical_stake.label("stake"),
             shadow.payout_multiplier.label("payout"),

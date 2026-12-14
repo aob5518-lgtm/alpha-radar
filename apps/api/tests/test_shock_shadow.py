@@ -35,6 +35,7 @@ from alpha_radar.event_simulator.schemas import (
 from alpha_radar.event_simulator.service import build_run, save_money_management
 from alpha_radar.market_data.seed import seed_market_instruments
 from alpha_radar.shock_shadow import formal
+from alpha_radar.shock_shadow.correction import reconcile_last_refund
 from alpha_radar.shock_shadow.formal import reserve, touch
 from alpha_radar.shock_shadow.half_entry import HalfEntry, Update
 from alpha_radar.shock_shadow.journal import Journal
@@ -53,9 +54,145 @@ from alpha_radar.shock_shadow.rules import (
     detect,
     instant,
 )
+from alpha_radar.shock_shadow.settlement import MINUTE_BOUND_SOURCE
 from alpha_radar.signal_broadcast.schemas import BroadcastEvent, timestamp
 
 B = 6000 * M
+
+
+@pytest.mark.parametrize(
+    ("case", "expected"),
+    [
+        ("minute_win", "win"),
+        ("minute_loss", "loss"),
+        ("straddles", "void"),
+        ("touches", "void"),
+        ("late_tick", "win"),
+        ("repair", "win"),
+    ],
+)
+async def test_missing_expiry_settlement(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch, case: str, expected: str
+) -> None:
+    monkeypatch.setattr(SimulatorRepository, "lock", AsyncMock())
+    monkeypatch.setattr(get_settings(), "event_shock_paper_enabled", True)
+    await seed_assets(session)
+    await seed_market_instruments(session)
+    await seed_indices(session)
+    run = build_run(
+        SimulationSettings(doubling=DoublingSettings(enabled=case == "repair")),
+        instant(B),
+        "strong",
+    )
+    if case == "repair":
+        run.stats = SimulationStats(doubling_step=2).model_dump(mode="json")
+    session.add(run)
+    await session.commit()
+    a = candidate(higher=False)
+    assert await reserve(session, a, snapshot(a, a.close_ms + 1500), a.close_ms + 1500)
+    opening = a.close_ms + 2000
+    expiry = opening + 10 * M
+    await touch(session, a.symbol, Tick(Decimal(100), opening, opening), opening)
+    (bet,) = await SimulatorRepository(session).active(run.id)
+    assert await touch(session, a.symbol, None, expiry + 1000) == 1
+    minute = expiry // M * M
+    lo, hi = {"minute_loss": (101, 102), "straddles": (99, 101), "touches": (99, 100)}.get(
+        case, (98, 99)
+    )
+    index = Bar(
+        open_time=instant(minute),
+        close_time=instant(minute + M),
+        open=Decimal(lo),
+        close=Decimal(hi),
+        low=Decimal(lo),
+        high=Decimal(hi),
+    )
+    if case == "late_tick":
+        assert (
+            await touch(
+                session, a.symbol, Tick(Decimal(99), expiry + 900, expiry + 1500), expiry + 1500
+            )
+            == 0
+        )
+    else:
+        assert (
+            await touch(
+                session, a.symbol, None, minute + M - 1, minute=index, expiry=instant(expiry)
+            )
+            == 1
+        )
+        assert (
+            await touch(
+                session,
+                a.symbol,
+                None,
+                minute + M,
+                minute=index.model_copy(update={"is_closed": False}),
+                expiry=instant(expiry),
+            )
+            == 1
+        )
+        assert (
+            await touch(
+                session, a.symbol, None, minute + M, minute=index, expiry=instant(expiry + M)
+            )
+            == 1
+        )
+        end = minute + 2 * M
+        if case == "repair":
+            await touch(session, a.symbol, None, end, expiry=instant(expiry), finalize_expired=True)
+            assert bet.status == "void"
+            await reconcile_last_refund(session, bet.id, index, end + 1000)
+            await session.commit()
+            assert bet.assessment["original_refund"]
+            with pytest.raises(ValueError, match="expected_missing_price_refund"):
+                await reconcile_last_refund(session, bet.id, index, end + 2000)
+            await session.rollback()
+            await session.refresh(bet)
+            await session.refresh(run)
+        else:
+            assert await touch(
+                session,
+                a.symbol,
+                None,
+                minute + M,
+                minute=index,
+                expiry=instant(expiry),
+                finalize_expired=True,
+            ) == (1 if expected == "void" else 0)
+            for _ in range(2):
+                assert (
+                    await touch(
+                        session,
+                        a.symbol,
+                        None,
+                        end,
+                        minute=index,
+                        expiry=instant(expiry),
+                        finalize_expired=True,
+                    )
+                    == 0
+                )
+    assert bet.status == expected
+    assert run.total_bets == run.settled_bets == bet.settlement_sequence == 1
+    assert bet.settlement_price == (Decimal(99) if case == "late_tick" else None)
+    assert (bet.settlement_source == MINUTE_BOUND_SOURCE) == (
+        case in ("minute_win", "minute_loss", "repair")
+    )
+    stats = SimulationStats.model_validate(run.stats).overall
+    assert (stats.wins, stats.losses, stats.voids) == (
+        int(expected == "win"),
+        int(expected == "loss"),
+        int(expected == "void"),
+    )
+    assert bet.net_pnl is not None
+    assert run.current_bankroll == run.starting_bankroll + bet.net_pnl
+    if case == "repair":
+        assert SimulationStats.model_validate(run.stats).doubling_step == 0
+    assert (
+        run.shock_protection
+        and Decimal(str(run.shock_protection["equity"])) == run.current_bankroll
+    )
 
 
 async def test_volume_watch_is_separate_from_entries(session: AsyncSession) -> None:

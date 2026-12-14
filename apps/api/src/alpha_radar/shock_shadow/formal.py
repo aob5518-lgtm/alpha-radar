@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, cast
 from uuid import NAMESPACE_URL, UUID, uuid5
@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from alpha_radar.event_contracts.shadow_models import EventShadowSignal
 from alpha_radar.event_contracts.shadow_schemas import ShadowAssessment
-from alpha_radar.event_contracts.strategy import utc
+from alpha_radar.event_contracts.strategy import Bar, utc
 from alpha_radar.event_simulator import recovery
 from alpha_radar.event_simulator.models import SimulationDecision
 from alpha_radar.event_simulator.recovery_models import RecoveryEpisode, RecoverySwitch
@@ -37,9 +37,22 @@ from .horizon_entry import Candidate
 from .horizon_policy import ENTRY_RULES, PULLBACK
 from .models import ShockRequest
 from .protection import Ticket
-from .rules import ASSETS, INDEX_SOURCE, SETTLEMENT_VERSION, VERSION, Alert, Snapshot, Tick, instant
+from .rules import (
+    ASSETS,
+    FRESH_MS,
+    INDEX_SOURCE,
+    SETTLEMENT_VERSION,
+    VERSION,
+    Alert,
+    Snapshot,
+    Tick,
+    instant,
+)
+from .settlement import MINUTE_BOUND_SOURCE, bounded_result, minute_end
 
 LIVE = ("requested", "opened")
+MINUTE_GRACE = timedelta(seconds=60)
+MISSING_DEADLINE = timedelta(minutes=6)
 logger = structlog.get_logger(__name__)
 
 
@@ -420,7 +433,31 @@ async def mark(
         return None
 
 
-async def touch(db: AsyncSession, symbol: str, tick: Tick | None, ms: int) -> int:
+def apply_minute(order: ShockRequest, signal: EventShadowSignal, bar: Bar, ms: int) -> bool:
+    observed = instant(ms)
+    result = bounded_result(bar, signal.direction, signal.reference_price, order.expiry, observed)
+    if result is None:
+        return False
+    evidence = bar.model_dump(mode="json")
+    order.status = signal.result = result
+    order.evidence = dict(order.evidence, settlement_minute=evidence)
+    signal.assessment = dict(signal.assessment, settlement_minute=evidence)
+    signal.settlement_source = MINUTE_BOUND_SOURCE
+    signal.settled_at = observed
+    signal.settled_price = None
+    return True
+
+
+async def touch(
+    db: AsyncSession,
+    symbol: str,
+    tick: Tick | None,
+    ms: int,
+    *,
+    minute: Bar | None = None,
+    expiry: datetime | None = None,
+    finalize_expired: bool = False,
+) -> int:
     repo = SimulatorRepository(db)
     await repo.lock()
     rows = list(
@@ -433,17 +470,40 @@ async def touch(db: AsyncSession, symbol: str, tick: Tick | None, ms: int) -> in
     settled = False
     paper_opens: list[OpenedSignal] = []
     for row in rows:
+        if expiry is not None and (
+            row.status != "opened" or row.symbol != symbol or utc(row.expiry) != utc(expiry)
+        ):
+            continue
         target = round(
             utc(row.target if row.status == "requested" else row.expiry).timestamp() * 1000
         )
-        missing = ms >= target + 1000
+        is_open = row.status == "opened"
+        missing = (
+            expiry is not None
+            and finalize_expired
+            and instant(ms) >= minute_end(row.expiry) + MINUTE_GRACE
+            if is_open
+            else ms >= target + 1000
+        )
         matching = (
             tick
             and symbol == row.symbol
             and tick.fresh(ms)
-            and target <= ms < target + 1000
+            and target <= ms < target + (1000 + FRESH_MS if is_open else 1000)
             and target <= tick.event < target + 1000
         )
+        if (
+            is_open
+            and not matching
+            and minute is not None
+            and row.symbol == symbol
+            and ms >= target + 1000 + FRESH_MS
+        ):
+            signal = await db.get(EventShadowSignal, row.id)
+            assert signal is not None
+            if apply_minute(row, signal, minute, ms):
+                settled = True
+                continue
         if missing or matching:
             settled |= row.status == "opened"
             opened = await mark(db, row, None if missing else tick, ms)

@@ -396,7 +396,9 @@ async def test_versioned_settlement_and_postcommit_broadcast(
         session,
         "BTCUSDT",
         None if result == "missing" else Tick(price + move, expires, expires),
-        expires + 1000 if result == "missing" else expires,
+        expires // M * M + 2 * M if result == "missing" else expires,
+        expiry=instant(expires) if result == "missing" else None,
+        finalize_expired=result == "missing",
     )
     totals = await method_totals(session, run.id)
     stats = next(x for x in totals if x.horizon == horizon)
